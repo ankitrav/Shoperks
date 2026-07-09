@@ -5,7 +5,7 @@
 client_id = "REPLACE_WITH_CLIENT_ID"
 name = "Shoperks: Thank You Page Rewards"
 handle = "shoperks"
-application_url = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/portal"
+application_url = "https://www.shoperks.in"
 embedded = false
 
 [access_scopes]
@@ -15,6 +15,7 @@ scopes = ""
 
 [auth]
 redirect_urls = [
+  "https://www.shoperks.in",
   "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/portal",
 ]
 
