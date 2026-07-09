@@ -3,6 +3,7 @@ api_version = "2025-01"
 [[extensions]]
 name = "Shoperks Perks Banner"
 handle = "shoperks-perks-banner"
+uid = "05353f3b-2333-1028-e42b-b6829ec529515ee07fb6"
 type = "ui_extension"
 description = "Shows a rewards banner on the Thank You page linking to the Shoperks offers portal."
 
