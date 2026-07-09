@@ -83,9 +83,14 @@ function PerksBanner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (failed || !pid) return null;
+  // In the checkout editor there is no real order: always render so merchants
+  // can see and customize the banner. On real orders, hide silently on failure.
+  const inEditor = Boolean(api.extension?.editor);
+  if (!inEditor && (failed || !pid)) return null;
 
-  const portalUrl = `${API_BASE}/portal?pid=${encodeURIComponent(pid)}`;
+  const portalUrl = pid
+    ? `${API_BASE}/portal?pid=${encodeURIComponent(pid)}`
+    : `${API_BASE}/portal`;
 
   const onClick = () => {
     try {
