@@ -15,6 +15,18 @@ import {
 // Shoperks runtime API (Supabase edge functions)
 const API_BASE = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1";
 const LOGO_URL = "https://www.shoperks.in/logo-final.png";
+const DEBUG = true; // set false before final deploy
+
+function dlog(...args) {
+  if (DEBUG) console.log("[Shoperks]", ...args);
+}
+
+// Subscribable values differ across targets/versions: sometimes {current},
+// sometimes plain. Read defensively.
+function read(v) {
+  if (v && typeof v === "object" && "current" in v) return v.current;
+  return v;
+}
 
 export default reactExtension("purchase.thank-you.block.render", () => (
   <PerksBanner />
@@ -26,7 +38,6 @@ function PerksBanner() {
   const [pid, setPid] = useState(null);
   const [failed, setFailed] = useState(false);
 
-  // Merchant-customizable via the checkout editor; Shoperks name intentionally absent.
   const title = settings.banner_title || "This is your shopping reward 🎁";
   const body =
     settings.banner_body ||
@@ -36,55 +47,70 @@ function PerksBanner() {
   useEffect(() => {
     let cancelled = false;
 
-    async function ingest() {
+    function collectContext() {
+      const shopDomain = api.shop?.myshopifyDomain ?? "";
+
+      const confirmation = read(api.orderConfirmation);
+      const orderGid = confirmation?.order?.id ?? confirmation?.number ?? "";
+      const orderIdentifier = String(orderGid || "").split("/").pop() || "";
+
+      const total = read(api.cost?.totalAmount);
+      const amount = total?.amount ? Number(total.amount) : 0;
+      const currency = total?.currencyCode ?? "";
+
+      const codes = (read(api.discountCodes) ?? []).map((d) => d?.code).filter(Boolean);
+
+      return { shopDomain, orderIdentifier, amount, currency, couponCode: codes[0] ?? null };
+    }
+
+    async function send(ctx) {
+      const res = await fetch(`${API_BASE}/api/ingest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storeType: "shopify",
+          shopDomain: ctx.shopDomain,
+          orderIdentifier: ctx.orderIdentifier,
+          amount: ctx.amount > 0 ? ctx.amount : 1, // order context can lack totals on some targets
+          currency: /^[A-Z]{3}$/.test(ctx.currency) ? ctx.currency : "INR",
+          couponCode: ctx.couponCode,
+        }),
+      });
+      dlog("ingest status", res.status);
+      if (!res.ok) throw new Error(`ingest failed: ${res.status}`);
+      return res.json();
+    }
+
+    async function run() {
       try {
-        const shopDomain = api.shop?.myshopifyDomain ?? "";
-        const orderGid =
-          api.orderConfirmation?.current?.order?.id ??
-          api.orderConfirmation?.current?.number ??
-          "";
-        const orderIdentifier = String(orderGid).split("/").pop() || "";
-        const total = api.cost?.totalAmount?.current;
-        const amount = total?.amount ? Number(total.amount) : 0;
-        const currency = total?.currencyCode ?? "INR";
-        const discountCodes = (api.discountCodes?.current ?? [])
-          .map((d) => d.code)
-          .filter(Boolean);
-
-        if (!shopDomain || !orderIdentifier || !(amount > 0)) {
-          throw new Error("missing order context");
+        // Order data can populate asynchronously after first render — poll up to ~6s.
+        let ctx = collectContext();
+        for (let attempt = 0; attempt < 12 && !ctx.orderIdentifier && !cancelled; attempt++) {
+          dlog("waiting for order context, attempt", attempt + 1, ctx);
+          await new Promise((r) => setTimeout(r, 500));
+          ctx = collectContext();
         }
+        dlog("final context", ctx);
+        if (cancelled) return;
+        if (!ctx.shopDomain || !ctx.orderIdentifier) throw new Error("order context unavailable");
 
-        const res = await fetch(`${API_BASE}/api/ingest`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            storeType: "shopify",
-            shopDomain,
-            orderIdentifier,
-            amount,
-            currency,
-            couponCode: discountCodes[0] ?? null,
-          }),
-        });
-        if (!res.ok) throw new Error(`ingest failed: ${res.status}`);
-        const data = await res.json();
+        const data = await send(ctx);
+        dlog("ingest ok, pid", data.pid);
         if (!cancelled) setPid(data.pid);
-      } catch (_e) {
-        // Never surface errors to the buyer — hide the banner instead.
+      } catch (e) {
+        dlog("error:", e?.message ?? e);
         if (!cancelled) setFailed(true);
       }
     }
 
-    ingest();
+    run();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // In the checkout editor there is no real order: always render so merchants
-  // can see and customize the banner. On real orders, hide silently on failure.
+  // In the checkout editor there is no real order: always render for customization.
   const inEditor = Boolean(api.extension?.editor);
   if (!inEditor && (failed || !pid)) return null;
 
