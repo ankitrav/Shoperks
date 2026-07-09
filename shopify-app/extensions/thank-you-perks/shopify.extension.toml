@@ -1,0 +1,36 @@
+api_version = "2025-01"
+
+[[extensions]]
+name = "Shoperks Perks Banner"
+handle = "shoperks-perks-banner"
+type = "ui_extension"
+description = "Shows a rewards banner on the Thank You page linking to the Shoperks offers portal."
+
+  [[extensions.targeting]]
+  target = "purchase.thank-you.block.render"
+  module = "./src/ThankYou.jsx"
+
+  [extensions.capabilities]
+  # Required to call the Shoperks API (ingest + tracking)
+  network_access = true
+
+  # Merchant-configurable copy, editable in the checkout editor — no admin UI needed for v1
+  [extensions.settings]
+
+    [[extensions.settings.fields]]
+    key = "banner_title"
+    type = "single_line_text_field"
+    name = "Banner title"
+    description = "Headline shown to customers on the Thank You page."
+
+    [[extensions.settings.fields]]
+    key = "banner_body"
+    type = "single_line_text_field"
+    name = "Banner message"
+    description = "Supporting text under the headline."
+
+    [[extensions.settings.fields]]
+    key = "cta_label"
+    type = "single_line_text_field"
+    name = "Button label"
+    description = "Call-to-action button text."

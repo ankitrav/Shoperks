@@ -23,7 +23,7 @@ def create_one(
             coupon_code=order_request.coupon_code,
             is_clicked=False,
             is_redeemed=False,
-            redemption_coupon_id=None,
+            redeemed_deal_id=None,
         )
         .returning(db_models.PartnerOrder.id)
     ).scalar_one()
@@ -39,5 +39,5 @@ def create_one(
         coupon_code=order_request.coupon_code,
         is_clicked=False,
         is_redeemed=False,
-        redemption_coupon_id=None,
+        redeemed_deal_id=None,
     )

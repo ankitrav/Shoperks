@@ -1,0 +1,30 @@
+# Shoperks — Shopify app configuration
+# Extension-only app: no admin API scopes, no protected customer data access.
+# Replace client_id after `shopify app config link` (Partner org: partners.shopify.com/5039217).
+
+client_id = "REPLACE_WITH_CLIENT_ID"
+name = "Shoperks: Thank You Page Rewards"
+handle = "shoperks"
+application_url = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/portal"
+embedded = false
+
+[access_scopes]
+# Deliberately empty: order context is read client-side by the Thank You extension,
+# so we never request read_orders / read_customers. Minimal scopes = faster review.
+scopes = ""
+
+[auth]
+redirect_urls = [
+  "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/portal",
+]
+
+[webhooks]
+api_version = "2025-01"
+
+  # Mandatory GDPR compliance webhooks — HMAC-verified in the `gdpr` edge function
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/gdpr"
+
+[build]
+include_config_on_deploy = true

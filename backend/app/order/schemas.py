@@ -22,4 +22,4 @@ class DBPartnerOrder(BasePartnerOrder):
     # Redemption Metadata
     is_clicked: bool
     is_redeemed: bool
-    redemption_coupon_id: int | None
+    redeemed_deal_id: int | None

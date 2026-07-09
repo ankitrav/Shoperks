@@ -103,17 +103,17 @@ def process_pending_order_ingestion(
             f"Brand not found for store_identifier: {checkout_dto_payload.store_identifier} and store_type: {checkout_dto_payload.store_type}",
         )
 
-    # TODO: Add handling for secret key
-
     order_time = order_ingest_log.received_at
     created_order = order_repo.create_one(
         uow.get_db_session(),
-        public_id=order_ingest_log.public_id,
-        order_identifier=checkout_dto_payload.order_identifier,
-        brand_id=matching_brand.id,
-        order_time=order_time,
-        amount=checkout_dto_payload.order.amount,
-        currency=checkout_dto_payload.order.currency,
-        coupon_code=checkout_dto_payload.order.coupon_code,
+        order_request=order_schemas.DBPartnerOrderUpsert(
+            public_id=order_ingest_log.public_id,
+            order_identifier=checkout_dto_payload.order_identifier,
+            brand_id=matching_brand.id,
+            order_time=order_time,
+            amount=checkout_dto_payload.order.amount,
+            currency=checkout_dto_payload.order.currency,
+            coupon_code=checkout_dto_payload.order.coupon_code,
+        ),
     )
     return created_order
