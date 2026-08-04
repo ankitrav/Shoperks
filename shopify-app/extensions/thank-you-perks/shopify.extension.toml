@@ -11,9 +11,8 @@ description = "Shows a rewards banner on the Thank You page linking to the Shope
   target = "purchase.thank-you.block.render"
   module = "./src/ThankYou.jsx"
 
-  [extensions.capabilities]
-  # Required to call the Shoperks API (ingest + tracking)
-  network_access = true
+  # No capabilities requested: the banner is a pure link + image (no fetch),
+  # so it needs no network_access approval and can never break the page.
 
   # Merchant-configurable copy, editable in the checkout editor — no admin UI needed for v1
   [extensions.settings]
