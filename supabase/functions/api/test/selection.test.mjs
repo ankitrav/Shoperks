@@ -1,0 +1,127 @@
+// Pure unit tests for lib/selection.ts (no database). DB-level 7.1 cases live in offers.db.test.mjs.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  effectiveSettings, evaluateDeal, hash32, isDealClaimable, score, selectOffers, U1_SCORE,
+} from '../lib/selection.ts';
+
+const NOW = '2026-12-01T00:00:00.000Z';
+const day = (n) => new Date(Date.parse(NOW) + n * 86400000).toISOString();
+let seq = 0;
+function cand(brandId, cats, o = {}) {
+  seq++;
+  return {
+    dealId: o.dealId ?? seq, brandId, title: `t${seq}`, description: '', image: '', category: null,
+    isActive: true, status: 'live', startTime: day(-1), endTime: day(30), validTill: day(60),
+    allocatedCount: 0, maxAllocations: 100, minOrderAmount: 0, codeMode: 'shared', availableCodes: 0, currency: null,
+    brand: { id: brandId, name: `b${brandId}`, tagline: null, logo: '', website: 'https://b.example', isActive: true,
+      reviewStatus: 'approved', categories: cats, isDemo: false, shopId: null, storeIdentifier: null,
+      advertiserInstalled: true, budgetOk: true, ...(o.brand ?? {}) },
+    stats: { serves30d: 0, claims30d: 0, claims90d: 0, redemptions90d: 0, serves24h: 0, ...(o.stats ?? {}) },
+    ...Object.fromEntries(Object.entries(o).filter(([k]) => !['brand', 'stats', 'dealId'].includes(k))),
+  };
+}
+function ctx(candidates, o = {}) {
+  return {
+    now: NOW,
+    order: { pid: o.pid ?? 'pid-1', shop: 'h.myshopify.com', orderId: '1', amount: o.amount ?? null, currency: o.currency ?? null },
+    host: { id: 1, domain: 'h.myshopify.com', uninstalledAt: null, categories: ['beauty_skincare'], isDevStore: false, ...(o.host ?? {}) },
+    settings: o.settings ?? null, blockedCategories: o.blocked ?? [], rules: o.rules ?? {},
+    hostOrder: o.hostOrder ?? null, claimed: o.claimed ?? null, candidates,
+  };
+}
+
+test('hash32 is FNV-1a and deterministic', () => {
+  assert.equal(hash32(''), 0x811c9dc5);
+  assert.equal(hash32('a'), 0xe40c292c);
+  assert.equal(hash32('pid:1'), hash32('pid:1'));
+});
+
+test('score: Bayesian prior, exploration floor and jitter bounds', () => {
+  const fresh = cand(1, ['gifts']);
+  const s = score(fresh, 'p');
+  assert.ok(s >= 0.075 * 0.85 - 1e-12 && s <= 0.075 * 1.15 + 1e-12);
+  const mature = cand(2, ['gifts'], { stats: { serves30d: 1000, claims30d: 20 } });
+  assert.ok(score(mature, 'p') < 0.0206 * 1.5 * 1.15 + 1e-9);
+  // U2 redeem rate is off in U1 (= 1); with it on, a deal with no redemptions scores lower
+  const u2 = score(mature, 'p', { useRedeemRate: true });
+  assert.ok(u2 < score(mature, 'p', U1_SCORE));
+});
+
+test('settings defaults and clamping', () => {
+  assert.deepEqual(effectiveSettings(null), { offersEnabled: true, allowSameCategory: false, approvalMode: 'auto', maxOffers: 6 });
+  assert.equal(effectiveSettings({ maxOffers: 99 }).maxOffers, 12);
+});
+
+test('reasons for every exclusion rule', () => {
+  const s = effectiveSettings(null);
+  const r = (c, o) => evaluateDeal(c, ctx([c], o), effectiveSettings(o?.settings)).reason;
+  assert.equal(r(cand(1, ['gifts'], { status: 'paused' })), 'not_live');
+  assert.equal(r(cand(1, ['gifts'], { brand: { reviewStatus: 'pending' } })), 'brand_not_approved');
+  assert.equal(r(cand(1, ['gifts'], { startTime: day(1) })), 'not_started');
+  assert.equal(r(cand(1, ['gifts'], { endTime: day(-1) })), 'ended');
+  assert.equal(r(cand(1, ['gifts'], { validTill: day(3) })), 'valid_till_soon');
+  assert.equal(r(cand(1, ['gifts'], { allocatedCount: 100 })), 'sold_out');
+  assert.equal(r(cand(1, ['gifts'], { codeMode: 'unique', availableCodes: 0 })), 'no_codes');
+  assert.equal(r(cand(1, ['gifts'], { brand: { shopId: 1 } })), 'own_brand');
+  assert.equal(r(cand(1, ['gifts'], { brand: { shopId: 5, advertiserInstalled: false } })), 'advertiser_uninstalled');
+  assert.equal(r(cand(1, ['gifts'], { brand: { budgetOk: false } })), 'budget');
+  assert.equal(r(cand(1, ['gifts'], { brand: { isDemo: true } })), 'demo');
+  assert.equal(r(cand(1, ['gifts'], { brand: { isDemo: true } }), { host: { isDevStore: true } }), null);
+  assert.equal(r(cand(1, ['gifts'], { brand: { website: 'http://x' } })), 'no_website');
+  assert.equal(r(cand(1, ['gifts']), { rules: { 1: 'block' } }), 'blocked_brand');
+  assert.equal(r(cand(1, ['gifts']), { settings: { approvalMode: 'manual' } }), 'not_approved');
+  assert.equal(r(cand(1, ['gifts']), { blocked: ['gifts'] }), 'blocked_category');
+  assert.equal(r(cand(1, ['gifts'], { currency: 'USD' }), { currency: 'INR', amount: 10 }), 'currency_mismatch');
+  assert.equal(r(cand(1, ['gifts'], { minOrderAmount: 500 }), { amount: 499 }), 'below_min_order');
+  assert.equal(r(cand(1, ['beauty_skincare'])), 'same_category');
+  assert.equal(r(cand(1, [])), 'uncategorised');
+  assert.equal(s.offersEnabled, true);
+});
+
+test('host order (U2) overrides URL amount', () => {
+  const c = cand(1, ['gifts'], { minOrderAmount: 500 });
+  const x = ctx([c], { amount: 9999, hostOrder: { totalPrice: 100, currency: 'INR' } });
+  assert.equal(evaluateDeal(c, x, effectiveSettings(null)).reason, 'below_min_order');
+});
+
+test('unknown amount never filters on min order', () => {
+  const c = cand(1, ['gifts'], { minOrderAmount: 500 });
+  assert.equal(evaluateDeal(c, ctx([c]), effectiveSettings(null)).reason, null);
+});
+
+test('same-category opt-in is always last; brand dedupe keeps the best deal', () => {
+  const same = cand(10, ['beauty_skincare'], { stats: { serves30d: 1000, claims30d: 900 } });
+  const a1 = cand(11, ['gifts'], { stats: { serves30d: 1000, claims30d: 1 } });
+  const a2 = cand(11, ['gifts'], { stats: { serves30d: 1000, claims30d: 100 } });
+  const res = selectOffers(ctx([same, a1, a2], { settings: { allowSameCategory: true } }));
+  assert.deepEqual(res.offers.map((o) => o.dealId), [a2.dealId, same.dealId]);
+  assert.equal(res.excluded[a1.dealId], 'brand_dedupe');
+});
+
+test('host_unknown / host_disabled / no_eligible reasons', () => {
+  assert.equal(selectOffers({ ...ctx([]), host: null }).reason, 'host_unknown');
+  assert.equal(selectOffers(ctx([], { host: { uninstalledAt: NOW } })).reason, 'host_unknown');
+  assert.equal(selectOffers(ctx([cand(1, ['gifts'])], { settings: { offersEnabled: false } })).reason, 'host_disabled');
+  assert.equal(selectOffers(ctx([cand(1, ['beauty_skincare'])])).reason, 'no_eligible');
+});
+
+test('limit and max_offers', () => {
+  const cs = [1, 2, 3, 4].map((b) => cand(b, ['gifts']));
+  assert.equal(selectOffers(ctx(cs, { settings: { maxOffers: 3 } })).offers.length, 3);
+  assert.equal(selectOffers(ctx(cs), U1_SCORE, 2).offers.length, 2);
+});
+
+test('isDealClaimable re-checks a single deal', () => {
+  const ok = cand(1, ['gifts']);
+  const bad = cand(2, ['beauty_skincare']);
+  const x = ctx([ok, bad]);
+  assert.deepEqual(isDealClaimable(x, ok.dealId), { ok: true, reason: null });
+  assert.deepEqual(isDealClaimable(x, bad.dealId), { ok: false, reason: 'same_category' });
+  assert.deepEqual(isDealClaimable(x, 999), { ok: false, reason: 'not_candidate' });
+});
+
+test('host with no categories: nothing counts as same category (see CHANGES open question)', () => {
+  const c = cand(1, ['beauty_skincare']);
+  assert.equal(selectOffers(ctx([c], { host: { categories: [] } })).offers.length, 1);
+});
