@@ -10,7 +10,7 @@ let pool, rpc, H1, H2, ADV, A, C, dA, dC;
 const allocs = {};
 
 before(async () => {
-  ({ pool, rpc } = await h.setupDb('shoperks_offer_test_metrics'));
+  ({ pool, rpc } = await h.setupDb());
   await h.reset(pool);
   H1 = await h.shop(pool, 'h1.myshopify.com', { categories: ['pets'] });
   H2 = await h.shop(pool, 'h2.myshopify.com', { categories: ['books_stationery'] });

@@ -54,12 +54,12 @@ Metrics = { impressions, clicks, serves, claims, verifiedClaims, redemptions, re
 - totals: host `clickRate` = clicks/impressions, `claimRate` = claims/clicks; advertiser `claimRate` = claims/serves, `impressions`/`clicks` null.
 - Rates are 0..1 with 4 decimals, null when the denominator is 0. `hostEarnings` null for advertisers, `advertiserSpend` null for hosts (both 0 until U3). No host ids or domains ever appear in advertiser responses.
 
-## Tests (local only, Postgres 16 on 127.0.0.1:5436, throwaway DBs `shoperks_offer_test*`)
+## Tests (local only, Postgres 16 + pg_cron on 127.0.0.1:5437, database `shoperks_test`)
 ```
 cd supabase/functions/api/test && npm install && npm test     # 60 tests (Node 22.18+)
 cd shopify-app && npm install && npm test                       # 14 tests
 ```
-`TEST_PG_ADMIN_URL` overrides the server; the harness refuses Supabase URLs. Schema: v1 prod copy (`test/sql/000_v1_schema.sql`, read-only introspection) + drafts 001..006 + 010 (007 skipped: no pg_cron locally).
+Integration update: the harness now reuses builder A's `supabase/tests/lib/pg.ts` (`PGHOST`/`PGPORT`/`PGDATABASE`, refuses Supabase hosts) and applies every FINAL migration in `supabase/migrations/` (001..008, 010, 011) with no in-memory patches (`DRAFT_PATCHES` removed). RPCs run as `service_role`. Start the server with `supabase/tests/run.sh` or `scripts/test-all.sh`. `DEFAULT_SETTINGS.maxOffers` is 5 (UI range 1 to 5).
 
 ## Pending (needs dev store or other owners)
 - Checkout editor preview really sets `block_seen_at` (implemented + unit tested with fixtures; needs dev store).

@@ -49,7 +49,7 @@ test('score: Bayesian prior, exploration floor and jitter bounds', () => {
 });
 
 test('settings defaults and clamping', () => {
-  assert.deepEqual(effectiveSettings(null), { offersEnabled: true, allowSameCategory: false, approvalMode: 'auto', maxOffers: 6 });
+  assert.deepEqual(effectiveSettings(null), { offersEnabled: true, allowSameCategory: false, approvalMode: 'auto', maxOffers: 5 });
   assert.equal(effectiveSettings({ maxOffers: 99 }).maxOffers, 12);
 });
 

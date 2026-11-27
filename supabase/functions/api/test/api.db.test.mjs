@@ -6,7 +6,7 @@ import * as h from './helpers.mjs';
 
 const HOST = 'host-h.myshopify.com';
 let pool, rpc, H;
-before(async () => { ({ pool, rpc } = await h.setupDb('shoperks_offer_test_api')); });
+before(async () => { ({ pool, rpc } = await h.setupDb()); });
 after(async () => { await pool.end(); });
 beforeEach(async () => { await h.reset(pool); H = await h.shop(pool, HOST, { categories: ['pets'] }); });
 

@@ -96,7 +96,7 @@ export const DEFAULT_SETTINGS: HostSettings = {
   offersEnabled: true,
   allowSameCategory: false,
   approvalMode: "auto",
-  maxOffers: 6,
+  maxOffers: 5, // admin UI range 1 to 5; matches the t_host_settings default (migration 002)
 };
 
 export const MIN_VALIDITY_MS = 3 * 24 * 3600 * 1000; // buyer must have 3 days to use the coupon
