@@ -1,0 +1,13 @@
+{
+  "name": "shoperks-api-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 ./*.test.mjs",
+    "test:unit": "node --test selection.test.mjs metrics.test.mjs"
+  },
+  "devDependencies": {
+    "pg": "^8.13.0"
+  },
+  "engines": { "node": ">=22.18" }
+}
