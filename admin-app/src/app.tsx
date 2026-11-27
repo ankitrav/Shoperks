@@ -85,6 +85,8 @@ export function App() {
 
   useEffect(() => {
     first();
+    // Cacheable list (1 day); fetched in parallel so screens that need it render without a layout jump.
+    api.categories().then(setCategories, () => {});
   }, []);
 
   const loadCategories = useCallback(async () => {
@@ -154,6 +156,7 @@ export function App() {
 function GenericSkeleton() {
   return (
     <main class="page" aria-busy="true">
+      <h1 class="sr-only">Loading Shoperks</h1>
       <div class="page-head">
         <Skel w="200px" h={28} />
       </div>
@@ -166,7 +169,6 @@ function GenericSkeleton() {
         <Skel w="30%" h={18} />
         <Skel h={120} class="mt" />
       </div>
-      <p class="sr-only">Loading</p>
     </main>
   );
 }

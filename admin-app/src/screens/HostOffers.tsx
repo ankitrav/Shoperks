@@ -150,6 +150,18 @@ export function HostOffers() {
   const preview = previewOrder(view.filter((b) => b.visible), draft.maxOffers);
   const myCats = hostCats.map((c) => catLabel(app.categories, c)).join(', ');
 
+  // Wait for the (cached) category list so the long chip list does not shift the page in (CLS).
+  if (!app.categories) {
+    return (
+      <Page title="Offers on my store">
+        <div class="card" aria-busy="true">
+          <Skel w="50%" />
+          <Skel h={120} class="mt" />
+        </div>
+      </Page>
+    );
+  }
+
   return (
     <Page title="Offers on my store">
       {saveErr && (

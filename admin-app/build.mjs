@@ -45,7 +45,7 @@ const head = MOCK
   : `<meta name="shopify-api-key" content="${API_KEY}">\n<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>\n`;
 
 // Static skeleton (same sizes as the Home skeleton) so something paints before JS runs (LCP, CLS).
-const skeleton = `<main class="page" aria-busy="true"><div class="page-head"><span class="skel" style="width:120px;height:28px"></span></div><div class="health card"><span class="skel" style="width:60%;height:14px"></span></div><div class="toolbar"><span class="skel" style="width:140px;height:20px"></span></div><ul class="tiles-metrics">${'<li class="card metric"><span class="skel" style="width:50%;height:14px"></span><span class="skel mt" style="width:40%;height:28px"></span><span class="skel mt" style="width:70%;height:14px"></span><span class="skel mt" style="height:28px"></span></li>'.repeat(4)}</ul><p class="sr-only">Loading Shoperks</p></main>`;
+const skeleton = `<main class="page" aria-busy="true"><h1 class="sr-only">Loading Shoperks</h1><div class="page-head"><span class="skel" style="width:120px;height:28px"></span></div><div class="health card"><span class="skel" style="width:60%;height:14px"></span></div><div class="toolbar"><span class="skel" style="width:140px;height:20px"></span></div><ul class="tiles-metrics">${'<li class="card metric"><span class="skel" style="width:50%;height:14px"></span><span class="skel mt" style="width:40%;height:28px"></span><span class="skel mt" style="width:70%;height:14px"></span><span class="skel mt" style="height:28px"></span></li>'.repeat(4)}</ul></main>`;
 
 const html = `<!doctype html>
 <html lang="en">

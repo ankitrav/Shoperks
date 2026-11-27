@@ -122,12 +122,6 @@ export function Home() {
         </div>
       ) : null}
 
-      {failed && (
-        <Banner tone="critical" title="We couldn't load your numbers." action={<Button onClick={() => load(range)}>Try again</Button>}>
-          {data && `Showing what we had at ${data.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`}
-        </Banner>
-      )}
-
       <div class="toolbar">
         <h2 class="h2">Your numbers</h2>
         <div class="field-inline">
@@ -155,6 +149,13 @@ export function Home() {
       )}
 
       <Tiles totals={t} prev={data?.prev ?? null} days={data?.days ?? null} stale={loading && (data?.days == null || range !== '30')} />
+
+      {/* Below the tiles so a late error does not push content down (CLS). */}
+      {failed && (
+        <Banner tone="critical" title="We couldn't load your numbers." action={<Button onClick={() => load(range)}>Try again</Button>}>
+          {data && `Showing what we had at ${data.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`}
+        </Banner>
+      )}
 
       <div class="grid-2-1">
         <ClaimsChart days={data?.days ?? null} long={range !== '7'} />
@@ -190,7 +191,6 @@ function Tiles(props: { totals?: Metrics; prev: Metrics | null; days: MetricsRow
             <li class="card metric" key={x.key}>
               <p class="metric-label">
                 {x.label}
-                {x.help && <span class="help-inline">{x.help}</span>}
               </p>
               <p class="metric-value">{x.value}</p>
               <p class={'metric-change ' + (x.ch ? 'ch-' + x.ch.dir : '')}>
@@ -204,6 +204,7 @@ function Tiles(props: { totals?: Metrics; prev: Metrics | null; days: MetricsRow
                 )}
               </p>
               <Spark days={props.days} k={x.key} />
+              {x.help && <p class="help-inline">{x.help}</p>}
             </li>
           ))
         : [0, 1, 2, 3].map((i) => (
@@ -264,7 +265,7 @@ function ClaimsChart(props: { days: MetricsRow[] | null; long: boolean }) {
             <g key={d.key}>
               <rect x={i * bw + bw * 0.15} y={H - h} width={bw * 0.7} height={h} rx={Math.min(3, bw * 0.2)} class="bar" />
               {i % labelEvery === 0 && (
-                <text x={i * bw + bw / 2} y={H + 16} text-anchor="middle" class="axis">
+                <text x={i === 0 ? i * bw + bw * 0.15 : i * bw + bw / 2} y={H + 16} text-anchor={i === 0 ? 'start' : 'middle'} class="axis">
                   {shortDay(d.key, props.long)}
                 </text>
               )}
@@ -340,6 +341,7 @@ function TopBrands(props: { rows: MetricsRow[] | null }) {
 export function HomeSkeleton() {
   return (
     <main class="page" aria-busy="true">
+      <h1 class="sr-only">Loading Shoperks</h1>
       <div class="page-head">
         <Skel w="120px" h={28} />
       </div>
@@ -359,7 +361,6 @@ export function HomeSkeleton() {
           </li>
         ))}
       </ul>
-      <p class="sr-only">Loading</p>
     </main>
   );
 }
