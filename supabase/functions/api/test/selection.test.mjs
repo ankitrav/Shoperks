@@ -121,7 +121,11 @@ test('isDealClaimable re-checks a single deal', () => {
   assert.deepEqual(isDealClaimable(x, 999), { ok: false, reason: 'not_candidate' });
 });
 
-test('host with no categories: nothing counts as same category (see CHANGES open question)', () => {
-  const c = cand(1, ['beauty_skincare']);
-  assert.equal(selectOffers(ctx([c], { host: { categories: [] } })).offers.length, 1);
+test('host with no categories sees no offers (host_no_category) and cannot claim', () => {
+  const c = cand(1, ['gifts']);
+  const x = ctx([c], { host: { categories: [] } });
+  const r = selectOffers(x);
+  assert.equal(r.reason, 'host_no_category');
+  assert.deepEqual(r.offers, []);
+  assert.deepEqual(isDealClaimable(x, c.dealId), { ok: false, reason: 'host_no_category' });
 });

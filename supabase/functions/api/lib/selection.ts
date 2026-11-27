@@ -84,7 +84,7 @@ export interface OfferOut {
 }
 
 export interface SelectionResult {
-  reason: null | "host_unknown" | "host_disabled" | "no_eligible";
+  reason: null | "host_unknown" | "host_disabled" | "host_no_category" | "no_eligible";
   hostShopId: number | null;
   offers: OfferOut[];
   claimed: { dealId: number; code: string | null } | null;
@@ -215,6 +215,8 @@ export function selectOffers(ctx: OfferContext, opts: ScoreOptions = U1_SCORE, l
   if (!ctx.order || !ctx.host || ctx.host.uninstalledAt) return empty("host_unknown");
   const settings = effectiveSettings(ctx.settings);
   if (!settings.offersEnabled) return empty("host_disabled", ctx.host.id);
+  // Competitor safety first: without the host's categories we cannot prove a brand is not a competitor.
+  if (!ctx.host.categories || ctx.host.categories.length === 0) return empty("host_no_category", ctx.host.id);
 
   const excluded: Record<string, string> = {};
   const ranked: { d: Candidate; tier: number; score: number }[] = [];
@@ -258,6 +260,7 @@ export function isDealClaimable(ctx: OfferContext, dealId: number): { ok: boolea
   if (!ctx.order || !ctx.host || ctx.host.uninstalledAt) return { ok: false, reason: "host_unknown" };
   const settings = effectiveSettings(ctx.settings);
   if (!settings.offersEnabled) return { ok: false, reason: "host_disabled" };
+  if (!ctx.host.categories || ctx.host.categories.length === 0) return { ok: false, reason: "host_no_category" };
   const d = (ctx.candidates ?? []).find((c) => c.dealId === dealId);
   if (!d) return { ok: false, reason: "not_candidate" };
   const { reason } = evaluateDeal(d, ctx, settings);

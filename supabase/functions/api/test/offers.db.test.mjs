@@ -240,6 +240,20 @@ describe('claim rules (7.2)', () => {
   });
 });
 
+describe('host without categories', () => {
+  test('host with no categories: [] with reason host_no_category, no serves, claim refused', async () => {
+    await pool.query(`update t_shop_install set categories = '{}' where id = $1`, [H]);
+    const pid = await order();
+    const r = await offers(pid);
+    assert.deepEqual(r.offers, []);
+    assert.equal(r.reason, 'host_no_category');
+    assert.equal((await pool.query('select count(*)::int n from t_offer_serve')).rows[0].n, 0);
+    const c = await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true });
+    assert.equal(c.status, 409);
+    assert.equal(c.body.error, 'not_available');
+  });
+});
+
 describe('demo and moderation guards', () => {
   test('demo brand only on dev stores; pending brand never', async () => {
     await pool.query('update t_partner_brand set is_demo = true where id = $1', [A]);

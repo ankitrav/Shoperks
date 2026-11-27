@@ -17,7 +17,7 @@ Branch `v2/wp-offer-engine`. Builder B. Nothing here is deployed or applied anyw
 
 ### Behaviour vs live v1
 - `+100` same-category boost removed. Same-category brands hidden by default; opt-in ranks them last (tier 1).
-- `/offers` and `/claim` require `pid` (400 `pid_required`). `/offers` returns `reason` (`host_unknown`, `host_disabled`, `no_eligible`) and `claimed` when the order already claimed.
+- `/offers` and `/claim` require `pid` (400 `pid_required`). `/offers` returns `reason` (`host_unknown`, `host_disabled`, `host_no_category`, `no_eligible`) and `claimed` when the order already claimed.
 - `/claim`: one claim per order, host attribution, eligibility re-check; 409 `already_claimed` carries `claimed:{code,title,brand,validTill}`; 409 `not_available` when the deal is not eligible for this host; 404 `deal_not_available` for an unknown host.
 - `/px`: 302 to the gift icon; `preview=1` or no / `0` order sets `block_seen_at` only; real order logs one impression with `host_shop_id` (race-safe). amount/currency/code ignored.
 - `/ingest` and `/px` no longer create `t_shop_install` rows (anyone could invent hosts). Amount is optional; a later ingest fills a missing amount but never overwrites one.
@@ -37,8 +37,8 @@ Branch `v2/wp-offer-engine`. Builder B. Nothing here is deployed or applied anyw
 7. **`GET /host/brands`** can reuse `evaluateDeal` / `isDealClaimable` from `selection.ts` for `visible` and `reason` so the Brands page and `/offers` never disagree.
 8. **`GET /metrics` and `bootstrap.summary30d`**: call `getMetrics(rpc, shopId, url.searchParams)` from `api/lib/metrics.ts` (shopId from the verified ID token). Move the file to `_shared/` if preferred; it has no imports.
 
-## Open question for the lead
-- Hosts with no categories (v1 installs that never open the admin): no brand counts as "same category", so all categorised brands show. Alternative: return `no_eligible` until categories are set. One-line change in `evaluateDeal`.
+## Lead decision (2026-11-28)
+- A host with no categories sees NO offers: `/offers` returns `[]` with `reason: "host_no_category"` (UI should prompt the category step); `/claim` answers 409 `not_available`.
 
 ## /metrics response shape (for the UI)
 `GET /api/admin/metrics?role=host|advertiser&from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=day|brand|deal` (defaults: host, day, last 30 days to today UTC; max 366 days; 400 `invalid_role|invalid_group_by|invalid_range`).
@@ -56,7 +56,7 @@ Metrics = { impressions, clicks, serves, claims, verifiedClaims, redemptions, re
 
 ## Tests (local only, Postgres 16 on 127.0.0.1:5436, throwaway DBs `shoperks_offer_test*`)
 ```
-cd supabase/functions/api/test && npm install && npm test     # 59 tests (Node 22.18+)
+cd supabase/functions/api/test && npm install && npm test     # 60 tests (Node 22.18+)
 cd shopify-app && npm install && npm test                       # 14 tests
 ```
 `TEST_PG_ADMIN_URL` overrides the server; the harness refuses Supabase URLs. Schema: v1 prod copy (`test/sql/000_v1_schema.sql`, read-only introspection) + drafts 001..006 + 010 (007 skipped: no pg_cron locally).
