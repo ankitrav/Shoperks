@@ -1,0 +1,22 @@
+{
+  "name": "shoperks-admin-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Shoperks embedded merchant admin (Preact SPA). Builds to ../portal-site/app/",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:mock": "node build.mjs --mock",
+    "mock": "node build.mjs --mock && node serve.mjs dist-mock",
+    "serve": "node serve.mjs",
+    "typecheck": "tsc --noEmit",
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "preact": "10.27.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "typescript": "5.9.3"
+  }
+}
