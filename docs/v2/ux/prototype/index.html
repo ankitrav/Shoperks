@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoperks v2 prototype (merchant dashboard)</title>
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --bg:#f1f1f1;--card:#fff;--ink:#303030;--sub:#616161;--line:#e3e3e3;--line2:#ebebeb;
+  --brand:#1a8a4a;--focus:#005bd3;--topbar:#1a1a1a;
+  --ok-bg:#cdfee1;--ok:#0c5132;--warn-bg:#ffefd0;--warn:#5e4200;--info-bg:#e0f0ff;--info:#00527c;
+  --crit-bg:#fedad9;--crit:#8e1f0b;--grey-bg:#e3e3e3;--grey:#303030;
+  --r:12px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;
+  --shadow:0 1px 0 rgba(26,26,26,.07),0 1px 0 rgba(204,204,204,.5) inset,0 -1px 0 rgba(0,0,0,.17) inset,-1px 0 0 rgba(0,0,0,.13) inset,1px 0 0 rgba(0,0,0,.13) inset;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"San Francisco","Segoe UI",Roboto,"Helvetica Neue",sans-serif;font-size:14px;line-height:20px;color:var(--ink);background:var(--bg)}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--focus)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+h1{font-size:20px;line-height:28px;font-weight:700}
+h2{font-size:14px;line-height:20px;font-weight:650}
+h3{font-size:14px;font-weight:600}
+p+p{margin-top:var(--s2)}
+.sub{color:var(--sub)}
+.small{font-size:12px;line-height:16px}
+.big{font-size:24px;line-height:32px;font-weight:700}
+
+/* Admin frame */
+.topbar{height:56px;background:var(--topbar);color:#e3e3e3;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s4);position:sticky;top:0;z-index:20}
+.topbar .logo{font-weight:700;color:#fff;letter-spacing:.2px}
+.topbar .search{flex:1;max-width:480px;margin:0 auto;background:#303030;border-radius:8px;padding:6px 12px;color:#b5b5b5;font-size:13px}
+.topbar .store{display:flex;align-items:center;gap:8px;font-size:13px}
+.avatar{width:28px;height:28px;border-radius:8px;background:#8fd6a6;color:#0c5132;display:grid;place-items:center;font-weight:700;font-size:12px}
+.menuBtn{display:none;background:none;border:0;color:#fff;padding:8px;border-radius:8px;min-height:44px;min-width:44px;cursor:pointer}
+.frame{display:flex;min-height:calc(100vh - 56px)}
+.side{width:240px;flex:none;padding:var(--s3) var(--s2);border-right:1px solid var(--line);background:#ebebeb}
+.side .grp{color:var(--sub);font-size:12px;padding:var(--s3) var(--s3) var(--s1);font-weight:600}
+.side a{display:flex;align-items:center;gap:8px;padding:6px var(--s3);border-radius:8px;color:var(--ink);text-decoration:none;font-weight:550;min-height:32px}
+.side a:hover{background:#e0e0e0}
+.side a.app{font-weight:650}
+.side a.child{padding-left:36px;font-weight:500}
+.side a[aria-current=page]{background:#fff;font-weight:650}
+.side .dim{color:#8a8a8a;font-weight:500}
+.main{flex:1;min-width:0}
+.page{max-width:1000px;margin:0 auto;padding:var(--s5) var(--s5) 96px}
+.page.narrow{max-width:720px}
+
+/* Page header */
+.ph{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s4);flex-wrap:wrap}
+.ph h1{flex:1;min-width:160px}
+.ph .acts{display:flex;gap:var(--s2);align-items:center}
+.help-link{font-size:13px}
+
+/* Cards / layout */
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:var(--s4)}
+.card+.card,.stack>*+*{margin-top:var(--s4)}
+.card h2{margin-bottom:var(--s2)}
+.cols{display:grid;grid-template-columns:2fr 1fr;gap:var(--s4);align-items:start}
+.cols>div>.card+.card{margin-top:var(--s4)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3)}
+.row{display:flex;align-items:center;gap:var(--s3)}
+.row.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.sep{border:0;border-top:1px solid var(--line2);margin:var(--s4) calc(-1*var(--s4))}
+.foot{text-align:center;margin-top:var(--s8);font-size:13px;color:var(--sub)}
+.foot a{margin:0 var(--s2)}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 12px;border-radius:8px;border:0;cursor:pointer;font-weight:600;font-size:13px;text-decoration:none;white-space:nowrap;background:#fff;color:var(--ink);box-shadow:0 0 0 1px #d4d4d4 inset,0 -1px 0 #cfcfcf inset}
+.btn:hover{background:#f7f7f7}
+.btn.primary{background:linear-gradient(#3b3b3b,#303030);color:#fff;box-shadow:0 -1px 0 1px rgba(0,0,0,.8) inset,0 0 0 1px #303030 inset,0 .5px 0 1.5px rgba(255,255,255,.25) inset}
+.btn.primary:hover{background:#1a1a1a}
+.btn.green{background:var(--brand);color:#fff;box-shadow:none}
+.btn.plain{background:none;box-shadow:none;color:var(--focus);padding:6px 4px}
+.btn.plain:hover{text-decoration:underline}
+.btn.danger{color:var(--crit)}
+.btn.lg{min-height:44px;padding:10px 20px;font-size:14px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn .spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:8px;font-size:12px;line-height:16px;font-weight:550;background:var(--grey-bg);color:var(--grey);white-space:nowrap}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.badge.info{background:var(--info-bg);color:var(--info)}
+.badge.crit{background:var(--crit-bg);color:var(--crit)}
+.badge.outline{background:#fff;box-shadow:0 0 0 1px #c9c9c9 inset}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block}
+
+/* Banners */
+.banner{display:flex;gap:var(--s3);padding:var(--s3) var(--s4);border-radius:var(--r);margin-bottom:var(--s4);align-items:flex-start}
+.banner.info{background:var(--info-bg);color:#003a5a}
+.banner.warn{background:var(--warn-bg);color:#4f3700}
+.banner.crit{background:var(--crit-bg);color:#5e1505}
+.banner.ok{background:var(--ok-bg);color:#0c3d26}
+.banner .ic{font-weight:700;flex:none;width:20px;text-align:center}
+.banner .bd{flex:1}
+.banner .bd .row{margin-top:var(--s2)}
+
+/* Forms */
+label.lbl{display:block;font-weight:550;margin-bottom:4px}
+.field+.field{margin-top:var(--s4)}
+.inp{width:100%;min-height:36px;padding:6px 12px;border:1px solid #8a8a8a;border-radius:8px;background:#fdfdfd}
+.inp:focus{outline:2px solid var(--focus);outline-offset:1px}
+.inp[aria-invalid=true]{border-color:var(--crit);background:#fff4f4}
+.help{font-size:13px;color:var(--sub);margin-top:4px}
+.err{font-size:13px;color:var(--crit);margin-top:4px;font-weight:550}
+.inpGroup{display:flex;align-items:stretch}
+.inpGroup .pre,.inpGroup .post{display:grid;place-items:center;padding:0 10px;border:1px solid #8a8a8a;background:#f3f3f3;color:var(--sub)}
+.inpGroup .pre{border-right:0;border-radius:8px 0 0 8px}
+.inpGroup .post{border-left:0;border-radius:0 8px 8px 0}
+.inpGroup .inp{border-radius:0}
+.inpGroup .inp:first-child{border-radius:8px 0 0 8px}
+.inpGroup .inp:last-child{border-radius:0 8px 8px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4)}
+.radio{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}
+.radio input{width:18px;height:18px;margin-top:1px;accent-color:#303030}
+fieldset{border:0}
+legend{font-weight:550;margin-bottom:4px}
+
+/* Switch */
+.switch{display:inline-flex;align-items:center;gap:10px;background:none;border:0;cursor:pointer;padding:4px 0;min-height:44px;text-align:left}
+.switch .tr{width:36px;height:20px;border-radius:10px;background:#b5b5b5;position:relative;flex:none;transition:background .15s}
+.switch .tr::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.switch[aria-checked=true] .tr{background:var(--brand)}
+.switch[aria-checked=true] .tr::after{left:18px}
+.switch .st{font-size:12px;font-weight:650;min-width:22px}
+
+/* Segmented */
+.seg{display:inline-flex;background:#e3e3e3;border-radius:10px;padding:2px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:8px;cursor:pointer;font-weight:550;font-size:13px;min-height:32px}
+.seg button[aria-pressed=true]{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line2);margin:calc(-1*var(--s4)) calc(-1*var(--s4)) 0;padding:var(--s2) var(--s3) 0;overflow-x:auto}
+.tabs button{border:0;background:none;padding:8px 12px;border-radius:8px 8px 0 0;cursor:pointer;font-weight:550;color:var(--sub);border-bottom:2px solid transparent;white-space:nowrap;min-height:40px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+
+/* Metrics */
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3)}
+.metric{background:#fff;border-radius:var(--r);box-shadow:var(--shadow);padding:var(--s3) var(--s4)}
+.metric .lab{color:var(--sub);font-size:13px;display:flex;gap:4px;align-items:center}
+.metric .val{font-size:22px;line-height:30px;font-weight:700;margin-top:2px}
+.metric .ch{font-size:12px;display:flex;gap:4px;align-items:center;color:var(--sub)}
+.metric .ch.up{color:#0c5132}
+.metric .ch.down{color:#8e1f0b}
+.metric svg{display:block;margin-top:6px;width:100%;height:28px}
+.tip{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#e3e3e3;font-size:11px;font-weight:700;cursor:help;border:0}
+
+/* Table */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:550;color:var(--sub);font-size:12px;padding:8px var(--s3);background:#f7f7f7;border-bottom:1px solid var(--line2)}
+td{padding:10px var(--s3);border-bottom:1px solid var(--line2);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.tblCard{padding:0;overflow:hidden}
+.tblCard .tabs{margin:0}
+.prog{height:6px;border-radius:3px;background:#e3e3e3;overflow:hidden;min-width:80px}
+.prog>i{display:block;height:100%;background:#303030}
+.prog.warn>i{background:#b98900}
+
+/* Skeleton */
+.sk{background:linear-gradient(90deg,#ebebeb 25%,#f5f5f5 50%,#ebebeb 75%);background-size:200% 100%;animation:shimmer 1.2s infinite;border-radius:6px}
+@keyframes shimmer{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}.btn .spin{animation:none}*{transition:none!important}}
+
+/* Empty state */
+.empty{text-align:center;padding:var(--s8) var(--s4)}
+.empty .em{font-size:40px;line-height:48px;margin-bottom:var(--s3)}
+.empty h2{font-size:16px;margin-bottom:var(--s2)}
+.empty p{max-width:420px;margin:0 auto var(--s4);color:var(--sub)}
+
+/* Onboarding */
+.ob{min-height:calc(100vh - 56px);display:flex;justify-content:center;padding:var(--s6) var(--s4) 120px}
+.obCard{width:100%;max-width:640px}
+.obTop{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s3)}
+.obTop .progtxt{font-size:13px;color:var(--sub);flex:1}
+.bar{height:4px;background:#ddd;border-radius:2px;overflow:hidden;margin-bottom:var(--s4)}
+.bar>i{display:block;height:100%;background:var(--brand);transition:width .25s}
+.obCard .card{padding:var(--s6)}
+.obCard h1{font-size:24px;line-height:32px;margin-bottom:var(--s2)}
+.obActs{display:flex;justify-content:space-between;align-items:center;margin-top:var(--s6);gap:var(--s3)}
+.ticks{list-style:none;margin-top:var(--s4)}
+.ticks li{display:flex;gap:10px;padding:6px 0;align-items:flex-start}
+.ticks li::before{content:"\2713";color:var(--brand);font-weight:800;width:18px;flex:none}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s2);margin-top:var(--s4)}
+.tile{border:1px solid #d4d4d4;background:#fff;border-radius:10px;padding:var(--s3) var(--s2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:76px;font-weight:550;font-size:13px;text-align:center}
+.tile .e{font-size:22px}
+.tile[aria-checked=true]{border:2px solid #303030;background:#f7f7f7;padding:calc(var(--s3) - 1px) calc(var(--s2) - 1px)}
+.choice{display:flex;gap:var(--s3);border:1px solid #d4d4d4;border-radius:12px;padding:var(--s4);cursor:pointer;align-items:flex-start;background:#fff}
+.choice+.choice{margin-top:var(--s3)}
+.choice input{width:20px;height:20px;margin-top:2px;accent-color:#303030;flex:none}
+.choice.on{border:2px solid #303030;padding:calc(var(--s4) - 1px)}
+.editorPic{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:var(--s4) 0;background:#fafafa}
+.editorPic .eb{background:#303030;color:#fff;font-size:12px;padding:6px 10px;display:flex;justify-content:space-between;align-items:center}
+.editorPic .ebody{display:grid;grid-template-columns:150px 1fr;min-height:150px}
+.editorPic .epanel{border-right:1px solid var(--line);padding:8px;font-size:12px;background:#fff}
+.editorPic .ecanvas{padding:12px;font-size:12px;color:var(--sub)}
+.callout{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#005bd3;color:#fff;font-size:11px;font-weight:700;flex:none}
+.callout.red{background:#c70a24}
+.steps{list-style:none}
+.steps li{display:flex;gap:10px;align-items:center;padding:4px 0}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;font-weight:600;font-size:13px}
+.pill.wait{background:#ebebeb;color:#303030}
+.pill.live{background:var(--ok-bg);color:var(--ok)}
+.stuck{border:1px dashed #b5b5b5;border-radius:10px;padding:var(--s3) var(--s4);margin-top:var(--s4);background:#fafafa}
+
+/* Previews (buyer facing) */
+.phone{max-width:320px;margin:0 auto;border:8px solid #1a1a1a;border-radius:28px;background:#fff;overflow:hidden}
+.phone .scr{padding:12px;min-height:360px;font-size:12px;line-height:16px}
+.tyHead{font-weight:700;font-size:15px;margin-bottom:4px}
+.tyBox{border:1px solid #e3e3e3;border-radius:8px;padding:10px;margin-top:8px}
+.spBanner{display:grid;grid-template-columns:36px 1fr;gap:10px;align-items:center;border:1px solid #d4d4d4;border-radius:8px;padding:10px;margin-top:10px;background:#fff}
+.spLogo{width:36px;height:36px;border-radius:8px;background:#111827;color:#4ade80;display:grid;place-items:center;font-weight:800;font-size:16px}
+.spBanner b{display:block;font-size:13px}
+.spBanner a{color:#005bd3;font-size:12px}
+.portal{background:#f8fafc;border-radius:10px;padding:10px}
+.portal .ph2{text-align:center;font-weight:700;font-size:14px;margin:4px 0 8px}
+.oc{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.oc+.oc{margin-top:8px}
+.oc .brand{font-size:11px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:.04em}
+.oc .t{font-weight:700;font-size:14px}
+.oc .d{font-size:12px;color:#4b5563}
+.oc .cbtn{margin-top:4px;background:#111827;color:#fff;border-radius:8px;padding:8px;text-align:center;font-weight:600;font-size:13px}
+.oc.dim{opacity:.55}
+
+/* Brand list */
+.blist{list-style:none}
+.blist li{display:flex;gap:var(--s3);align-items:center;padding:10px 0;border-bottom:1px solid var(--line2)}
+.blist li:last-child{border-bottom:0}
+.blogo{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none}
+.blist .info{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #c9c9c9;border-radius:999px;padding:6px 12px;cursor:pointer;background:#fff;min-height:36px;font-size:13px}
+.chip input{accent-color:#303030;width:16px;height:16px}
+.chip.on{background:#303030;color:#fff;border-color:#303030}
+
+/* Chart */
+.chart{width:100%;height:160px;display:block}
+
+/* Save bar, toast, modal, proto tools */
+.savebar{position:fixed;top:0;left:0;right:0;height:56px;background:#1a1a1a;color:#fff;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s4);z-index:40;transform:translateY(-100%);transition:transform .15s}
+.savebar.show{transform:none}
+.savebar .msg{flex:1;font-weight:600}
+.savebar .btn{box-shadow:none}
+.savebar .btn.ghost{background:#303030;color:#fff}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1a1a1a;color:#fff;border-radius:10px;padding:10px 16px;display:flex;gap:16px;align-items:center;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.25);font-weight:550}
+.toast button{background:none;border:0;color:#fff;text-decoration:underline;cursor:pointer;font-weight:650;min-height:32px}
+.modalBg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:var(--s4)}
+.modal{background:#fff;border-radius:16px;width:100%;max-width:560px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal .mh{padding:var(--s4);border-bottom:1px solid var(--line2);display:flex;align-items:center;justify-content:space-between}
+.modal .mh h2{font-size:16px}
+.modal .mb{padding:var(--s4);overflow:auto}
+.modal .mf{padding:var(--s3) var(--s4);border-top:1px solid var(--line2);display:flex;justify-content:flex-end;gap:var(--s2)}
+.x{background:none;border:0;font-size:20px;cursor:pointer;min-width:36px;min-height:36px;border-radius:8px}
+.proto{position:fixed;right:12px;bottom:12px;z-index:30;background:#fff;border:2px solid #7a5af5;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:12px;width:230px}
+.proto summary{cursor:pointer;padding:8px 12px;font-weight:700;color:#4b2fd6;list-style:none}
+.proto summary::-webkit-details-marker{display:none}
+.proto .pb{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+.proto select,.proto button{font-size:12px;padding:4px 6px;border:1px solid #c9c9c9;border-radius:6px;background:#fff;cursor:pointer}
+.proto label{display:flex;flex-direction:column;gap:2px;font-weight:600}
+.proto .cb{flex-direction:row;align-items:center;gap:6px}
+.faq details{border-bottom:1px solid var(--line2);padding:10px 0}
+.faq summary{cursor:pointer;font-weight:600;min-height:28px}
+.faq details p{margin-top:6px;color:var(--sub)}
+.mobileOnly{display:none}
+.stickyAct{display:none}
+
+/* Responsive */
+@media (max-width:900px){
+  .cols{grid-template-columns:1fr}
+  .metrics{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:768px){
+  .side{position:fixed;top:56px;left:0;bottom:0;z-index:25;transform:translateX(-100%);transition:transform .2s;box-shadow:4px 0 16px rgba(0,0,0,.2);overflow:auto}
+  .side.open{transform:none}
+  .menuBtn{display:inline-grid;place-items:center}
+  .topbar .search{display:none}
+  .topbar .store span{display:none}
+  .topbar .logo{flex:1}
+  .page{padding:var(--s4) var(--s3) 120px}
+  .ph .acts .btn{display:none}
+  .stickyAct{display:flex;position:fixed;left:0;right:0;bottom:0;padding:var(--s3);background:#fff;border-top:1px solid var(--line);z-index:15;gap:var(--s2)}
+  .stickyAct .btn{flex:1;min-height:44px;font-size:14px}
+  .grid3{grid-template-columns:1fr}
+  .two{grid-template-columns:1fr}
+  .tiles{grid-template-columns:repeat(3,1fr)}
+  .btn{min-height:44px}
+  .seg button{min-height:44px}
+  .chip{min-height:44px}
+  .mobileOnly{display:block}
+  .desktopOnly{display:none}
+  /* tables to cards */
+  table.rf thead{display:none}
+  table.rf,table.rf tbody,table.rf tr,table.rf td{display:block;width:100%}
+  table.rf tr{padding:var(--s3) var(--s4);border-bottom:1px solid var(--line2)}
+  table.rf td{border:0;padding:3px 0;display:flex;justify-content:space-between;gap:var(--s3);align-items:center}
+  table.rf td::before{content:attr(data-l);color:var(--sub);font-size:13px}
+  table.rf td.first{font-weight:650;font-size:15px}
+  table.rf td.first::before{content:none}
+  .modalBg{padding:0;align-items:stretch}
+  .modal{max-width:none;max-height:none;border-radius:0}
+  .obCard .card{padding:var(--s4)}
+  .obActs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:var(--s3);margin:0;z-index:15}
+  .obActs .btn.primary{flex:1}
+  .editorPic .ebody{grid-template-columns:110px 1fr}
+  .proto{width:auto;left:auto;right:8px;top:auto;bottom:80px;font-size:11px;opacity:.92}
+  .proto summary{padding:4px 8px}
+  .proto[open]{width:220px}
+  .proto:not([open]){width:auto}
+  .toast{bottom:84px;width:calc(100% - 24px)}
+}
+@media (max-width:420px){
+  .metrics{grid-template-columns:1fr 1fr}
+  .metric .val{font-size:20px}
+  .tiles{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<div class="savebar" id="savebar" role="region" aria-label="Unsaved changes">
+  <span class="msg">Unsaved changes</span>
+  <button class="btn ghost" id="sbDiscard">Discard</button>
+  <button class="btn green" id="sbSave">Save</button>
+</div>
+
+<header class="topbar">
+  <button class="menuBtn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="side">&#9776;</button>
+  <span class="logo">shopify</span>
+  <span class="search" aria-hidden="true">Search</span>
+  <span class="store"><span>Pahadi Threads</span><span class="avatar" aria-hidden="true">PT</span></span>
+</header>
+
+<div class="frame">
+  <nav class="side" id="side" aria-label="Admin navigation">
+    <a href="#" class="dim" tabindex="-1" aria-hidden="true">Home</a>
+    <a href="#" class="dim" tabindex="-1" aria-hidden="true">Orders</a>
+    <a href="#" class="dim" tabindex="-1" aria-hidden="true">Products</a>
+    <div class="grp">Apps</div>
+    <a href="#/home" class="app" data-r="home">Shoperks</a>
+    <a href="#/host" class="child" data-r="host">Offers on my store</a>
+    <a href="#/offers" class="child" data-r="offers">My offers</a>
+    <a href="#/earnings" class="child" data-r="earnings">Earnings</a>
+    <a href="#/billing" class="child" data-r="billing">Billing</a>
+    <a href="#/settings" class="child" data-r="settings">Settings</a>
+  </nav>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+
+<details class="proto" id="proto">
+  <summary>Prototype controls</summary>
+  <div class="pb">
+    <label>Screen state
+      <select id="pState">
+        <option value="normal">Normal (with data)</option>
+        <option value="loading">Loading</option>
+        <option value="empty">Empty / first run</option>
+        <option value="error">Error</option>
+      </select>
+    </label>
+    <label class="cb"><input type="checkbox" id="pShow" checked> Role: Show offers</label>
+    <label class="cb"><input type="checkbox" id="pPub" checked> Role: Publish offers</label>
+    <label class="cb"><input type="checkbox" id="pMissing"> Banner went missing</label>
+    <button id="pRestart">Restart onboarding</button>
+    <span class="sub">Fake data. Nothing is saved.</span>
+  </div>
+</details>
+
+<div id="toastHost" aria-live="polite"></div>
+<div id="modalHost"></div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(s,el){return (el||document).querySelector(s)};
+var $$ = function(s,el){return Array.prototype.slice.call((el||document).querySelectorAll(s))};
+function esc(s){var d=document.createElement("div");d.textContent=s==null?"":String(s);return d.innerHTML}
+function inr(n){return "₹"+Math.round(n).toLocaleString("en-IN")}
+
+/* ---------- Fake state ---------- */
+var S = {
+  onboarded:false, step:1, category:"Fashion", roles:{show:true,pub:true},
+  bannerStatus:"waiting", editorOpened:false, stuck:false,
+  pstate:"normal", missing:false, homeView:"store", range:"7",
+  hostOn:true, similar:false, review:false,
+  blocked:{Jewellery:false,Electronics:false,"Health":false,"Pets":false},
+  brands:[
+    {n:"Gulmohar Candles",c:"Home",o:"20% off hand-poured candles",col:"#b4417a",s:"allowed"},
+    {n:"Peak Sip Coffee",c:"Food and drinks",o:"Free sample pack on orders over ₹499",col:"#7a4b2a",s:"allowed"},
+    {n:"Neem Leaf Care",c:"Beauty",o:"15% off your first order",col:"#2f7a3b",s:"allowed"},
+    {n:"Blue Pine Socks",c:"Fashion",o:"Buy 2 get 1 free",col:"#2853a8",s:"similar"},
+    {n:"Mitti Mugs",c:"Home",o:"₹150 off any mug set",col:"#a8572a",s:"review"}
+  ],
+  offers:[
+    {id:1,t:"15% off at Pahadi Threads",type:"percent",v:15,min:0,start:"2026-11-20",end:"2026-12-20",cap:200,budget:2000,claimed:46,used:9,spent:620,status:"live"},
+    {id:2,t:"₹200 off winter scarves",type:"amount",v:200,min:999,start:"2026-12-01",end:"2026-12-31",cap:100,budget:1500,claimed:0,used:0,spent:0,status:"scheduled"},
+    {id:3,t:"Free shipping, no minimum",type:"shipping",v:0,min:0,start:"2026-10-01",end:"2026-11-10",cap:150,budget:1000,claimed:150,used:31,spent:1000,status:"ended"},
+    {id:4,t:"10% off shawls",type:"percent",v:10,min:0,start:"2026-11-01",end:"2026-12-15",cap:300,budget:800,claimed:88,used:14,spent:780,status:"paused"}
+  ],
+  payout:{has:true,method:"bank",name:"Pahadi Threads",acct:"XXXXXXXX4821",ifsc:"HDFC0001234",pan:"ABCDE1234F",gst:""},
+  dirty:null
+};
+var CATS=[["Fashion","👕"],["Beauty","💄"],["Home","🏠"],["Food and drinks","🍵"],["Health","💊"],["Jewellery","💍"],["Kids","🧸"],["Pets","🐾"],["Electronics","🎧"],["Sports","⚽"],["Books and gifts","🎁"],["Other","✨"]];
+var STATUS={live:["ok","Live"],scheduled:["info","Scheduled"],paused:["","Paused"],ended:["","Ended"],budget:["warn","Budget used up"],sold:["warn","Coupons used up"],draft:["outline","Draft"],codes:["info","Making codes"]};
+var series={
+  store:{seen:[120,140,132,160,171,158,190],clicked:[22,25,24,31,30,29,38],claimed:[9,11,10,14,13,12,17],used:[1,2,1,3,2,2,4]},
+  offers:{seen:[210,230,260,240,300,320,310],clicked:[30,35,33,41,47,50,46],claimed:[6,8,7,9,11,12,10],used:[1,1,2,1,2,3,2]}
+};
+
+/* ---------- Helpers ---------- */
+function badge(kind,txt){return '<span class="badge '+(kind||"")+'">'+esc(txt)+'</span>'}
+function sum(a){return a.reduce(function(x,y){return x+y},0)}
+function spark(a){
+  var w=120,h=28,mx=Math.max.apply(null,a),mn=Math.min.apply(null,a),r=(mx-mn)||1;
+  var pts=a.map(function(v,i){return (i*(w/(a.length-1))).toFixed(1)+","+(h-3-((v-mn)/r)*(h-6)).toFixed(1)}).join(" ");
+  return '<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#303030" stroke-width="1.5" points="'+pts+'"/></svg>';
+}
+function scale(a){var f=S.range==="7"?1:S.range==="30"?4.1:12.6;return a.map(function(v){return Math.round(v*f)})}
+function pageHead(title,primary,secondary,helpTopic){
+  return '<div class="ph"><h1 id="pageTitle">'+esc(title)+'</h1><div class="acts">'+
+    '<a class="help-link" href="#/help'+(helpTopic?"?"+helpTopic:"")+'">Need help?</a>'+
+    (secondary||"")+(primary||"")+'</div></div>';
+}
+function foot(){return '<div class="foot"><a href="#/privacy">What we share</a>&middot;<a href="#/help">Need help?</a></div>'}
+function sticky(html){return '<div class="stickyAct">'+html+'</div>'}
+function errBanner(){return '<div class="banner crit" role="alert"><span class="ic">!</span><div class="bd"><b>We couldn\'t load this page.</b><p>Something went wrong on our side. Your changes are safe. Showing what we had at 10:42.</p><div class="row"><button class="btn" data-act="retry">Try again</button></div></div></div>'}
+function skeleton(){
+  var c='<div class="card"><div class="sk" style="height:16px;width:40%"></div><div class="sk" style="height:12px;width:80%;margin-top:12px"></div><div class="sk" style="height:12px;width:65%;margin-top:8px"></div></div>';
+  return '<div aria-busy="true" aria-label="Loading"><div class="metrics">'+
+    [1,2,3].map(function(){return '<div class="metric"><div class="sk" style="height:12px;width:60%"></div><div class="sk" style="height:24px;width:40%;margin-top:8px"></div><div class="sk" style="height:28px;margin-top:8px"></div></div>'}).join("")+
+    '</div><div style="height:16px"></div>'+c+c+'<p class="sub small" style="margin-top:12px">Loading. If this takes more than a few seconds, your internet may be slow.</p></div>';
+}
+function empty(em,title,body,btn){
+  return '<div class="card"><div class="empty"><div class="em" aria-hidden="true">'+em+'</div><h2>'+esc(title)+'</h2><p>'+esc(body)+'</p>'+(btn||"")+'</div></div>';
+}
+function toast(msg,undo){
+  var h=$("#toastHost");
+  h.innerHTML='<div class="toast" role="status"><span>'+esc(msg)+'</span>'+(undo?'<button id="tUndo">Undo</button>':'')+'</div>';
+  if(undo){$("#tUndo").onclick=function(){undo();h.innerHTML="";}}
+  clearTimeout(toast._t);toast._t=setTimeout(function(){h.innerHTML=""},4000);
+}
+var lastFocus=null;
+function modal(title,body,foot){
+  lastFocus=document.activeElement;
+  $("#modalHost").innerHTML='<div class="modalBg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="mh"><h2 id="mTitle">'+esc(title)+'</h2><button class="x" id="mX" aria-label="Close">&times;</button></div><div class="mb">'+body+'</div><div class="mf">'+foot+'</div></div></div>';
+  $("#mX").onclick=closeModal;
+  $("#mbg").addEventListener("click",function(e){if(e.target.id==="mbg")closeModal()});
+  var f=$(".modal input, .modal select, .modal button:not(.x)");(f||$("#mX")).focus();
+}
+function closeModal(){$("#modalHost").innerHTML="";if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+document.addEventListener("keydown",function(e){
+  var m=$(".modal");if(!m)return;
+  if(e.key==="Escape"){closeModal();return}
+  if(e.key==="Tab"){
+    var f=$$("button,input,select,a[href],textarea",m).filter(function(x){return !x.disabled});
+    if(!f.length)return;var a=f[0],z=f[f.length-1];
+    if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}
+    else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
+  }
+});
+function setDirty(onSave){
+  S.dirty=onSave;$("#savebar").classList.add("show");
+}
+function clearDirty(){S.dirty=null;$("#savebar").classList.remove("show")}
+$("#sbSave").onclick=function(){var f=S.dirty;clearDirty();if(f)f();toast("Saved")};
+$("#sbDiscard").onclick=function(){clearDirty();if(S._snap){restoreSnap()}render()};
+function snap(){S._snap=JSON.stringify({hostOn:S.hostOn,similar:S.similar,review:S.review,blocked:S.blocked,brands:S.brands,roles:S.roles,category:S.category})}
+function restoreSnap(){var o=JSON.parse(S._snap);for(var k in o)S[k]=o[k];S._snap=null}
+
+/* ---------- Buyer previews ---------- */
+function bannerPreview(){
+  return '<div class="spBanner"><div class="spLogo" aria-hidden="true">S</div><div><b>This is your shopping reward</b><span class="sub">A thank-you for your purchase. Claim one exclusive offer from our partner brands.</span><br><a href="#" onclick="return false">View my rewards &rarr;</a></div></div>';
+}
+function thankYouPhone(){
+  return '<div class="phone" aria-label="Preview of your Thank You page on a phone"><div class="scr">'+
+    '<div class="sub small">Pahadi Threads</div><div class="tyHead">Thank you, Aarav!</div><div class="sub">Order #1042 is confirmed.</div>'+
+    bannerPreview()+
+    '<div class="tyBox"><b>Order details</b><div class="row between" style="margin-top:6px"><span>Wool scarf x 1</span><span>₹1,299</span></div></div>'+
+    '<div class="tyBox"><b>Shipping to</b><div class="sub">Bir, Himachal Pradesh</div></div></div></div>';
+}
+function visibleBrands(){
+  var list=S.brands.filter(function(b){
+    if(b.s==="blocked"||b.s==="review")return false;
+    if(S.blocked[b.c])return false;
+    if(b.s==="similar"&&!S.similar)return false;
+    return true;
+  });
+  list.sort(function(a,b){return (a.s==="similar")-(b.s==="similar")});
+  return list;
+}
+function portalPreview(list){
+  var html=list.length?list.map(function(b){return '<div class="oc"><span class="brand">'+esc(b.n)+'</span><span class="t">'+esc(b.o)+'</span><span class="d">'+(b.s==="similar"?"Shown last because they sell what you sell.":"Exclusive for buyers of partner shops.")+'</span><span class="cbtn">Claim this offer</span></div>'}).join("")
+    :'<p class="sub" style="text-align:center;padding:24px 0">No partner offers match your settings. Buyers will not see the banner.</p>';
+  return '<div class="portal"><div class="ph2">You\'ve unlocked rewards</div>'+html+'</div>';
+}
+function offerCard(o){
+  var d=o.min>0?"On orders over "+inr(o.min)+". ":"No minimum order. ";
+  return '<div class="portal" aria-label="Preview of your offer card"><div class="oc"><span class="brand">Pahadi Threads</span><span class="t">'+esc(o.t||"Your offer title")+'</span><span class="d">'+esc(d)+'Valid till '+esc(fmtDate(o.end))+'.</span><span class="cbtn">Claim this offer</span></div></div>';
+}
+function fmtDate(s){if(!s)return"";var d=new Date(s+"T00:00:00");if(isNaN(d))return s;return d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}
+
+/* ---------- Onboarding ---------- */
+function obShell(n,inner,acts){
+  var pct=Math.min(100,(n/5)*100);
+  return '<div class="ob"><div class="obCard">'+
+    '<div class="obTop"><span class="progtxt">'+(n<=5?"Step "+n+" of 5":"Setup complete")+'</span><a class="help-link" href="#" data-act="obhelp">Need help?</a></div>'+
+    '<div class="bar" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="'+Math.min(n,5)+'"><i style="width:'+pct+'%"></i></div>'+
+    '<div class="card">'+inner+'<div class="obActs">'+acts+'</div></div></div></div>';
+}
+function backBtn(){return '<button class="btn plain" data-act="obback">&larr; Back</button>'}
+function renderOnboarding(){
+  var n=S.step,h="";
+  if(n===1){
+    h=obShell(1,'<h1 id="pageTitle">Welcome to Shoperks</h1><p style="font-size:16px;line-height:24px">Shoperks shows your buyers a thank-you gift from other shops, and shows your offers to their buyers.</p>'+
+      '<ul class="ticks"><li>Earn money every time a buyer claims a gift</li><li>Get new customers, and pay only when they buy</li><li>Takes about 2 minutes. No code.</li></ul>',
+      '<span></span><button class="btn primary lg" data-act="obnext">Let\'s start</button>');
+  } else if(n===2){
+    h=obShell(2,'<h1 id="pageTitle">What do you sell?</h1><p class="sub">We use this to show your buyers offers they\'ll like, and to hide shops that sell the same things as you.</p>'+
+      '<div class="tiles" role="radiogroup" aria-labelledby="pageTitle">'+CATS.map(function(c){var on=S.category===c[0];return '<button class="tile" role="radio" aria-checked="'+on+'" data-cat="'+esc(c[0])+'" tabindex="'+(on?0:-1)+'"><span class="e" aria-hidden="true">'+c[1]+'</span>'+esc(c[0])+'</button>'}).join("")+'</div>',
+      backBtn()+'<button class="btn primary lg" data-act="obnext">Continue</button>');
+  } else if(n===3){
+    var none=!S.roles.show&&!S.roles.pub;
+    h=obShell(3,'<h1 id="pageTitle">What do you want to do?</h1><p class="sub" style="margin-bottom:16px">You can pick both. You can change this any time in Settings.</p>'+
+      '<label class="choice'+(S.roles.show?" on":"")+'"><input type="checkbox" data-role="show" '+(S.roles.show?"checked":"")+'><span><b>Show offers on my Thank You page</b><br><span class="sub">The Thank You page is what buyers see right after they pay. You earn ₹5 every time a buyer claims a gift.</span></span></label>'+
+      '<label class="choice'+(S.roles.pub?" on":"")+'"><input type="checkbox" data-role="pub" '+(S.roles.pub?"checked":"")+'><span><b>Publish my offers on other shops</b><br><span class="sub">Your offer shows to buyers on other shops. You pay only when someone uses your code.</span></span></label>'+
+      (none?'<p class="err" role="alert" style="margin-top:12px">Pick at least one so Shoperks can do something for you.</p>':''),
+      backBtn()+'<button class="btn primary lg" data-act="obnext" '+(none?"disabled":"")+'>Continue</button>');
+  } else if(n===4){
+    if(!S.roles.show){
+      h=obShell(4,'<h1 id="pageTitle">No banner needed</h1><p class="sub">You chose to publish offers only, so nothing changes on your Thank You page. Your offers will show on other shops.</p>',
+        backBtn()+'<button class="btn primary lg" data-act="obnext">Continue</button>');
+    } else {
+      var live=S.bannerStatus==="live", checking=S.bannerStatus==="checking";
+      h=obShell(4,'<h1 id="pageTitle">Add the banner to your Thank You page</h1><p class="sub">We\'ll open Shopify\'s editor on the right page. Follow the 4 steps in the picture. It takes about a minute.</p>'+
+        '<p class="mobileOnly sub small" style="margin-top:8px">Easier on a computer. You can also do it now on your phone. <a href="#" data-act="emaillink">Email me this link</a></p>'+
+        '<div class="editorPic" aria-hidden="true"><div class="eb"><span>Checkout editor</span><span style="display:flex;gap:6px;align-items:center"><span class="callout red">4</span><span style="background:#fff;color:#303030;border-radius:6px;padding:2px 8px;font-weight:700">Save</span></span></div>'+
+        '<div class="ebody"><div class="epanel"><div style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><span class="callout">1</span><b>Thank you</b></div><div style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><span class="callout">2</span><span style="color:#005bd3">+ Add app block</span></div><div style="display:flex;gap:6px;align-items:center"><span class="callout">3</span><span>Shoperks Perks Banner</span></div></div>'+
+        '<div class="ecanvas"><div style="font-weight:700;color:#303030">Thank you, Aarav!</div>'+bannerPreview()+'</div></div></div>'+
+        '<ol class="steps"><li><span class="callout">1</span>The Thank you page is already open</li><li><span class="callout">2</span>Click <b>Add app block</b></li><li><span class="callout">3</span>Pick <b>Shoperks Perks Banner</b></li><li><span class="callout red">4</span><b>Don\'t forget Save (top right)</b></li></ol>'+
+        '<div style="margin-top:16px" class="row wrap"><button class="btn '+(live||S.editorOpened?"":"primary")+' lg" data-act="openeditor">Open the editor &#8599;</button>'+
+        '<span class="pill '+(live?"live":"wait")+'" aria-live="polite">'+(live?'<span class="dot"></span>We can see your banner. Nice!':checking?'<span class="spin" style="width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:sp .7s linear infinite"></span>Checking...':'<span class="dot" style="color:#8a8a8a"></span>Waiting for you to add it')+'</span></div>'+
+        (S.editorOpened&&!live&&!checking?'<div class="stuck"><b>Didn\'t work?</b><p class="sub small" style="margin-top:4px">If you can\'t see Add app block, make sure the page picker at the top says Thank you.</p><div class="row wrap" style="margin-top:8px"><button class="btn" data-act="checkagain">Check again</button><button class="btn" data-act="video">Show me a 40-second video</button><button class="btn plain" data-act="human">Get a person to help</button></div></div>':''),
+        backBtn()+'<div class="row">'+(live?'':'<button class="btn plain" data-act="obnext">I\'ll do this later</button>')+'<button class="btn primary lg" data-act="obnext" '+(live||S.editorOpened?"":"disabled")+'>Continue</button></div>');
+    }
+  } else if(n===5){
+    var tab=S.pvTab||(S.roles.show?"ty":"offer");
+    h=obShell(5,'<h1 id="pageTitle">This is what buyers will see</h1>'+
+      '<div class="seg" role="group" aria-label="Preview" style="margin:12px 0 16px">'+(S.roles.show?'<button aria-pressed="'+(tab==="ty")+'" data-pv="ty">On your Thank You page</button><button aria-pressed="'+(tab==="portal")+'" data-pv="portal">After they click</button>':'')+(S.roles.pub?'<button aria-pressed="'+(tab==="offer")+'" data-pv="offer">Your offer on other shops</button>':'')+'</div>'+
+      (tab==="ty"?thankYouPhone():tab==="portal"?'<div class="phone"><div class="scr">'+portalPreview(visibleBrands().slice(0,3))+'</div></div>':'<div style="max-width:320px;margin:0 auto">'+offerCard(S.offers[0])+'<p class="sub small" style="margin-top:8px;text-align:center">A sample. You can change everything when you create your offer.</p></div>'),
+      backBtn()+'<button class="btn primary lg" data-act="obnext">Looks good</button>');
+  } else {
+    h=obShell(6,'<h1 id="pageTitle">You\'re all set</h1><ul class="ticks"><li>Store type: '+esc(S.category)+'</li>'+(S.roles.show?'<li>Banner: '+(S.bannerStatus==="live"?"live on your Thank You page":"added. We\'ll confirm it after your first order")+'</li>':'')+'<li>Preview checked</li></ul>'+
+      '<div class="card" style="margin-top:16px;background:#f7f7f7;box-shadow:none;padding:16px"><b>Next:</b> '+(S.roles.pub?"Create your first offer (1 minute)":"Place a test order to see it work")+'</div>',
+      '<span></span><div class="row">'+(S.roles.pub?'<button class="btn" data-act="finish" data-to="home">Go to Home</button><button class="btn primary lg" data-act="finish" data-to="new">Create my first offer</button>':'<button class="btn primary lg" data-act="finish" data-to="home">Go to Home</button>')+'</div>');
+  }
+  return h;
+}
+
+/* ---------- Screens ---------- */
+function screenHome(){
+  var st=S.pstate, both=S.roles.show&&S.roles.pub;
+  var view=both?S.homeView:(S.roles.show?"store":"offers");
+  var primary=S.roles.pub?'<a class="btn primary" href="#/new">Create offer</a>':'<a class="btn primary" href="#/earnings">See earnings</a>';
+  var h=pageHead("Home",primary,"","home");
+  if(st==="error")h+=errBanner();
+  if(S.missing&&S.roles.show)h+='<div class="banner warn" role="alert"><span class="ic">!</span><div class="bd"><b>We haven\'t seen your banner for 24 hours, but you had orders.</b><p>It may have been removed from your Thank You page (this can happen after Shopify editor changes).</p><div class="row"><button class="btn" data-act="openeditor2">Add it back (1 minute)</button></div></div></div>';
+  if(st==="loading")return h+skeleton()+sticky(primary);
+  h+='<div class="row between wrap" style="margin-bottom:16px">'+
+    (both?'<div class="seg" role="group" aria-label="Which numbers"><button aria-pressed="'+(view==="store")+'" data-hv="store">On my store</button><button aria-pressed="'+(view==="offers")+'" data-hv="offers">My offers on other shops</button></div>':'<span></span>')+
+    '<label><span class="sr">Date range</span><select class="inp" id="range" style="width:auto"><option value="7"'+(S.range==="7"?" selected":"")+'>Last 7 days</option><option value="30"'+(S.range==="30"?" selected":"")+'>Last 30 days</option><option value="90"'+(S.range==="90"?" selected":"")+'>Last 90 days</option></select></label></div>';
+  if(S.roles.show&&!S.missing&&st!=="empty")h+='<div class="card row" style="margin-bottom:16px;padding:12px 16px">'+badge("ok","Live")+'<span>Banner is live on your Thank You page.</span></div>';
+  if(st==="empty"){
+    return h+'<div class="card row" style="margin-bottom:16px;padding:12px 16px">'+badge("info","Waiting")+'<span>Banner added. Waiting for your first order.</span></div>'+
+      empty("📊","No numbers yet","Your numbers will show here after your first order with the banner. Tip: place a test order to see it work.",'<a class="btn primary" href="#/help?test">How to place a test order</a>')+foot()+sticky(primary);
+  }
+  var s=series[view], k={seen:scale(s.seen),clicked:scale(s.clicked),claimed:scale(s.claimed),used:scale(s.used)};
+  var claims=sum(k.claimed), seen=sum(k.seen), rate=(claims/seen*100);
+  var money=view==="store"?claims*5:sum(k.used)*68;
+  var tiles=[
+    [view==="store"?"Saw the banner":"Saw your offer",sum(k.seen).toLocaleString("en-IN"),12,k.seen],
+    ["Clicked",sum(k.clicked).toLocaleString("en-IN"),9,k.clicked],
+    ["Claimed a coupon",claims.toLocaleString("en-IN"),15,k.claimed],
+    ["Used the coupon",sum(k.used).toLocaleString("en-IN"),-4,k.used],
+    ["Claim rate",rate.toFixed(1)+"%",2,k.claimed.map(function(v,i){return v/k.seen[i]}),"Out of 100 buyers who saw it, how many claimed."],
+    [view==="store"?"You earned":"You spent",inr(money),view==="store"?15:6,k.claimed]
+  ];
+  h+='<div class="metrics">'+tiles.map(function(t){
+    var up=t[2]>=0;
+    return '<div class="metric"><div class="lab">'+esc(t[0])+(t[4]?' <button class="tip" aria-label="'+esc(t[4])+'" title="'+esc(t[4])+'">?</button>':'')+'</div><div class="val">'+t[1]+'</div><div class="ch '+(up?"up":"down")+'"><span aria-hidden="true">'+(up?"↑":"↓")+'</span>'+(up?"Up ":"Down ")+Math.abs(t[2])+'% vs previous period</div>'+spark(t[3])+'</div>';
+  }).join("")+'</div>';
+  // Bar chart
+  var days=["Fri","Sat","Sun","Mon","Tue","Wed","Thu"], c=k.claimed, mx=Math.max.apply(null,c);
+  var bars=c.map(function(v,i){var bh=Math.round((v/mx)*110);return '<rect x="'+(i*60+15)+'" y="'+(130-bh)+'" width="30" height="'+bh+'" rx="4" fill="#303030"/><text x="'+(i*60+30)+'" y="148" text-anchor="middle" font-size="11" fill="#616161">'+(S.range==="7"?days[i]:"W"+(i+1))+'</text><text x="'+(i*60+30)+'" y="'+(124-bh)+'" text-anchor="middle" font-size="11" fill="#303030">'+v+'</text>'}).join("");
+  h+='<div class="cols" style="margin-top:16px"><div><div class="card"><h2>Coupons claimed</h2><p class="sub small">Claims went from '+c[0]+' to '+c[6]+' in this period.</p><svg class="chart" viewBox="0 0 420 160" role="img" aria-label="Bar chart of coupons claimed. '+c.join(", ")+'.">'+bars+'</svg></div></div>'+
+    '<div><div class="card"><h2>'+(view==="store"?"Top partner offers":"Your top offers")+'</h2>'+
+    (view==="store"?'<ul class="blist">'+S.brands.slice(0,3).map(function(b,i){return '<li><span class="blogo" style="background:'+b.col+'" aria-hidden="true">'+b.n[0]+'</span><span class="info"><b>'+esc(b.n)+'</b><br><span class="sub small">'+[18,11,7][i]+' claims</span></span></li>'}).join("")+'</ul>'
+      :'<ul class="blist">'+S.offers.slice(0,3).map(function(o){return '<li><span class="info"><b>'+esc(o.t)+'</b><br><span class="sub small">'+o.claimed+' claimed, '+o.used+' used</span></span></li>'}).join("")+'</ul>')+
+    '</div></div></div>';
+  return h+foot()+sticky(primary);
+}
+
+function screenHost(){
+  var st=S.pstate;
+  var h=pageHead("Offers on my store","","","host");
+  if(!S.roles.show)return h+empty("🎁","Show offers is off","Turn on Show offers to earn ₹5 each time a buyer claims a partner gift on your Thank You page.",'<button class="btn primary" data-act="roleon" data-role="show">Turn on Show offers</button>')+foot();
+  if(st==="error")h+=errBanner();
+  if(st==="loading")return h+skeleton();
+  var catChips=Object.keys(S.blocked).map(function(c){var on=S.blocked[c];return '<label class="chip'+(on?" on":"")+'"><input type="checkbox" data-blockcat="'+esc(c)+'" '+(on?"checked":"")+'>'+esc(c)+'</label>'}).join("");
+  var list=st==="empty"?'<p class="sub" style="padding:16px 0">No partner shops yet in your area. We\'ll add them as they join, and you can block any of them here.</p>':
+    '<ul class="blist">'+S.brands.map(function(b,i){
+      var stt=b.s==="allowed"?badge("ok","Allowed"):b.s==="blocked"?badge("crit","Blocked"):b.s==="review"?badge("warn","Waiting for your OK"):badge("","Hidden: sells like you");
+      var acts=b.s==="review"?'<button class="btn" data-bact="allow" data-i="'+i+'">Allow</button><button class="btn" data-bact="block" data-i="'+i+'">Block</button>':
+        b.s==="blocked"?'<button class="btn" data-bact="allow" data-i="'+i+'">Allow</button>':b.s==="similar"?'':'<button class="btn" data-bact="block" data-i="'+i+'">Block</button>';
+      return '<li><span class="blogo" style="background:'+b.col+'" aria-hidden="true">'+b.n[0]+'</span><span class="info"><b>'+esc(b.n)+'</b> <span class="sub small">'+esc(b.c)+'</span><br><span class="small">'+esc(b.o)+'</span><div style="margin-top:4px">'+stt+'</div></span><span class="row">'+acts+'</span></li>';
+    }).join("")+'</ul>';
+  h+='<div class="cols"><div>'+
+    '<div class="card"><div class="row between wrap"><div><h2 style="margin:0">Show partner offers to my buyers</h2><p class="sub small">'+(S.hostOn?"Buyers see the Shoperks banner after they pay.":"Your banner is hidden. Buyers see your normal Thank You page.")+'</p></div>'+
+      '<button class="switch" role="switch" aria-checked="'+S.hostOn+'" data-act="master" aria-label="Show partner offers to my buyers"><span class="tr"></span><span class="st">'+(S.hostOn?"On":"Off")+'</span></button></div></div>'+
+    '<div class="card"><h2>Hide these kinds of shops</h2><p class="sub small" style="margin-bottom:12px">Offers from these kinds of shops won\'t show to your buyers.</p><div class="chips">'+catChips+'</div></div>'+
+    '<div class="card"><h2>Shops like yours</h2><p>Shops that sell the same things as you ('+esc(S.category)+') are hidden, so you never send buyers to a competitor.</p>'+
+      '<button class="switch" role="switch" aria-checked="'+S.similar+'" data-act="similar" style="margin-top:4px"><span class="tr"></span><span>Allow them anyway (they will show last)</span></button></div>'+
+    '<div class="card"><div class="row between wrap"><h2 style="margin:0">Partner shops</h2><button class="switch" role="switch" aria-checked="'+S.review+'" data-act="review"><span class="tr"></span><span class="small">Let me OK new shops first</span></button></div>'+list+'</div>'+
+  '</div><div><div class="card"><h2>Live preview</h2><p class="sub small" style="margin-bottom:12px">What a buyer sees after clicking your banner, with your settings.</p>'+
+    (S.hostOn?portalPreview(st==="empty"?[]:visibleBrands()):'<p class="sub" style="text-align:center;padding:24px 0">Banner is off. Buyers see your normal Thank You page.</p>')+'</div></div></div>';
+  return h+foot();
+}
+
+function screenOffers(){
+  var st=S.pstate, primary='<a class="btn primary" href="#/new">Create offer</a>';
+  var h=pageHead("My offers",primary,"","offers");
+  if(!S.roles.pub)return h+empty("📣","Publish offers is off","Turn on Publish offers to show your deals to buyers on other shops. You pay only when someone uses your code.",'<button class="btn primary" data-act="roleon" data-role="pub">Turn on Publish offers</button>')+foot();
+  if(st==="error")h+=errBanner();
+  if(st==="loading")return h+skeleton()+sticky(primary);
+  if(st==="empty")return h+empty("🏷️","No offers yet","Most shops start with 10% off. It takes about a minute, and we make the codes for you.",'<a class="btn primary" href="#/new">Create my first offer</a>')+foot()+sticky(primary);
+  var f=S.offerFilter||"all";
+  var rows=S.offers.filter(function(o){return f==="all"||o.status===f});
+  h+='<div class="card tblCard"><div class="tabs" role="tablist" aria-label="Filter offers">'+[["all","All"],["live","Live"],["paused","Paused"],["ended","Ended"]].map(function(t){return '<button role="tab" aria-selected="'+(f===t[0])+'" data-of="'+t[0]+'">'+t[1]+'</button>'}).join("")+'</div>'+
+    (rows.length?'<table class="rf"><thead><tr><th>Offer</th><th>Status</th><th>Claimed</th><th>Used</th><th>Spent of budget</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+rows.map(function(o){
+      var b=STATUS[o.status],pct=Math.min(100,Math.round(o.spent/o.budget*100));
+      var canToggle=o.status==="live"||o.status==="paused";
+      return '<tr><td class="first" data-l="Offer"><a href="#/edit/'+o.id+'">'+esc(o.t)+'</a></td><td data-l="Status">'+badge(b[0],b[1])+'</td><td data-l="Claimed">'+o.claimed+' of '+o.cap+'</td><td data-l="Used">'+o.used+'</td>'+
+        '<td data-l="Spent"><div style="min-width:120px"><div class="small">'+inr(o.spent)+' of '+inr(o.budget)+'</div><div class="prog'+(pct>=90?" warn":"")+'" role="progressbar" aria-label="Budget used" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div></div></td>'+
+        '<td data-l="'+(canToggle?"Running":"")+'">'+(canToggle?'<button class="switch" role="switch" aria-checked="'+(o.status==="live")+'" data-toggle="'+o.id+'" aria-label="Offer running: '+esc(o.t)+'"><span class="tr"></span><span class="st">'+(o.status==="live"?"On":"Off")+'</span></button>':'<a class="btn plain" href="#/edit/'+o.id+'">View</a>')+'</td></tr>';
+    }).join("")+'</tbody></table>':'<p class="sub" style="padding:24px 16px">No offers here.</p>')+'</div>';
+  return h+foot()+sticky(primary);
+}
+
+function screenEdit(id){
+  var editing=id!=null, src=editing?S.offers.filter(function(o){return o.id===id})[0]:null;
+  if(editing&&!src)return pageHead("Offer not found")+empty("🔍","We can't find that offer","It may have been deleted.",'<a class="btn primary" href="#/offers">Back to My offers</a>');
+  if(!S.form||S.form._for!==(id||"new")){
+    S.form=src?JSON.parse(JSON.stringify(src)):{t:"15% off at Pahadi Threads",type:"percent",v:15,min:0,start:"2026-11-28",end:"2026-12-28",cap:200,budget:2000,status:"draft"};
+    S.form._for=id||"new";S.form._auto=!editing;S.form._minOn=S.form.min>0;S.errors={};
+  }
+  var f=S.form,e=S.errors||{};
+  var primaryTxt=editing?"Save changes":"Publish offer";
+  var primary='<button class="btn primary" data-act="publish">'+primaryTxt+'</button>';
+  var secondary=editing?'':'<button class="btn" data-act="draft">Save as draft</button>';
+  var h='<div style="margin-bottom:8px"><a href="#/offers" class="small">&larr; My offers</a></div>'+pageHead(editing?"Edit offer":"Create offer",primary,secondary,"offers");
+  if(e._sum)h+='<div class="banner crit" role="alert" id="errSum"><span class="ic">!</span><div class="bd"><b>Please fix '+e._sum+' thing'+(e._sum>1?"s":"")+' below.</b></div></div>';
+  function fld(name,label,inner,help){return '<div class="field"><label class="lbl" for="f_'+name+'">'+label+'</label>'+inner+(e[name]?'<p class="err" id="e_'+name+'">'+esc(e[name])+'</p>':'')+(help?'<p class="help" id="h_'+name+'">'+help+'</p>':'')+'</div>'}
+  function ariaFor(n){return 'aria-describedby="'+(e[n]?"e_"+n+" ":"")+"h_"+n+'"'+(e[n]?' aria-invalid="true"':'')}
+  var valInp=f.type==="shipping"?'':fld("v",f.type==="percent"?"How much off?":"How much off?",
+    '<div class="inpGroup">'+(f.type==="amount"?'<span class="pre">₹</span>':'')+'<input class="inp" id="f_v" inputmode="numeric" value="'+esc(f.v)+'" data-f="v" '+ariaFor("v")+'>'+(f.type==="percent"?'<span class="post">%</span>':'')+'</div>',
+    f.type==="percent"?"Most shops pick 10 to 20%.":"Taken off the order total.");
+  var buyers=Math.max(0,Math.floor(f.budget/(500*0.10)));
+  h+='<div class="cols"><div>'+
+    '<div class="card"><h2>What\'s the deal?</h2><fieldset><legend class="sr">Discount type</legend>'+
+      [["percent","Percent off"],["amount","Amount off"],["shipping","Free shipping"]].map(function(t){return '<label class="radio"><input type="radio" name="type" value="'+t[0]+'" data-f="type" '+(f.type===t[0]?"checked":"")+'>'+t[1]+'</label>'}).join("")+'</fieldset>'+
+      valInp+
+      fld("t","Title buyers see",'<input class="inp" id="f_t" maxlength="40" value="'+esc(f.t)+'" data-f="t" '+ariaFor("t")+'>',(f.t||"").length+" of 40 characters. We fill this in for you.")+'</div>'+
+    '<div class="card"><h2>Who can use it?</h2><fieldset><legend class="sr">Minimum order</legend>'+
+      '<label class="radio"><input type="radio" name="min" value="0" data-f="minOn" '+(!f._minOn?"checked":"")+'>No minimum</label>'+
+      '<label class="radio"><input type="radio" name="min" value="1" data-f="minOn" '+(f._minOn?"checked":"")+'>Only orders over a certain amount</label></fieldset>'+
+      (f._minOn?fld("min","Minimum order",'<div class="inpGroup"><span class="pre">₹</span><input class="inp" id="f_min" inputmode="numeric" value="'+esc(f.min||"")+'" data-f="min" '+ariaFor("min")+'></div>',"Example: 999"):'')+'</div>'+
+    '<div class="card"><h2>When?</h2><div class="two">'+fld("start","Starts",'<input class="inp" type="date" id="f_start" value="'+esc(f.start)+'" data-f="start" '+ariaFor("start")+'>',"")+fld("end","Ends",'<input class="inp" type="date" id="f_end" value="'+esc(f.end)+'" data-f="end" '+ariaFor("end")+'>',"Codes stop working after this date.")+'</div></div>'+
+    '<div class="card"><h2>Limits</h2><div class="two">'+fld("cap","Total coupons",'<input class="inp" id="f_cap" inputmode="numeric" value="'+esc(f.cap)+'" data-f="cap" '+ariaFor("cap")+'>',"When all are claimed, the offer stops showing.")+
+      fld("budget","Budget",'<div class="inpGroup"><span class="pre">₹</span><input class="inp" id="f_budget" inputmode="numeric" value="'+esc(f.budget)+'" data-f="budget" '+ariaFor("budget")+'></div>',"You pay 10% of each order that uses your code. We stop showing the offer when the budget is used up.")+'</div>'+
+      '<p class="small" style="margin-top:12px;background:#f7f7f7;padding:8px 12px;border-radius:8px" id="estimate">About <b>'+buyers+' buyers</b> at an average order of ₹500.</p>'+
+      (f.budget>0&&f.budget<50?'<div class="banner warn" style="margin:12px 0 0"><span class="ic">!</span><div class="bd">This budget may not cover even one order. Try ₹500 or more.</div></div>':'')+'</div>'+
+    '<div class="card"><h2>Codes</h2><p>We make a unique code for every buyer, like <b>PAHADI-7K2Q</b>. Each works only once and only on your store. You don\'t need to type anything.</p></div>'+
+    (editing?'<div class="card"><h2>Stop this offer</h2><div class="row wrap"><button class="btn" data-act="pauseone">'+(f.status==="paused"?"Resume offer":"Pause offer")+'</button><button class="btn danger" data-act="endone">End offer</button></div></div>':'')+
+  '</div><div><div class="card" style="position:sticky;top:72px"><h2>Live preview</h2><p class="sub small" style="margin-bottom:12px">How buyers on other shops see your offer.</p><div id="ocPrev">'+offerCard(f)+'</div></div></div></div>';
+  return h+sticky((editing?'':'<button class="btn" data-act="draft">Save draft</button>')+'<button class="btn primary" data-act="publish">'+primaryTxt+'</button>');
+}
+
+function screenEarnings(){
+  var st=S.pstate, primary='<button class="btn primary" data-act="payout">'+(S.payout.has?"Edit payout details":"Add payout details")+'</button>';
+  var h=pageHead("Earnings",primary,"","earnings");
+  if(!S.roles.show)return h+empty("💰","You're not earning yet","Earnings come from showing partner offers on your Thank You page. Turn on Show offers to start.",'<button class="btn primary" data-act="roleon" data-role="show">Turn on Show offers</button>')+foot();
+  if(st==="error")h+=errBanner();
+  if(st==="loading")return h+skeleton()+sticky(primary);
+  if(!S.payout.has)h+='<div class="banner warn"><span class="ic">!</span><div class="bd"><b>Add payout details so we can pay you ₹1,240.</b><div class="row"><button class="btn" data-act="payout">Add payout details</button></div></div></div>';
+  if(st==="empty")return h+empty("💸","No earnings yet","You'll see earnings here after buyers claim gifts from your Thank You page. You earn ₹5 for each one.","")+foot()+sticky(primary);
+  h+='<p class="sub" style="margin-bottom:12px">You earn ₹5 every time a buyer claims a partner gift from your Thank You page.</p>'+
+    '<div class="grid3"><div class="metric"><div class="lab">Earned this month</div><div class="val">₹1,240</div><div class="ch">248 claims</div></div><div class="metric"><div class="lab">Ready to pay out</div><div class="val">₹860</div><div class="ch">Next payout: 5 Dec</div></div><div class="metric"><div class="lab">Paid to you so far</div><div class="val">₹3,415</div><div class="ch">Since Sep 2026</div></div></div>';
+  if(S.roles.pub)h+='<div class="card" style="margin-top:16px"><h2>Your earnings pay your Shoperks bill first</h2><table class="small" style="max-width:420px"><tbody><tr><td>Earned this month</td><td style="text-align:right">₹1,240</td></tr><tr><td>Used to pay your Shoperks bill</td><td style="text-align:right">- ₹380</td></tr><tr><td><b>Left to pay out to you</b></td><td style="text-align:right"><b>₹860</b></td></tr></tbody></table></div>';
+  h+='<div class="card tblCard" style="margin-top:16px"><div style="padding:16px 16px 8px"><h2 style="margin:0">Payouts</h2></div><table class="rf"><thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>To</th></tr></thead><tbody>'+
+    [["5 Dec 2026","₹860","info","Scheduled"],["5 Nov 2026","₹1,520","ok","Paid"],["5 Oct 2026","₹1,135","ok","Paid"],["5 Sep 2026","₹760","ok","Paid"]].map(function(r){return '<tr><td class="first" data-l="Date">'+r[0]+'</td><td data-l="Amount">'+r[1]+'</td><td data-l="Status">'+badge(r[2],r[3])+'</td><td data-l="To">Bank ending 4821</td></tr>'}).join("")+'</tbody></table></div>'+
+    '<div class="card"><h2>Payout details</h2>'+(S.payout.has?'<p>'+(S.payout.method==="upi"?"UPI: "+esc(S.payout.upi||""):"Bank account ending "+esc(String(S.payout.acct).slice(-4))+", IFSC "+esc(S.payout.ifsc))+'</p><p class="sub small">Paid on the 5th of each month when you have ₹1,000 or more ready.</p>':'<p class="sub">Not added yet.</p>')+'</div>';
+  return h+foot()+sticky(primary);
+}
+
+function payoutModal(){
+  var p=S.payout, upi=p.method==="upi";
+  modal("Payout details",
+    '<p class="sub small" style="margin-bottom:12px">We pay on the 5th of each month when you have ₹1,000 or more ready.</p>'+
+    '<fieldset><legend>How should we pay you?</legend><label class="radio"><input type="radio" name="pm" value="bank" '+(!upi?"checked":"")+'>Bank transfer</label><label class="radio"><input type="radio" name="pm" value="upi" '+(upi?"checked":"")+'>UPI</label></fieldset>'+
+    '<div id="pmFields" style="margin-top:12px"></div>'+
+    '<div class="field"><label class="lbl" for="p_pan">PAN</label><input class="inp" id="p_pan" value="'+esc(p.pan)+'" autocomplete="off" aria-describedby="h_pan"><p class="help" id="h_pan">10 characters, like ABCDE1234F. Needed for tax rules in India.</p></div>'+
+    '<div class="field"><label class="lbl" for="p_gst">GSTIN (optional)</label><input class="inp" id="p_gst" value="'+esc(p.gst)+'"></div>'+
+    '<p class="err" id="p_err" role="alert"></p>',
+    '<button class="btn" id="pCancel">Cancel</button><button class="btn primary" id="pSave">Save</button>');
+  function fields(m){
+    $("#pmFields").innerHTML=m==="upi"?'<div class="field"><label class="lbl" for="p_upi">UPI ID</label><input class="inp" id="p_upi" value="'+esc(p.upi||"")+'" aria-describedby="h_upi"><p class="help" id="h_upi">Like pahadithreads@okhdfc</p></div>':
+      '<div class="field"><label class="lbl" for="p_name">Account holder name</label><input class="inp" id="p_name" value="'+esc(p.name)+'" autocomplete="name"></div>'+
+      '<div class="field"><label class="lbl" for="p_acct">Account number</label><input class="inp" id="p_acct" inputmode="numeric" value=""></div>'+
+      '<div class="field"><label class="lbl" for="p_ifsc">IFSC</label><input class="inp" id="p_ifsc" value="'+esc(p.ifsc)+'" aria-describedby="h_ifsc"><p class="help" id="h_ifsc">11 characters, like HDFC0001234. It\'s on your cheque book.</p></div>';
+  }
+  fields(p.method);
+  $$('input[name=pm]').forEach(function(r){r.onchange=function(){fields(r.value)}});
+  $("#pCancel").onclick=closeModal;
+  $("#pSave").onclick=function(){
+    var m=$('input[name=pm]:checked').value, er=$("#p_err"), pan=$("#p_pan").value.trim().toUpperCase();
+    $$(".modal .inp").forEach(function(i){i.removeAttribute("aria-invalid")});
+    if(m==="bank"){
+      var ifsc=$("#p_ifsc").value.trim().toUpperCase();
+      if(!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)){er.textContent="That IFSC doesn't look right. It should look like HDFC0001234.";$("#p_ifsc").setAttribute("aria-invalid","true");$("#p_ifsc").focus();return}
+      var a=$("#p_acct").value.trim();if(a&&!/^\d{9,18}$/.test(a)){er.textContent="Account number should be 9 to 18 digits.";$("#p_acct").setAttribute("aria-invalid","true");$("#p_acct").focus();return}
+      S.payout.ifsc=ifsc;S.payout.name=$("#p_name").value;if(a)S.payout.acct=a;
+    } else {
+      var u=$("#p_upi").value.trim();if(!/^[\w.\-]+@[\w]+$/.test(u)){er.textContent="That UPI ID doesn't look right. It should look like name@bank.";$("#p_upi").setAttribute("aria-invalid","true");$("#p_upi").focus();return}
+      S.payout.upi=u;
+    }
+    if(!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)){er.textContent="PAN should be 10 characters, like ABCDE1234F.";$("#p_pan").setAttribute("aria-invalid","true");$("#p_pan").focus();return}
+    S.payout.pan=pan;S.payout.gst=$("#p_gst").value;S.payout.method=m;S.payout.has=true;
+    closeModal();render();toast("Saved. We'll send ₹1 to check your account.");
+  };
+}
+
+function screenBilling(){
+  var st=S.pstate, primary='<button class="btn primary" data-act="limit">Change spending limit</button>';
+  var h=pageHead("Billing",S.roles.pub?primary:"","","billing");
+  if(st==="error")h+=errBanner();
+  if(st==="loading")return h+skeleton();
+  h+='<div class="card"><div class="row between wrap"><div><h2 style="margin:0">Your plan</h2><p>Free launch plan. No monthly fee.</p></div>'+badge("ok","Active")+'</div></div>';
+  if(!S.roles.pub)return h+empty("🧾","No charges","You only pay if you publish offers on other shops. Showing offers on your store is free and earns you money.",'<button class="btn" data-act="roleon" data-role="pub">Turn on Publish offers</button>')+foot();
+  if(st==="empty")return h+'<div class="banner info"><span class="ic">i</span><div class="bd"><b>Your offers start showing after you approve a spending limit in Shopify.</b><p>Shopify will ask you to confirm. You can change it any time.</p><div class="row"><button class="btn primary" data-act="limit">Approve spending limit</button></div></div></div>'+foot();
+  h+='<div class="card"><h2>This month so far</h2><p class="sub small" style="margin-bottom:8px">You only pay when a buyer uses your code and Shopify confirms the order. Claimed but unused codes are free.</p>'+
+    '<table style="max-width:460px"><tbody><tr><td>23 orders used your codes (10% of ₹30,960)</td><td style="text-align:right">₹3,096</td></tr>'+
+    (S.roles.show?'<tr><td>Paid from your earnings</td><td style="text-align:right">- ₹380</td></tr>':'')+
+    '<tr><td><b>Shopify will charge you</b></td><td style="text-align:right"><b>'+(S.roles.show?"₹2,716":"₹3,096")+'</b></td></tr></tbody></table>'+
+    '<hr class="sep"><div class="row between"><b>Spending limit</b><span class="small">₹3,096 of ₹10,000 limit used</span></div><div class="prog" style="margin-top:8px;height:8px" role="progressbar" aria-label="Spending limit used" aria-valuenow="31" aria-valuemin="0" aria-valuemax="100"><i style="width:31%"></i></div><p class="help">Offers pause automatically if you reach your limit. We\'ll warn you at 80%.</p></div>'+
+    '<div class="card tblCard"><div style="padding:16px 16px 8px"><h2 style="margin:0">Past bills</h2></div><table class="rf"><thead><tr><th>Month</th><th>Orders that used your codes</th><th>Amount</th><th>Status</th><th><span class="sr">Link</span></th></tr></thead><tbody>'+
+    [["Nov 2026","31","₹2,950"],["Oct 2026","18","₹1,640"]].map(function(r){return '<tr><td class="first" data-l="Month">'+r[0]+'</td><td data-l="Orders">'+r[1]+'</td><td data-l="Amount">'+r[2]+'</td><td data-l="Status">'+badge("ok","Paid")+'</td><td data-l=""><a href="#" onclick="return false">View in Shopify</a></td></tr>'}).join("")+'</tbody></table></div>';
+  return h+foot()+sticky(primary);
+}
+
+function screenSettings(){
+  var h=pageHead("Settings","","","settings");
+  h+='<div class="card"><h2>Your store</h2><div class="field"><label class="lbl" for="s_cat">What do you sell?</label><select class="inp" id="s_cat">'+CATS.map(function(c){return '<option'+(S.category===c[0]?" selected":"")+'>'+esc(c[0])+'</option>'}).join("")+'</select><p class="help">Used to find offers your buyers will like, and to hide shops like yours.</p></div></div>'+
+    '<div class="card"><h2>What you use Shoperks for</h2>'+
+    '<div><button class="switch" role="switch" aria-checked="'+S.roles.show+'" data-act="srole" data-role="show"><span class="tr"></span><span><b>Show offers on my Thank You page</b><br><span class="sub small">Earn ₹5 every time a buyer claims a gift.</span></span></button></div>'+
+    '<div><button class="switch" role="switch" aria-checked="'+S.roles.pub+'" data-act="srole" data-role="pub"><span class="tr"></span><span><b>Publish my offers on other shops</b><br><span class="sub small">Pay only when someone uses your code.</span></span></button></div></div>'+
+    '<div class="card"><div class="row between wrap"><h2 style="margin:0">Banner</h2>'+(S.missing?badge("warn","Not seen in 24 hours"):badge("ok","Live"))+'</div>'+
+    '<p class="sub small" style="margin:8px 0">You change the banner words in Shopify\'s checkout editor, on the Shoperks block.</p>'+bannerPreview()+
+    '<div class="row wrap" style="margin-top:12px"><button class="btn" data-act="openeditor2">Edit in the checkout editor &#8599;</button><button class="btn plain" data-act="recheck">Check again</button></div></div>'+
+    '<div class="card"><h2>More</h2><ul class="blist"><li><span class="info"><a href="#/privacy">What we share</a><br><span class="sub small">What data leaves your store, in plain words.</span></span></li><li><span class="info"><a href="#/help">Help</a><br><span class="sub small">Questions, video and contact.</span></span></li><li><span class="info"><button class="btn plain" data-act="restart" style="padding:0">Restart setup guide</button><br><span class="sub small">Walk through the 2-minute setup again.</span></span></li></ul></div>';
+  return h+foot();
+}
+
+function screenPrivacy(){
+  var primary='<a class="btn primary" href="#" onclick="return false">Read the full privacy policy</a>';
+  var h='<div style="margin-bottom:8px"><a href="#/settings" class="small">&larr; Settings</a></div>'+pageHead("What we share",primary,'<button class="btn" onclick="window.print()">Download this page</button>',"privacy");
+  h+='<div class="banner ok"><span class="ic">✓</span><div class="bd"><b>The short version: no customer details leave your store unless the buyer says yes.</b></div></div>'+
+    '<div class="card"><h2>What the banner sends</h2><p>The order number, order total, currency, your store address and any discount code used.</p><p><b>Never:</b> the buyer\'s name, email, phone or address.</p></div>'+
+    '<div class="card"><h2>When a buyer claims a gift</h2><p>They type their email and tick a box to agree. Only then do we keep it, so we can give them their code.</p></div>'+
+    '<div class="card"><h2>What partner shops get</h2><p>How many coupons were claimed and used. They don\'t get your buyers\' emails.</p></div>'+
+    '<div class="card"><h2>How long we keep it</h2><p>Claim emails are deleted automatically after 12 months.</p></div>'+
+    '<div class="card"><h2>If a buyer asks for their data</h2><p>Shopify tells us, and we answer or delete it automatically within 30 days.</p></div>'+
+    '<div class="card"><h2>Questions?</h2><p>Email <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a>. A person reads every email.</p></div>';
+  return '<div class="narrowWrap">'+h+foot()+sticky(primary)+'</div>';
+}
+
+function screenHelp(){
+  var primary='<a class="btn primary" href="mailto:shoperks.tech@gmail.com">Email us</a>';
+  var h=pageHead("Help",primary,"","");
+  var q=[["How do I add the banner?","Settings, Banner, Edit in the checkout editor. Pick the Thank you page, click Add app block, pick Shoperks Perks Banner, then Save."],
+    ["My banner disappeared. Why?","Sometimes changes in Shopify's checkout editor remove app blocks. Add it back from Settings. It takes a minute."],
+    ["How do I place a test order?","Open your store, buy anything, pay, and look at the Thank You page. Click View my rewards to see the offers."],
+    ["How much do I earn?","₹5 every time a buyer claims a gift from your Thank You page."],
+    ["When do I pay?","Only when a buyer uses your code on your store and Shopify confirms the order. Never for views or clicks."],
+    ["Can I stop it any time?","Yes. Turn off Show offers in Offers on my store, or pause any offer in My offers."]];
+  h+='<div class="cols"><div><div class="card faq"><h2>Common questions</h2>'+q.map(function(x,i){return '<details'+(i===0&&S.helpTopic==="host"?" open":"")+(i===2&&S.helpTopic==="test"?" open":"")+'><summary>'+esc(x[0])+'</summary><p>'+esc(x[1])+'</p></details>'}).join("")+'</div></div>'+
+    '<div><div class="card"><h2>Talk to a person</h2><p>Email <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a>. We reply within 1 working day.</p><div class="row wrap" style="margin-top:12px"><button class="btn" data-act="video">Watch the 2-minute setup video</button><button class="btn" data-act="human">Book a 10-minute setup call</button></div></div></div></div>';
+  return h+foot()+sticky(primary);
+}
+
+/* ---------- Router ---------- */
+function route(){
+  var hsh=location.hash.replace(/^#\/?/,""), q="";
+  if(hsh.indexOf("?")>-1){q=hsh.split("?")[1];hsh=hsh.split("?")[0]}
+  return {p:hsh||"home",q:q};
+}
+function render(){
+  var r=route(), main=$("#main"), html;
+  if(!S.onboarded&&r.p!=="help"){
+    document.body.classList.add("onb");
+    $("#side").style.display="none";
+    html=renderOnboarding();
+  } else {
+    $("#side").style.display="";
+    var p=r.p.split("/");
+    S.helpTopic=r.q;
+    if(p[0]!=="new"&&p[0]!=="edit")S.form=null;
+    switch(p[0]){
+      case "host":html=screenHost();break;
+      case "offers":html=screenOffers();break;
+      case "new":html=screenEdit(null);break;
+      case "edit":html=screenEdit(Number(p[1]));break;
+      case "earnings":html=screenEarnings();break;
+      case "billing":html=screenBilling();break;
+      case "settings":html=screenSettings();break;
+      case "privacy":html=screenPrivacy();break;
+      case "help":html=screenHelp();break;
+      default:html=screenHome();
+    }
+    html='<div class="page">'+html+'</div>';
+    var nav=p[0]==="new"||p[0]==="edit"?"offers":p[0]==="privacy"||p[0]==="help"?"settings":(p[0]||"home");
+    $$("#side a[data-r]").forEach(function(a){if(a.dataset.r===nav)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  }
+  main.innerHTML=html;
+  var t=$("#pageTitle");document.title=(t?t.textContent+" - ":"")+"Shoperks";
+  bind();
+}
+var lastPath=null;
+window.addEventListener("hashchange",function(){
+  if(S.dirty){clearDirty();if(S._snap)restoreSnap()}
+  render();$("#side").classList.remove("open");$("#menuBtn").setAttribute("aria-expanded","false");
+  var r=route().p;if(r!==lastPath){window.scrollTo(0,0);var t=$("#pageTitle");if(t){t.setAttribute("tabindex","-1");t.focus({preventScroll:true})}}lastPath=r;
+});
+
+/* ---------- Event binding ---------- */
+function bind(){
+  var main=$("#main");
+  // onboarding
+  $$("[data-cat]",main).forEach(function(b){b.onclick=function(){S.category=b.dataset.cat;render();var n=$('[data-cat="'+S.category+'"]');if(n)n.focus()}});
+  var tilesEl=$(".tiles",main);
+  if(tilesEl)tilesEl.addEventListener("keydown",function(e){
+    var keys={ArrowRight:1,ArrowDown:4,ArrowLeft:-1,ArrowUp:-4};if(!(e.key in keys))return;e.preventDefault();
+    var i=CATS.map(function(c){return c[0]}).indexOf(S.category);i=(i+keys[e.key]+CATS.length)%CATS.length;S.category=CATS[i][0];render();$('[data-cat="'+S.category+'"]').focus();
+  });
+  $$("[data-role]",main).forEach(function(c){
+    if(c.tagName==="INPUT")c.onchange=function(){S.roles[c.dataset.role]=c.checked;syncProto();render();var x=$('[data-role="'+c.dataset.role+'"]');if(x)x.focus()};
+  });
+  $$("[data-pv]",main).forEach(function(b){b.onclick=function(){S.pvTab=b.dataset.pv;render()}});
+  $$("[data-hv]",main).forEach(function(b){b.onclick=function(){S.homeView=b.dataset.hv;render()}});
+  $$("[data-of]",main).forEach(function(b){b.onclick=function(){S.offerFilter=b.dataset.of;render()}});
+  var rg=$("#range",main);if(rg)rg.onchange=function(){S.range=rg.value;render()};
+  var sc=$("#s_cat",main);if(sc)sc.onchange=function(){if(!S._snap)snap();S.category=sc.value;setDirty(function(){S._snap=null})};
+
+  $$("[data-act]",main).forEach(function(b){b.addEventListener("click",function(e){
+    var a=b.dataset.act;
+    if(b.tagName==="A"&&b.getAttribute("href")==="#")e.preventDefault();
+    if(a==="obnext"){if(S.step===4&&S.roles.show)S.pvTab=null;S.step++;render();focusTitle()}
+    else if(a==="obback"){S.step=Math.max(1,S.step-1);render();focusTitle()}
+    else if(a==="openeditor"){S.editorOpened=true;S.bannerStatus="checking";render();
+      setTimeout(function(){S.bannerStatus=S.stuckDemo?"waiting":"live";S.stuckDemo=!S.stuckDemo&&false;if(!S.onboarded)render()},2200)}
+    else if(a==="checkagain"){S.bannerStatus="checking";render();setTimeout(function(){S.bannerStatus="live";render()},1500)}
+    else if(a==="openeditor2"){toast("Opening Shopify's checkout editor on the Thank You page...")}
+    else if(a==="recheck"){toast("Checking... Your banner is live.");S.missing=false;syncProto();render()}
+    else if(a==="emaillink"){toast("We sent the link to the store owner's email.")}
+    else if(a==="video"){modal("Setup video (40 seconds)",'<div style="aspect-ratio:16/9;background:#1a1a1a;border-radius:10px;display:grid;place-items:center;color:#fff">▶ Video plays here</div><p class="sub small" style="margin-top:8px">Captions on by default. Transcript below the video.</p>','<button class="btn primary" id="vClose">Close</button>');$("#vClose").onclick=closeModal}
+    else if(a==="human"||a==="obhelp"){modal("Get help from a person",'<p>We\'re a small team and we read every message.</p><ul class="ticks"><li>Email <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a> (reply within 1 working day)</li><li>Book a free 10-minute call and we\'ll set it up with you</li></ul>','<button class="btn" id="hClose">Close</button><a class="btn primary" href="mailto:shoperks.tech@gmail.com">Email us</a>');$("#hClose").onclick=closeModal}
+    else if(a==="finish"){S.onboarded=true;location.hash=b.dataset.to==="new"?"#/new":"#/home";render();toast("Setup complete")}
+    else if(a==="retry"){S.pstate="normal";$("#pState").value="normal";render();toast("Loaded")}
+    else if(a==="roleon"){S.roles[b.dataset.role]=true;syncProto();render();toast("Turned on")}
+    else if(a==="master"){var prev=S.hostOn;S.hostOn=!S.hostOn;render();toast(S.hostOn?"Partner offers are showing again":"Partner offers are hidden",function(){S.hostOn=prev;render()})}
+    else if(a==="similar"){if(!S._snap)snap();S.similar=!S.similar;render();setDirty(function(){S._snap=null})}
+    else if(a==="review"){if(!S._snap)snap();S.review=!S.review;render();setDirty(function(){S._snap=null})}
+    else if(a==="srole"){var rr=b.dataset.role;if(S.roles[rr]&&!S.roles[rr==="show"?"pub":"show"]){toast("Keep at least one on");return}if(!S._snap)snap();S.roles[rr]=!S.roles[rr];syncProto();render();setDirty(function(){S._snap=null})}
+    else if(a==="restart"){S.onboarded=false;S.step=1;S.bannerStatus="waiting";S.editorOpened=false;render()}
+    else if(a==="payout")payoutModal();
+    else if(a==="limit"){modal("Change spending limit",'<p class="sub" style="margin-bottom:12px">Shopify will ask you to confirm the new limit on its own screen.</p><div class="field"><label class="lbl" for="lim">Monthly limit</label><div class="inpGroup"><span class="pre">₹</span><input class="inp" id="lim" inputmode="numeric" value="10000"></div><p class="help">Offers pause automatically when you reach it.</p></div>','<button class="btn" id="lC">Cancel</button><button class="btn primary" id="lS">Continue to Shopify</button>');$("#lC").onclick=closeModal;$("#lS").onclick=function(){closeModal();toast("Shopify approval screen opens here")}}
+    else if(a==="publish")submitOffer(false);
+    else if(a==="draft")submitOffer(true);
+    else if(a==="pauseone"){var o=findOffer(S.form._for);if(o){o.status=o.status==="paused"?"live":"paused";S.form.status=o.status;render();toast(o.status==="paused"?"Offer paused":"Offer is live again")}}
+    else if(a==="endone"){modal("End this offer?",'<p>Buyers won\'t see it any more. Codes already claimed keep working until '+esc(fmtDate(S.form.end))+'.</p>','<button class="btn" id="eC">Keep offer</button><button class="btn primary" id="eE" style="background:#c70a24">End offer</button>');$("#eC").onclick=closeModal;$("#eE").onclick=function(){var o=findOffer(S.form._for);if(o)o.status="ended";closeModal();location.hash="#/offers";toast("Offer ended")}}
+  })});
+  // host
+  $$("[data-blockcat]",main).forEach(function(c){c.onchange=function(){if(!S._snap)snap();S.blocked[c.dataset.blockcat]=c.checked;render();setDirty(function(){S._snap=null});var x=$('[data-blockcat="'+c.dataset.blockcat+'"]');if(x)x.focus()}});
+  $$("[data-bact]",main).forEach(function(b){b.onclick=function(){var br=S.brands[Number(b.dataset.i)],prev=br.s;br.s=b.dataset.bact==="block"?"blocked":"allowed";render();
+    toast(br.n+(br.s==="blocked"?" blocked":" allowed"),function(){br.s=prev;render()})}});
+  // offers toggle (optimistic)
+  $$("[data-toggle]",main).forEach(function(b){b.onclick=function(){var o=findOffer(Number(b.dataset.toggle)),prev=o.status;o.status=prev==="live"?"paused":"live";render();
+    toast(o.status==="paused"?"Offer paused":"Offer is live again",function(){o.status=prev;render()});var nb=$('[data-toggle="'+o.id+'"]');if(nb)nb.focus()}});
+  // form
+  $$("[data-f]",main).forEach(function(inp){
+    var ev=inp.type==="radio"?"change":"input";
+    inp.addEventListener(ev,function(){
+      var f=S.form,k=inp.dataset.f,v=inp.value;
+      if(k==="type"){f.type=v;if(f._auto)f.t=autoTitle(f);render();return}
+      if(k==="minOn"){f._minOn=v==="1";if(!f._minOn)f.min=0;render();return}
+      if(k==="t"){f.t=v;f._auto=false;var hh=$("#h_t");if(hh)hh.textContent=v.length+" of 40 characters.";}
+      else if(k==="start"||k==="end")f[k]=v;
+      else {f[k]=v===""?"":Number(v.replace(/[^\d]/g,""));if(k==="v"&&f._auto){f.t=autoTitle(f);var ti=$("#f_t");if(ti)ti.value=f.t}}
+      var pv=$("#ocPrev");if(pv)pv.innerHTML=offerCard(f);
+      var est=$("#estimate");if(est)est.innerHTML="About <b>"+Math.max(0,Math.floor((Number(f.budget)||0)/50))+" buyers</b> at an average order of ₹500.";
+    });
+    inp.addEventListener("blur",function(){if(S.errors&&S.errors._sum){validate();}});
+  });
+}
+function focusTitle(){var t=$("#pageTitle");if(t){t.setAttribute("tabindex","-1");t.focus()}}
+function findOffer(id){return S.offers.filter(function(o){return o.id===id})[0]}
+function autoTitle(f){return f.type==="percent"?(f.v||"")+"% off at Pahadi Threads":f.type==="amount"?"₹"+(f.v||"")+" off at Pahadi Threads":"Free shipping at Pahadi Threads"}
+function validate(){
+  var f=S.form,e={};
+  if(f.type==="percent"&&!(f.v>=1&&f.v<=90))e.v="Enter a number between 1 and 90.";
+  if(f.type==="amount"&&!(f.v>=1))e.v="Enter an amount, like 200.";
+  if(!String(f.t||"").trim())e.t="Give your offer a title, like 15% off at Pahadi Threads.";
+  if(f._minOn&&!(f.min>=1))e.min="Enter the minimum order, like 999.";
+  if(!f.start)e.start="Pick a start date.";
+  if(!f.end)e.end="Pick an end date.";
+  else if(f.start&&f.end<=f.start)e.end="End date must be after the start date.";
+  if(!(f.cap>=1))e.cap="Enter how many coupons, like 200.";
+  if(!(f.budget>=1))e.budget="Enter a budget, like 2000.";
+  var n=Object.keys(e).length;if(n)e._sum=n;S.errors=e;return n===0;
+}
+function submitOffer(draft){
+  if(!draft&&!validate()){render();var first=$("[aria-invalid=true]");if(first)first.focus();return}
+  var f=S.form,isNew=f._for==="new",btns=$$('[data-act="publish"]');
+  btns.forEach(function(b){b.disabled=true;b.innerHTML='<span class="spin" aria-hidden="true"></span> Saving'});
+  setTimeout(function(){
+    if(isNew){var id=Date.now()%100000;S.offers.unshift({id:id,t:f.t,type:f.type,v:f.v,min:f.min||0,start:f.start,end:f.end,cap:f.cap,budget:f.budget,claimed:0,used:0,spent:0,status:draft?"draft":"codes"});
+      setTimeout(function(){var o=findOffer(id);if(o&&o.status==="codes"){o.status=o.start>"2026-11-28"?"scheduled":"live";if(route().p==="offers")render()}},3500)}
+    else {var o=findOffer(f._for);["t","type","v","min","start","end","cap","budget"].forEach(function(k){o[k]=f[k]})}
+    S.form=null;location.hash="#/offers";
+    toast(draft?"Draft saved":isNew?"Offer published. Making codes now (about a minute).":"Changes saved");
+  },700);
+}
+
+/* ---------- Prototype controls ---------- */
+function syncProto(){$("#pShow").checked=S.roles.show;$("#pPub").checked=S.roles.pub;$("#pMissing").checked=S.missing}
+$("#pState").onchange=function(){S.pstate=this.value;render()};
+$("#pShow").onchange=function(){S.roles.show=this.checked;if(!S.roles.show&&!S.roles.pub){S.roles.pub=true}syncProto();render()};
+$("#pPub").onchange=function(){S.roles.pub=this.checked;if(!S.roles.show&&!S.roles.pub){S.roles.show=true}syncProto();render()};
+$("#pMissing").onchange=function(){S.missing=this.checked;render()};
+$("#pRestart").onclick=function(){S.onboarded=false;S.step=1;S.bannerStatus="waiting";S.editorOpened=false;location.hash="#/home";render()};
+$("#menuBtn").onclick=function(){var s=$("#side"),o=!s.classList.contains("open");s.classList.toggle("open",o);this.setAttribute("aria-expanded",String(o));if(o){var a=$("#side a[data-r]");if(a)a.focus()}};
+
+// Deep-link helpers for screenshots: ?skip=1 starts onboarded, ?step=N jumps to onboarding step
+var qs=new URLSearchParams(location.search);
+if(qs.get("skip"))S.onboarded=true;
+if(qs.get("step")){S.step=Number(qs.get("step"))}
+if(qs.get("live"))S.bannerStatus="live";
+if(qs.get("opened"))S.editorOpened=true;
+if(qs.get("state"))S.pstate=qs.get("state");
+if(qs.get("missing"))S.missing=true;
+if(qs.get("nopayout"))S.payout.has=false;
+$("#pState").value=S.pstate;syncProto();
+render();
+})();
+</script>
+</body>
+</html>
