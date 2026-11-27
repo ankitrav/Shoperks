@@ -3,7 +3,7 @@
 client_id = "f8fafa2631a520fdb037fa9649af2d95"
 name = "Shoperks"
 handle = "shoperks-rewards"
-application_url = "https://www.shoperks.in"
+application_url = "https://www.shoperks.in/app.html"
 embedded = false
 
 [access_scopes]
@@ -11,7 +11,7 @@ embedded = false
 scopes = ""
 
 [auth]
-redirect_urls = [ "https://www.shoperks.in" ]
+redirect_urls = [ "https://www.shoperks.in/app.html" ]
 
 [webhooks]
 api_version = "2026-10"

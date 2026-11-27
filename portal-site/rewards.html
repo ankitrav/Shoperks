@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoperks — Your rewards</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--ink:#111827;--muted:#6b7280;--brand:#16a34a;--bg:#f8fafc;--card:#ffffff;--ring:#e5e7eb}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+header{background:var(--card);border-bottom:1px solid var(--ring);padding:16px 20px;display:flex;align-items:center;gap:10px}
+header img{width:34px;height:34px;border-radius:8px}
+header h1{font-size:18px}
+header p{font-size:12px;color:var(--muted)}
+main{max-width:860px;margin:0 auto;padding:24px 16px 64px}
+.hero{text-align:center;margin:8px 0 24px}
+.hero h2{font-size:24px;margin-bottom:6px}
+.hero p{color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--ring);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.card .b{font-size:12px;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.04em}
+.card h3{font-size:16px}
+.card p{font-size:13px;color:var(--muted);flex:1}
+.card button{background:var(--ink);color:#fff;border:0;border-radius:9px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.card button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.empty{text-align:center;color:var(--muted);padding:48px 0}
+dialog{margin:auto;border:0;border-radius:16px;padding:0;max-width:400px;width:92%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{padding:22px;display:flex;flex-direction:column;gap:12px}
+.dlg h3{font-size:17px}
+.dlg label{font-size:13px;font-weight:600;display:block;margin-bottom:4px}
+.dlg input[type=text],.dlg input[type=email]{width:100%;padding:10px;border:1px solid var(--ring);border-radius:8px;font-size:14px}
+.consent{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted)}
+.dlg .go{background:var(--brand);color:#fff;border:0;border-radius:9px;padding:11px;font-size:15px;font-weight:700;cursor:pointer}
+.dlg .x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px}
+.code{display:flex;gap:8px;align-items:center;justify-content:center;background:#f0fdf4;border:2px dashed var(--brand);border-radius:10px;padding:14px;font-size:20px;font-weight:800;letter-spacing:.06em}
+.err{color:#dc2626;font-size:13px}
+footer{text-align:center;font-size:12px;color:var(--muted);padding:24px}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<header><img src="/logo-final.png" alt="Shoperks logo" onerror="this.src='https://www.shoperks.in/logo-final.png'"><div><h1>Shoperks</h1><p>Smarter offers. Zero ad spend.</p></div></header>
+<main>
+<div class="hero"><h2>🎁 You’ve unlocked rewards</h2><p>Thanks for your purchase! Pick one exclusive offer from our partner brands.</p></div>
+<div id="grid" class="grid" role="list"></div>
+<div id="empty" class="empty" hidden>No offers available right now — check back after your next purchase.</div>
+</main>
+<dialog id="dlg" aria-labelledby="dlgTitle"><div class="dlg" id="dlgBody"></div></dialog>
+<footer>© Shoperks Private Limited · <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a> · <a href="/rewards-privacy.html">Privacy</a></footer>
+<script>
+const API = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/api";
+const qs = new URLSearchParams(location.search);
+let pid = qs.get("pid") || "";
+let offers = [];
+
+function esc(s){const d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML}
+
+async function track(event, extra){try{await fetch(API+"/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({event,pid},extra||{}))})}catch(e){}}
+
+async function bootstrap(){
+  if(!pid && qs.get("shop") && qs.get("order")){
+    try{
+      const r = await fetch(API+"/ingest",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+        storeType:"shopify",
+        shopDomain: qs.get("shop"),
+        orderIdentifier: qs.get("order"),
+        amount: Number(qs.get("amount")||0) || 1,
+        currency: qs.get("currency")||"INR",
+        couponCode: qs.get("code")||null
+      })});
+      if(r.ok){ const d = await r.json(); pid = d.pid || ""; }
+    }catch(e){}
+  }
+  track("portal_view");
+  track("click"); // arriving here means the banner was clicked
+  load();
+}
+
+async function load(){
+  try{
+    const r = await fetch(API+"/offers?pid="+encodeURIComponent(pid));
+    const data = await r.json();
+    offers = data.offers || [];
+  }catch(e){ offers = []; }
+  const grid = document.getElementById("grid");
+  if(!offers.length){document.getElementById("empty").hidden=false;return}
+  grid.innerHTML = offers.map((o,i)=>
+    '<div class="card" role="listitem">'+
+    '<span class="b">'+esc(o.brand.name)+'</span>'+
+    '<h3>'+esc(o.title)+'</h3>'+
+    '<p>'+esc(o.description)+'</p>'+
+    '<button data-i="'+i+'" aria-label="Claim offer: '+esc(o.title)+' from '+esc(o.brand.name)+'">Claim this offer</button>'+
+    '</div>').join("");
+  grid.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>openClaim(offers[Number(b.dataset.i)])));
+}
+
+function openClaim(o){
+  track("deal_selected",{dealId:o.dealId,brandId:o.brand.id});
+  const dlg=document.getElementById("dlg"), body=document.getElementById("dlgBody");
+  body.innerHTML='<h3 id="dlgTitle">'+esc(o.title)+' — '+esc(o.brand.name)+'</h3>'+
+    '<div><label for="nm">Name</label><input id="nm" type="text" autocomplete="name"></div>'+
+    '<div><label for="em">Email <span aria-hidden="true">*</span></label><input id="em" type="email" required autocomplete="email"></div>'+
+    '<label class="consent"><input id="cs" type="checkbox"> <span>I agree to share my email with Shoperks to claim this coupon, and accept the <a href="/rewards-privacy.html" target="_blank">Privacy Policy</a> &amp; Terms. My details are never sold.</span></label>'+
+    '<p class="err" id="er" role="alert"></p>'+
+    '<button class="go" id="go">Reveal my coupon</button>'+
+    '<button class="x" id="x">Cancel</button>';
+  dlg.showModal();
+  body.querySelector("#x").onclick=()=>dlg.close();
+  body.querySelector("#go").onclick=async()=>{
+    const em=body.querySelector("#em").value.trim(), nm=body.querySelector("#nm").value.trim();
+    const er=body.querySelector("#er");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){er.textContent="Please enter a valid email.";return}
+    if(!body.querySelector("#cs").checked){er.textContent="Please accept the consent checkbox.";return}
+    er.textContent=""; body.querySelector("#go").disabled=true;
+    try{
+      const r=await fetch(API+"/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dealId:o.dealId,pid,email:em,name:nm,consent:true})});
+      const d=await r.json();
+      if(!r.ok){er.textContent=d.error==="sold_out"?"Sorry, this offer is fully claimed. Try another!":"Sorry, this perk isn’t available right now.";body.querySelector("#go").disabled=false;return}
+      body.innerHTML='<h3 id="dlgTitle">🎉 Here’s your coupon</h3>'+
+        '<div class="code"><span id="cd">'+esc(d.code)+'</span></div>'+
+        '<button class="go" id="cp">Copy code</button>'+
+        '<a class="go" style="text-align:center;text-decoration:none" href="'+esc(d.brand.website)+'" target="_blank" rel="noopener">Shop at '+esc(d.brand.name)+' →</a>'+
+        '<button class="x" id="x2">Close</button>';
+      body.querySelector("#cp").onclick=()=>{navigator.clipboard.writeText(d.code);body.querySelector("#cp").textContent="Copied ✓"};
+      body.querySelector("#x2").onclick=()=>dlg.close();
+    }catch(e){er.textContent="Something went wrong. Please try again.";body.querySelector("#go").disabled=false}
+  };
+}
+
+bootstrap();
+</script>
+</body>
+</html>

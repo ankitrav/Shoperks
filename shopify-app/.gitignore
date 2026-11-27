@@ -2,3 +2,4 @@ node_modules/
 dist/
 .shopify/
 *.log
+test/.build.mjs

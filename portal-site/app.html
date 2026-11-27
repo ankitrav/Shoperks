@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoperks: setup</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{--ink:#111827;--muted:#6b7280;--brand:#16a34a;--bg:#f8fafc;--card:#ffffff;--ring:#e5e7eb}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+header{background:var(--card);border-bottom:1px solid var(--ring);padding:16px 20px;display:flex;align-items:center;gap:10px}
+header img{width:34px;height:34px;border-radius:8px}
+header h1{font-size:18px}
+header p{font-size:12px;color:var(--muted)}
+main{max-width:720px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--card);border:1px solid var(--ring);border-radius:14px;padding:22px}
+.ok{display:inline-flex;align-items:center;gap:6px;background:#f0fdf4;color:var(--brand);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;margin-bottom:10px}
+h2{font-size:22px;margin-bottom:6px}
+h3{font-size:16px;margin-bottom:10px}
+.lead{color:var(--muted);font-size:14px}
+ol{padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+ol b{font-weight:600}
+.btn{display:inline-block;margin-top:16px;background:var(--ink);color:#fff;text-decoration:none;border-radius:9px;padding:11px 16px;font-size:14px;font-weight:600}
+.btn:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.preview{margin-top:14px;border:1px solid var(--ring);border-radius:12px;padding:14px;display:flex;gap:12px;align-items:center}
+.preview img{width:40px;height:40px;border-radius:9px}
+.preview strong{display:block;font-size:14px}
+.preview span{display:block;font-size:12px;color:var(--muted)}
+.preview a{font-size:13px}
+.muted{color:var(--muted);font-size:13px}
+footer{text-align:center;font-size:12px;color:var(--muted);padding:24px}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <img src="/shoperks-badge.png" alt="Shoperks logo">
+  <div><h1>Shoperks</h1><p>Smarter offers. Zero ad spend.</p></div>
+</header>
+<main>
+  <section class="card">
+    <span class="ok">&#10003; Installed</span>
+    <h2>Shoperks is installed<span id="shopname"></span></h2>
+    <p class="lead">One step left: add the Shoperks block to your Thank You page. After that, every buyer sees an exclusive partner perk right after checkout. No theme code needed.</p>
+  </section>
+
+  <section class="card">
+    <h3>Add the block (about 1 minute)</h3>
+    <ol>
+      <li>In your Shopify admin, open <b>Settings &rsaquo; Checkout</b>.</li>
+      <li>Click <b>Edit</b> on your active checkout configuration.</li>
+      <li>In the page dropdown at the top, choose <b>Thank you</b>.</li>
+      <li>Under <b>Main</b>, click <b>Add block</b> and choose <b>Shoperks Perks Banner</b>.</li>
+      <li>Click <b>Save</b>.</li>
+    </ol>
+    <a class="btn" id="go" href="https://admin.shopify.com" target="_top" rel="noopener">Open checkout settings</a>
+    <div class="preview" aria-label="What your customers will see">
+      <img src="/shoperks-badge.png" alt="">
+      <div>
+        <strong>This is your shopping reward &#127873;</strong>
+        <span>A thank-you for your purchase. Claim one exclusive offer from our partner brands.</span>
+        <a href="#" onclick="return false">View my rewards &rarr;</a>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:8px">This is what your customers will see on the Thank You page.</p>
+  </section>
+
+  <section class="card">
+    <h3>Test it</h3>
+    <p class="muted">Place a test order. On the Thank You page, click <b>View my rewards</b>, pick a partner offer and reveal the coupon. Rewards are funded by partner brands, never discounts on your own products, and the banner sends no customer data.</p>
+  </section>
+
+  <p class="muted" style="text-align:center">Questions? Email <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a>.</p>
+</main>
+<footer>&copy; Shoperks Private Limited &middot; <a href="/rewards-privacy.html">Privacy</a></footer>
+<script>
+(function(){
+  var shop=(new URLSearchParams(location.search).get('shop')||'').toLowerCase();
+  if(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)){
+    document.getElementById('go').href='https://'+shop+'/admin/settings/checkout';
+    document.getElementById('shopname').textContent=' on '+shop.replace('.myshopify.com','');
+  }
+})();
+</script>
+</body>
+</html>

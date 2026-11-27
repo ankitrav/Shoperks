@@ -3,13 +3,19 @@
   "private": true,
   "version": "1.0.0",
   "license": "UNLICENSED",
-  "workspaces": ["extensions/*"],
+  "workspaces": [
+    "extensions/*"
+  ],
   "scripts": {
     "dev": "shopify app dev",
     "deploy": "shopify app deploy",
-    "info": "shopify app info"
+    "info": "shopify app info",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "npx -p typescript@5.6 tsc -p extensions/thank-you-perks"
   },
   "devDependencies": {
-    "@shopify/cli": "^3.77.0"
+    "@shopify/cli": "^3.94.0",
+    "esbuild": "^0.24.0",
+    "preact-render-to-string": "^6.5.0"
   }
 }

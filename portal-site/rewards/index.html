@@ -25,7 +25,7 @@ main{max-width:860px;margin:0 auto;padding:24px 16px 64px}
 .card button{background:var(--ink);color:#fff;border:0;border-radius:9px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
 .card button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .empty{text-align:center;color:var(--muted);padding:48px 0}
-dialog{border:0;border-radius:16px;padding:0;max-width:400px;width:92%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog{margin:auto;border:0;border-radius:16px;padding:0;max-width:400px;width:92%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .dlg{padding:22px;display:flex;flex-direction:column;gap:12px}
 .dlg h3{font-size:17px}
@@ -48,7 +48,7 @@ footer a{color:var(--muted)}
 <div id="empty" class="empty" hidden>No offers available right now — check back after your next purchase.</div>
 </main>
 <dialog id="dlg" aria-labelledby="dlgTitle"><div class="dlg" id="dlgBody"></div></dialog>
-<footer>© Shoperks Private Limited · <a href="mailto:support@shoperks.com">support@shoperks.com</a> · <a href="./privacy.html">Privacy</a></footer>
+<footer>© Shoperks Private Limited · <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a> · <a href="./privacy.html">Privacy</a></footer>
 <script>
 const API = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/api";
 const qs = new URLSearchParams(location.search);
@@ -102,7 +102,7 @@ function openClaim(o){
   body.innerHTML='<h3 id="dlgTitle">'+esc(o.title)+' — '+esc(o.brand.name)+'</h3>'+
     '<div><label for="nm">Name</label><input id="nm" type="text" autocomplete="name"></div>'+
     '<div><label for="em">Email <span aria-hidden="true">*</span></label><input id="em" type="email" required autocomplete="email"></div>'+
-    '<label class="consent"><input id="cs" type="checkbox"> <span>I agree to receive this coupon by email and accept the <a href="./privacy.html" target="_blank">Privacy Policy</a> &amp; Terms. My details are shared only with Shoperks, never sold.</span></label>'+
+    '<label class="consent"><input id="cs" type="checkbox"> <span>I agree to share my email with Shoperks to claim this coupon, and accept the <a href="./privacy.html" target="_blank">Privacy Policy</a> &amp; Terms. My details are never sold.</span></label>'+
     '<p class="err" id="er" role="alert"></p>'+
     '<button class="go" id="go">Reveal my coupon</button>'+
     '<button class="x" id="x">Cancel</button>';
