@@ -82,7 +82,8 @@ returns table(shop_id bigint, reinstalled boolean, has_profile boolean)
 language plpgsql security definer set search_path = public as $$
 declare v_id bigint; v_was_uninstalled boolean; v_profile boolean;
 begin
-  select s.id, s.uninstalled_at is not null, s.shop_name is not null
+  select s.id, s.uninstalled_at is not null,
+         s.shop_name is not null and s.profile_refreshed_at > now() - interval '1 day'
     into v_id, v_was_uninstalled, v_profile
     from t_shop_install s where s.shop_domain = lower(p_shop_domain) for update;
   if v_id is null then
@@ -102,10 +103,12 @@ begin
   return query select v_id, v_was_uninstalled, coalesce(v_profile, false);
 end $$;
 
-create or replace function public.fn_shop_profile_set(p_shop_id bigint, p_gid text, p_name text, p_currency text, p_timezone text)
+create or replace function public.fn_shop_profile_set(p_shop_id bigint, p_gid text, p_name text, p_currency text,
+                                                      p_timezone text, p_is_dev_store boolean)
 returns void language sql security definer set search_path = public as $$
   update t_shop_install
-     set shop_gid = p_gid, shop_name = p_name, currency = p_currency, iana_timezone = p_timezone, updated_at = now()
+     set shop_gid = p_gid, shop_name = p_name, currency = p_currency, iana_timezone = p_timezone,
+         is_dev_store = coalesce(p_is_dev_store, false), profile_refreshed_at = now(), updated_at = now()
    where id = p_shop_id;
 $$;
 
@@ -158,36 +161,47 @@ $$;
 -- ---------------------------------------------------------------- admin bootstrap (one round trip)
 create or replace function public.fn_admin_bootstrap(p_shop_id bigint)
 returns jsonb language sql stable security definer set search_path = app_private, public as $$
+  with s as (select * from t_shop_install where id = p_shop_id),
+  m as (
+    select coalesce(sum(impressions), 0)::int impressions, coalesce(sum(clicks), 0)::int clicks,
+           coalesce(sum(serves), 0)::int serves, coalesce(sum(claims), 0)::int claims,
+           coalesce(sum(verified_claims), 0)::int verified_claims, coalesce(sum(redemptions), 0)::int redemptions
+      from t_daily_metrics
+     where host_shop_id = p_shop_id and day >= (now() at time zone 'utc')::date - 29)
   select jsonb_build_object(
     'shop', jsonb_build_object('domain', s.shop_domain, 'name', s.shop_name, 'currency', s.currency,
-                               'timezone', s.iana_timezone),
+                               'timezone', s.iana_timezone, 'categories', to_jsonb(s.categories)),
+    'isDevStore', s.is_dev_store,
     'roles', jsonb_build_object('host', true, 'advertiser', s.is_advertiser),
-    'onboarding', jsonb_build_object('step', s.onboarding_step, 'blockSeen', s.block_seen_at is not null,
-                                     'categories', to_jsonb(s.categories)),
+    -- step (admin UI contract): 1 = no category yet, 2 = category saved, 3 = finished.
+    -- Lead decision: a host with no categories sees no offers, so a category is required to go live.
+    'onboarding', jsonb_build_object(
+        'step', case when cardinality(s.categories) = 0 then 1 when s.onboarding_step >= 3 then 3 else 2 end,
+        'blockSeen', s.block_seen_at is not null,
+        'hasCategories', cardinality(s.categories) > 0,
+        'live', cardinality(s.categories) > 0 and s.uninstalled_at is null),
+    -- live: banner seen by buyers in the last 30 days; waiting: block placed (editor ping) but no
+    -- impression yet; not_added: neither. ('missing' is left to a later health check.)
+    'health', case when m.impressions > 0 then 'live' when s.block_seen_at is not null then 'waiting' else 'not_added' end,
     'settings', jsonb_build_object(
         'offersEnabled', coalesce(h.offers_enabled, true),
         'allowSameCategory', coalesce(h.allow_same_category, false),
         'approvalMode', coalesce(h.approval_mode, 'auto'),
-        'maxOffers', coalesce(h.max_offers, 6),
+        'maxOffers', coalesce(h.max_offers, 5),
         'blockedCategories', coalesce((select jsonb_agg(b.category order by b.category)
                                          from t_host_category_block b where b.shop_id = s.id), '[]'::jsonb)),
-    'summary30d', (
-        select jsonb_build_object(
-          'from', to_char((now() at time zone 'utc')::date - 29, 'YYYY-MM-DD'),
-          'to', to_char((now() at time zone 'utc')::date, 'YYYY-MM-DD'),
-          'impressions', coalesce(sum(m.impressions), 0), 'clicks', coalesce(sum(m.clicks), 0),
-          'serves', coalesce(sum(m.serves), 0), 'claims', coalesce(sum(m.claims), 0),
-          'verifiedClaims', coalesce(sum(m.verified_claims), 0), 'redemptions', coalesce(sum(m.redemptions), 0))
-          from t_daily_metrics m
-         where m.host_shop_id = s.id and m.day >= (now() at time zone 'utc')::date - 29),
+    'summary30d', jsonb_build_object(
+        'from', to_char((now() at time zone 'utc')::date - 29, 'YYYY-MM-DD'),
+        'to', to_char((now() at time zone 'utc')::date, 'YYYY-MM-DD'),
+        'impressions', m.impressions, 'clicks', m.clicks, 'serves', m.serves, 'claims', m.claims,
+        'verifiedClaims', m.verified_claims, 'redemptions', m.redemptions),
     'grantedScopes', coalesce(t.scopes, s.granted_scopes),
     'token', jsonb_build_object('present', t.shop_id is not null, 'accessExpiresAt', t.access_expires_at,
                                 'refreshExpiresAt', t.refresh_expires_at)
   )
-  from t_shop_install s
+  from s cross join m
   left join t_host_settings h on h.shop_id = s.id
-  left join app_private.shop_token t on t.shop_id = s.id
-  where s.id = p_shop_id;
+  left join app_private.shop_token t on t.shop_id = s.id;
 $$;
 
 -- ---------------------------------------------------------------- webhooks
@@ -315,7 +329,7 @@ begin
     update public.t_shop_install
        set shop_gid = null, shop_name = null, currency = null, iana_timezone = null,
            granted_scopes = '', categories = '{}', onboarding_step = 0, block_seen_at = null,
-           is_advertiser = false, uninstalled_at = coalesce(uninstalled_at, now()),
+           is_advertiser = false, is_dev_store = false, profile_refreshed_at = null, uninstalled_at = coalesce(uninstalled_at, now()),
            redacted_at = now(), updated_at = now()
      where id = v_id;
   end if;
@@ -335,7 +349,7 @@ begin
     'public.fn_shop_token_delete(bigint)',
     'public.fn_tokens_for_keepalive(int, int)',
     'public.fn_shop_session_upsert(text)',
-    'public.fn_shop_profile_set(bigint, text, text, text, text)',
+    'public.fn_shop_profile_set(bigint, text, text, text, text, boolean)',
     'public.fn_shop_uninstalled(text)',
     'public.fn_shop_scopes_update(text, text)',
     'public.fn_host_status(text)',

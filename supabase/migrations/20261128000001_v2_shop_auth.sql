@@ -15,6 +15,8 @@ alter table public.t_shop_install
   add column if not exists onboarding_step   smallint not null default 0,   -- 0=new,1=category,2=block,3=done
   add column if not exists block_seen_at     timestamptz,      -- set by /px?preview=1 or first real impression
   add column if not exists is_advertiser     boolean not null default false,
+  add column if not exists is_dev_store      boolean not null default false,   -- shop.plan.partnerDevelopment; demo deals only show here
+  add column if not exists profile_refreshed_at timestamptz,  -- name/currency/tz/dev flag re-read from Shopify daily by /bootstrap
   add column if not exists last_opened_at    timestamptz,
   add column if not exists updated_at        timestamptz not null default now();
 

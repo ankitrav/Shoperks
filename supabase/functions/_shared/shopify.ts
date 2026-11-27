@@ -80,4 +80,4 @@ export async function shopifyGraphql<T = any>(
   }
 }
 
-export const SHOP_PROFILE_QUERY = `query ShoperksShopProfile { shop { id name currencyCode ianaTimezone } }`;
+export const SHOP_PROFILE_QUERY = `query ShoperksShopProfile { shop { id name currencyCode ianaTimezone plan { partnerDevelopment } } }`;

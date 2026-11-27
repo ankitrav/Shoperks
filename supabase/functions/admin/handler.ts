@@ -57,11 +57,12 @@ export async function bootstrapRoute(ctx: AdminContext): Promise<Response> {
   }
   if (!ctx.session.hasProfile) {
     try {
-      const d = await ctx.graphql<{ shop: { id: string; name: string; currencyCode: string; ianaTimezone: string } }>(
-        SHOP_PROFILE_QUERY,
-      );
+      const d = await ctx.graphql<{
+        shop: { id: string; name: string; currencyCode: string; ianaTimezone: string; plan?: { partnerDevelopment?: boolean } };
+      }>(SHOP_PROFILE_QUERY);
       await db.setProfile(ctx.shopId, {
         gid: d.shop.id, name: d.shop.name, currency: d.shop.currencyCode, timezone: d.shop.ianaTimezone,
+        isDevStore: d.shop.plan?.partnerDevelopment === true,
       });
     } catch (e) {
       logError("bootstrap shop profile failed", e, { shopId: ctx.shopId });
@@ -70,10 +71,17 @@ export async function bootstrapRoute(ctx: AdminContext): Promise<Response> {
   const data = await db.adminBootstrap(ctx.shopId);
   const granted = String(data.grantedScopes ?? "");
   const { token: _token, grantedScopes: _g, ...rest } = data;
+  const s = (rest.summary30d ?? {}) as Record<string, number>;
   return json({
     ...rest,
+    // Same rate rules as api/lib/metrics.ts: 0..1, 4 decimals, null when the denominator is 0.
+    summary30d: { ...s, clickRate: rate(s.clicks, s.impressions), claimRate: rate(s.claims, s.clicks) },
     scopes: { granted: granted.split(",").map((x) => x.trim()).filter(Boolean), missing: missingScopes(granted, required) },
   });
+}
+
+function rate(n: number | undefined, d: number | undefined): number | null {
+  return d ? Math.round(((n ?? 0) / d) * 10000) / 10000 : null;
 }
 
 export const routes: Record<string, Route> = {

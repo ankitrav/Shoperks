@@ -19,7 +19,7 @@ const V1_TABLES = ["t_coupon_allocation", "t_event_log", "t_gdpr_request", "t_or
 
 test("each migration applies cleanly in order on the v1 schema", async () => {
   const files = migrationFiles();
-  assert.equal(files.length, 8);
+  assert.equal(files.length, 9);
   for (const f of files) {
     await assert.doesNotReject(pool.query(readFileSync(join(MIGRATIONS_DIR, f), "utf8")), `apply ${f}`);
   }
@@ -118,4 +118,6 @@ test("cron jobs scheduled (purge daily, rollup every 10 min)", async () => {
     { jobname: "shoperks_metrics_rollup", schedule: "*/10 * * * *" },
     { jobname: "shoperks_purge_contacts", schedule: "45 20 * * *" },
   ]); // HTTP jobs need pg_net (absent locally; scheduled on Supabase)
+  const rollup = await q<{ command: string }>(pool, "select command from cron.job where jobname = 'shoperks_metrics_rollup'");
+  assert.match(rollup[0].command, /fn_metrics_rollup_tick/, "010 re-points the rollup job");
 });

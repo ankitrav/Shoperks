@@ -97,9 +97,10 @@ export class BackendDb {
     return { shopId: Number(r.shop_id), reinstalled: r.reinstalled === true, hasProfile: r.has_profile === true };
   }
 
-  async setProfile(shopId: number, p: { gid: string; name: string; currency: string; timezone: string }): Promise<void> {
+  async setProfile(shopId: number, p: { gid: string; name: string; currency: string; timezone: string; isDevStore: boolean }): Promise<void> {
     await this.rpc("fn_shop_profile_set", {
       p_shop_id: shopId, p_gid: p.gid, p_name: p.name, p_currency: p.currency, p_timezone: p.timezone,
+      p_is_dev_store: p.isDevStore,
     });
   }
 

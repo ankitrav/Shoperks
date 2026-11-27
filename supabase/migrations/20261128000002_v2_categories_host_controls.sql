@@ -93,7 +93,7 @@ create table if not exists public.t_host_settings (
   offers_enabled       boolean  not null default true,
   allow_same_category  boolean  not null default false,
   approval_mode        text     not null default 'auto' check (approval_mode in ('auto','manual')),
-  max_offers           smallint not null default 6 check (max_offers between 1 and 12),
+  max_offers           smallint not null default 5 check (max_offers between 1 and 12),  -- admin UI offers 1 to 5
   updated_at           timestamptz not null default now()
 );
 alter table public.t_host_settings enable row level security;

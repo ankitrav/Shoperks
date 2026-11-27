@@ -71,6 +71,7 @@ export class FakeShopify {
   scope = "";
   delayMs = 0;
   failExchange = false;
+  devStore = true;
   lastExchangeBody: Record<string, string> | null = null;
   issued: string[] = [];
 
@@ -95,7 +96,7 @@ export class FakeShopify {
     if (url.includes("/graphql.json")) {
       this.calls.graphql++;
       return Response.json({
-        data: { shop: { id: "gid://shopify/Shop/1", name: "Test Shop", currencyCode: "INR", ianaTimezone: "Asia/Kolkata" } },
+        data: { shop: { id: "gid://shopify/Shop/1", name: "Test Shop", currencyCode: "INR", ianaTimezone: "Asia/Kolkata", plan: { partnerDevelopment: this.devStore } } },
       });
     }
     return new Response("not found", { status: 404 });

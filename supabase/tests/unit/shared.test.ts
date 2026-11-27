@@ -103,3 +103,14 @@ test("GraphQL client gives up after maxRetries and does not retry 401", async ()
   }));
   assert.equal(n, 1);
 });
+
+test("config metafield: $app:shoperks / config / json {enabled}", async () => {
+  const { setConfigMetafield, configMetafieldInput } = await import("../../functions/_shared/metafield.ts");
+  assert.deepEqual(configMetafieldInput("gid://shopify/Shop/1", false),
+    { ownerId: "gid://shopify/Shop/1", namespace: "$app:shoperks", key: "config", type: "json", value: '{"enabled":false}' });
+  let vars: Record<string, unknown> | undefined;
+  await setConfigMetafield(async (_q, v) => { vars = v; return { metafieldsSet: { userErrors: [] } }; }, "gid://shopify/Shop/1", true);
+  assert.equal((vars!.metafields as { value: string }[])[0].value, '{"enabled":true}');
+  await assert.rejects(setConfigMetafield(async () => ({ metafieldsSet: { userErrors: [{ message: "bad" }] } }), "gid://shopify/Shop/1", true), /bad/);
+  await assert.rejects(setConfigMetafield(async () => ({}), "not-a-gid", true), /invalid shop gid/);
+});

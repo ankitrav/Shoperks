@@ -56,10 +56,14 @@ test("first /bootstrap: creates shop, exchanges token, stores profile, returns c
   const b = await r.json();
   assert.equal(fake.calls.exchange, 1);
   assert.equal(fake.calls.graphql, 1);
-  assert.deepEqual(b.shop, { domain: SHOP, name: "Test Shop", currency: "INR", timezone: "Asia/Kolkata" });
+  assert.deepEqual(b.shop, { domain: SHOP, name: "Test Shop", currency: "INR", timezone: "Asia/Kolkata", categories: [] });
+  assert.equal(b.health, "not_added");
   assert.deepEqual(b.roles, { host: true, advertiser: false });
-  assert.deepEqual(b.onboarding, { step: 0, blockSeen: false, categories: [] });
-  assert.deepEqual(b.settings, { offersEnabled: true, allowSameCategory: false, approvalMode: "auto", maxOffers: 6, blockedCategories: [] });
+  assert.deepEqual(b.onboarding, { step: 1, blockSeen: false, hasCategories: false, live: false });
+  assert.equal(b.isDevStore, true);
+  const row = await q(pool, "select is_dev_store, currency from t_shop_install where shop_domain = $1", [SHOP]);
+  assert.deepEqual(row, [{ is_dev_store: true, currency: "INR" }]);
+  assert.deepEqual(b.settings, { offersEnabled: true, allowSameCategory: false, approvalMode: "auto", maxOffers: 5, blockedCategories: [] });
   assert.equal(b.summary30d.claims, 0);
   assert.deepEqual(b.scopes, { granted: [], missing: [] });
   assert.equal(b.token, undefined, "token metadata never returned");
@@ -82,6 +86,27 @@ test("summary30d reads t_daily_metrics for this host only", async () => {
   assert.equal(b.summary30d.impressions, 10);
   assert.equal(b.summary30d.clicks, 4);
   assert.equal(b.summary30d.claims, 2);
+  assert.equal(b.summary30d.clickRate, 0.4);
+  assert.equal(b.summary30d.claimRate, 0.5);
+  assert.equal(b.health, "live");
+});
+
+test("profile is re-read from Shopify once it is older than a day (dev store can become a live store)", async () => {
+  await pool.query("update t_shop_install set profile_refreshed_at = now() - interval '25 hours' where shop_domain = $1", [SHOP]);
+  fake.devStore = false;
+  const n = fake.calls.graphql;
+  const b = await (await handleAdmin(get("/bootstrap", await idToken()), deps)).json();
+  assert.equal(fake.calls.graphql, n + 1);
+  assert.equal(b.isDevStore, false);
+});
+
+test("onboarding.live requires a category (lead decision)", async () => {
+  await pool.query("update t_shop_install set categories = '{pets}' where shop_domain = $1", [SHOP]);
+  const b = await (await handleAdmin(get("/bootstrap", await idToken()), deps)).json();
+  assert.equal(b.onboarding.hasCategories, true);
+  assert.equal(b.onboarding.live, true);
+  assert.equal(b.onboarding.step, 2);
+  assert.deepEqual(b.shop.categories, ["pets"]);
 });
 
 test("required scope missing is reported (U2 readiness)", async () => {
