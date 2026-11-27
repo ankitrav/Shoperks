@@ -53,6 +53,8 @@ export function pgRpc(pool: pg.Pool): Rpc {
     const names = Object.keys(args);
     const params = names.map((n) => {
       const v = args[n];
+      // Plain arrays of scalars go as Postgres arrays (bigint[], text[]) like PostgREST does; objects as JSON.
+      if (Array.isArray(v) && v.every((x) => x === null || typeof x !== "object")) return v;
       return v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v;
     });
     const call = `public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(", ")})`;

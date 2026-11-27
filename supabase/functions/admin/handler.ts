@@ -13,6 +13,7 @@ import { bearerToken, IdTokenError, verifyIdToken } from "../_shared/idtoken.ts"
 import { SHOP_PROFILE_QUERY, shopifyGraphql } from "../_shared/shopify.ts";
 import type { FetchFn, TokenService } from "../_shared/tokens.ts";
 import { missingScopes } from "../_shared/tokens.ts";
+import { hostRoutes } from "./host.ts";
 
 export interface AdminDeps {
   db: BackendDb;
@@ -86,6 +87,7 @@ function rate(n: number | undefined, d: number | undefined): number | null {
 
 export const routes: Record<string, Route> = {
   "GET /bootstrap": bootstrapRoute,
+  ...hostRoutes,
 };
 
 function match(method: string, path: string, table: Record<string, Route>): { route: Route; params: Record<string, string> } | null {
