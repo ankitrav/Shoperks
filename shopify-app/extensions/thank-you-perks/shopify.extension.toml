@@ -5,7 +5,7 @@ name = "Shoperks Perks Banner"
 handle = "shoperks-perks-banner"
 uid = "05353f3b-2333-1028-e42b-b6829ec529515ee07fb6"
 type = "ui_extension"
-description = "Shows a rewards banner on the Thank You page linking to the Shoperks offers portal."
+description = "Shows a thank-you reward banner on the Thank You page linking to the rewards portal."
 
   [[extensions.targeting]]
   target = "purchase.thank-you.block.render"
@@ -14,7 +14,7 @@ description = "Shows a rewards banner on the Thank You page linking to the Shope
   # No capabilities requested: the banner is a pure link + image (no fetch),
   # so it needs no network_access approval and can never break the page.
 
-  # Merchant-configurable copy, editable in the checkout editor — no admin UI needed for v1
+  # Merchant-configurable copy, editable in the checkout editor (no admin UI needed)
   [extensions.settings]
 
     [[extensions.settings.fields]]
@@ -34,3 +34,10 @@ description = "Shows a rewards banner on the Thank You page linking to the Shope
     type = "single_line_text_field"
     name = "Button label"
     description = "Call-to-action button text."
+
+  # Merchant on/off switch: app-owned shop metafield written by the Shoperks admin
+  # ({"enabled": true|false}). Read via shopify.appMetafields; needs no capability.
+  # owner_type is optional on api_version 2026-10 (required from 2027-01).
+  [[extensions.metafields]]
+  namespace = "$app:shoperks"
+  key = "config"

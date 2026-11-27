@@ -4,11 +4,17 @@ import { render } from "preact";
 // Shoperks runtime (Supabase edge functions).
 // NOTE: This extension makes NO network calls (no network_access capability needed).
 // - Order context travels as URL params on the portal link (no PII).
-// - Impressions are logged by the logo image request (/api/px redirects to the logo).
+// - Impressions are logged by the icon image request (/api/px redirects to the gift icon).
+// - In the checkout editor the icon request is a preview ping (/api/px?preview=1) so the
+//   merchant's onboarding can see the block was placed. It logs no order or impression.
+// - On/off comes from the app-owned shop metafield $app:shoperks/config ({"enabled": bool}),
+//   written by the Shoperks admin. No metafield (older installs) means on.
 const API_BASE = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1";
 const PORTAL_BASE = "https://www.shoperks.in/rewards.html";
-// Dark rounded badge: the plain white logo is invisible on the white Thank You page.
-const LOGO_FALLBACK = "https://www.shoperks.in/shoperks-badge.png";
+// Neutral gift icon: no Shoperks branding inside checkout (App Store req 5.6.3).
+export const ICON_URL = "https://www.shoperks.in/gift-icon.png";
+export const CONFIG_NAMESPACE = "$app:shoperks";
+export const CONFIG_KEY = "config";
 
 export default async () => {
   render(<PerksBanner />, document.body);
@@ -20,44 +26,84 @@ export function read(v) {
   return v;
 }
 
+/** True unless the merchant turned offers off via the $app:shoperks/config shop metafield. */
+export function isEnabled(api) {
+  const entries = read(api?.appMetafields);
+  if (!Array.isArray(entries)) return true;
+  const entry = entries.find((e) => {
+    const m = e?.metafield;
+    if (!m || m.key !== CONFIG_KEY) return false;
+    if (e?.target?.type && String(e.target.type).toLowerCase() !== "shop") return false;
+    return !m.namespace || m.namespace === CONFIG_NAMESPACE || m.namespace === "$app";
+  });
+  const raw = entry?.metafield?.value;
+  if (raw === undefined || raw === null || raw === "") return true;
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (parsed === false) return false;
+    if (parsed && typeof parsed === "object" && parsed.enabled === false) return false;
+  } catch (_e) {
+    // Unreadable config: fail open, exactly like v1 behaviour.
+  }
+  return true;
+}
+
+/** Rendered inside the checkout editor (merchant preview), not a real Thank You page. */
+export function isEditor(api) {
+  return Boolean(read(api?.extension)?.editor ?? api?.extension?.editor);
+}
+
 export function collectContext(api) {
   const shop = api?.shop?.myshopifyDomain ?? "";
   const confirmation = read(api?.orderConfirmation);
   const orderGid = confirmation?.order?.id ?? confirmation?.number ?? "";
   let order = String(orderGid || "").split("/").pop() || "";
-  // The checkout editor preview uses a placeholder order (id 0): treat it as unknown
-  // so merchant previews don't log fake orders and impressions.
-  if (order === "0") order = "";
+  // The checkout editor preview uses a placeholder order (id 0): treat it as a preview,
+  // never as a real order (no fake orders or impressions).
+  const placeholder = order === "0";
+  if (placeholder) order = "";
   const total = read(api?.cost?.totalAmount);
   const amount = total?.amount ? String(Math.round(Number(total.amount))) : "";
   const currency = total?.currencyCode ?? "";
-  const codes = (read(api?.discountCodes) ?? []).map((d) => d?.code).filter(Boolean);
-  return { shop, order, amount, currency, code: codes[0] ?? "" };
+  return { shop, order, amount, currency, preview: placeholder || isEditor(api) };
 }
 
+/** Portal link: store domain, order number, order total and currency only (What we share page). */
 export function toQuery(ctx) {
   const qp = new URLSearchParams();
   if (ctx.shop) qp.set("shop", ctx.shop);
   if (ctx.order) qp.set("order", ctx.order);
   if (ctx.amount) qp.set("amount", ctx.amount);
   if (ctx.currency) qp.set("currency", ctx.currency);
-  if (ctx.code) qp.set("code", ctx.code);
   return qp.toString();
+}
+
+/** Beacon: shop and order only (SCOPE 6.2: px no longer sends amount, currency or code). */
+export function pxUrl(ctx) {
+  if (!ctx.shop) return null;
+  const qp = new URLSearchParams({ shop: ctx.shop });
+  if (ctx.preview) {
+    qp.set("preview", "1");
+    return `${API_BASE}/api/px?${qp}`;
+  }
+  if (!ctx.order) return null; // real page, order not known yet: plain icon until it is
+  qp.set("order", ctx.order);
+  return `${API_BASE}/api/px?${qp}`;
 }
 
 export function buildUrls(ctx) {
   const query = toQuery(ctx);
   return {
     portalUrl: query ? `${PORTAL_BASE}?${query}` : PORTAL_BASE,
-    // The logo request doubles as the impression beacon (302 to the real logo).
-    // Only fire it once the order id is known, so every impression maps to an order.
-    logoUrl: ctx.order ? `${API_BASE}/api/px?${query}` : LOGO_FALLBACK,
+    // The icon request doubles as the impression beacon / editor preview ping (302 to the icon).
+    logoUrl: pxUrl(ctx) ?? ICON_URL,
   };
 }
 
 function PerksBanner() {
   // Reading signal values during render subscribes this component to updates,
-  // so the links refresh automatically once order data arrives.
+  // so the banner refreshes once order data or the metafield arrives.
+  if (!isEnabled(shopify)) return null;
   const settings = read(shopify.settings) ?? {};
   const ctx = collectContext(shopify);
   const { portalUrl, logoUrl } = buildUrls(ctx);
@@ -75,7 +121,7 @@ function PerksBanner() {
         <s-box inlineSize="40px" blockSize="40px">
           <s-image
             src={logoUrl}
-            alt="Shoperks"
+            alt=""
             inlineSize="fill"
             aspectRatio="1"
             objectFit="contain"

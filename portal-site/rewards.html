@@ -66,9 +66,8 @@ async function bootstrap(){
         storeType:"shopify",
         shopDomain: qs.get("shop"),
         orderIdentifier: qs.get("order"),
-        amount: Number(qs.get("amount")||0) || 1,
-        currency: qs.get("currency")||"INR",
-        couponCode: qs.get("code")||null
+        amount: Number(qs.get("amount")||0) || null,
+        currency: qs.get("currency")||null
       })});
       if(r.ok){ const d = await r.json(); pid = d.pid || ""; }
     }catch(e){}
@@ -83,6 +82,7 @@ async function load(){
     const r = await fetch(API+"/offers?pid="+encodeURIComponent(pid));
     const data = await r.json();
     offers = data.offers || [];
+    if(data.claimed){ showClaimed(data.claimed); return; }
   }catch(e){ offers = []; }
   const grid = document.getElementById("grid");
   if(!offers.length){document.getElementById("empty").hidden=false;return}
@@ -117,6 +117,7 @@ function openClaim(o){
     try{
       const r=await fetch(API+"/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dealId:o.dealId,pid,email:em,name:nm,consent:true})});
       const d=await r.json();
+      if(r.status===409 && d.error==="already_claimed" && d.claimed){ dlg.close(); showClaimed(d.claimed); return; }
       if(!r.ok){er.textContent=d.error==="sold_out"?"Sorry, this offer is fully claimed. Try another!":"Sorry, this perk isn’t available right now.";body.querySelector("#go").disabled=false;return}
       body.innerHTML='<h3 id="dlgTitle">🎉 Here’s your coupon</h3>'+
         '<div class="code"><span id="cd">'+esc(d.code)+'</span></div>'+
@@ -127,6 +128,23 @@ function openClaim(o){
       body.querySelector("#x2").onclick=()=>dlg.close();
     }catch(e){er.textContent="Something went wrong. Please try again.";body.querySelector("#go").disabled=false}
   };
+}
+
+// One reward per order: if this order already claimed, show that coupon instead of the offer list.
+function showClaimed(c){
+  const brand=c.brand||{};
+  document.getElementById("empty").hidden=true;
+  document.querySelector(".hero").innerHTML='<h2>Your reward is ready</h2><p>You already claimed your reward for this order. Here is your coupon again.</p>';
+  const grid=document.getElementById("grid");
+  grid.removeAttribute("role");
+  grid.innerHTML='<div class="card" id="claimed" style="grid-column:1/-1;max-width:420px;margin:0 auto;width:100%">'+
+    (brand.name?'<span class="b">'+esc(brand.name)+'</span>':'')+
+    (c.title?'<h3>'+esc(c.title)+'</h3>':'')+
+    (c.code?'<div class="code"><span>'+esc(c.code)+'</span></div><button id="cpc">Copy code</button>':'')+
+    (/^https:\/\//.test(brand.website||'')?'<a class="go" style="text-align:center;text-decoration:none;background:var(--brand);color:#fff;border-radius:9px;padding:11px;font-weight:700" href="'+esc(brand.website)+'" target="_blank" rel="noopener">Shop at '+esc(brand.name||'the brand')+' &rarr;</a>':'')+
+    '</div>';
+  const cp=document.getElementById("cpc");
+  if(cp) cp.onclick=()=>{navigator.clipboard.writeText(c.code);cp.textContent="Copied"};
 }
 
 bootstrap();
