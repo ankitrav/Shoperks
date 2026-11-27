@@ -7,7 +7,10 @@
     "test:unit": "node --test selection.test.mjs metrics.test.mjs"
   },
   "devDependencies": {
+    "jsdom": "^25.0.1",
     "pg": "^8.13.0"
   },
-  "engines": { "node": ">=22.18" }
+  "engines": {
+    "node": ">=22.18"
+  }
 }
