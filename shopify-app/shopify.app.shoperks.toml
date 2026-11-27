@@ -3,15 +3,17 @@
 client_id = "f8fafa2631a520fdb037fa9649af2d95"
 name = "Shoperks"
 handle = "shoperks-rewards"
-application_url = "https://www.shoperks.in/app.html"
-embedded = false
+application_url = "https://www.shoperks.in/app"
+embedded = true
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
 scopes = ""
+# Shopify managed installation + token exchange (no OAuth redirect code in the app).
+use_legacy_install_flow = false
 
 [auth]
-redirect_urls = [ "https://www.shoperks.in/app.html" ]
+redirect_urls = [ "https://www.shoperks.in/app" ]
 
 [webhooks]
 api_version = "2026-10"
@@ -19,6 +21,10 @@ api_version = "2026-10"
   [[webhooks.subscriptions]]
   uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/gdpr"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/webhooks"
+  topics = [ "app/uninstalled", "app/scopes_update" ]
 
 [build]
 automatically_update_urls_on_dev = true
