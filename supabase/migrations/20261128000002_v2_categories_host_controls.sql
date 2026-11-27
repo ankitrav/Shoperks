@@ -1,4 +1,4 @@
--- Shoperks v2 DRAFT migration 002: category taxonomy, brand categories, host controls.
+-- Shoperks v2 migration 002: category taxonomy, brand categories, host controls.
 -- Ships in: Update 1.
 
 begin;
@@ -34,11 +34,9 @@ alter table public.t_partner_brand
   add column if not exists is_demo        boolean not null default false;
 create unique index if not exists uq_brand_shop on public.t_partner_brand (shop_id) where shop_id is not null;
 create index if not exists idx_brand_categories on public.t_partner_brand using gin (categories);
--- Backfill: legacy single category into the array.
-update public.t_partner_brand set categories = array[category] where category is not null and categories = '{}';
 
 -- Category code validation for arrays (FKs cannot cover array elements).
-create or replace function public.fn_check_categories() returns trigger language plpgsql as $$
+create or replace function public.fn_check_categories() returns trigger language plpgsql set search_path = public as $$
 begin
   if exists (select 1 from unnest(new.categories) c where c not in (select code from public.t_category)) then
     raise exception 'unknown category in %', new.categories;
@@ -48,6 +46,40 @@ begin
   end if;
   return new;
 end $$;
+revoke all on function public.fn_check_categories() from public, anon, authenticated;
+
+-- Backfill: legacy free-text single category (v1 values 'jewellery','beauty','fitness') mapped to
+-- taxonomy codes. Unmapped values stay '{}' (uncategorised brands are never served, SCOPE 7.1).
+-- Runs after the trigger function exists but before the trigger, and only maps to valid codes.
+update public.t_partner_brand b
+   set categories = array[m.code]
+  from (
+    select id,
+           case
+             when lower(btrim(category)) in (select code from public.t_category) then lower(btrim(category))
+             when lower(category) ~ 'jewel|watch'               then 'jewelry_watches'
+             when lower(category) ~ 'make ?up|cosmetic'          then 'beauty_makeup'
+             when lower(category) ~ 'beauty|skin'                then 'beauty_skincare'
+             when lower(category) ~ 'hair'                       then 'haircare'
+             when lower(category) ~ 'fragrance|perfume'          then 'fragrance'
+             when lower(category) ~ 'fitness|sport|outdoor|active' then 'fitness_sports'
+             when lower(category) ~ 'fashion|apparel|cloth'      then 'fashion_apparel'
+             when lower(category) ~ 'shoe|footwear'              then 'footwear'
+             when lower(category) ~ 'supplement|health'          then 'health_supplements'
+             when lower(category) ~ 'food|snack'                 then 'food_snacks'
+             when lower(category) ~ 'home|decor'                 then 'home_decor'
+             when lower(category) ~ 'electronic|gadget'          then 'electronics'
+             when lower(category) ~ 'pet'                        then 'pets'
+             when lower(category) ~ 'gift'                       then 'gifts'
+           end as code
+      from public.t_partner_brand
+     where category is not null
+  ) m
+ where m.id = b.id and m.code is not null and b.categories = '{}';
+
+-- v1 seeded demo brands are named '... (Demo)'. Flag them so they never reach real buyers.
+update public.t_partner_brand set is_demo = true where name ~* '\(demo\)' and not is_demo;
+
 drop trigger if exists trg_brand_categories on public.t_partner_brand;
 create trigger trg_brand_categories before insert or update of categories on public.t_partner_brand
   for each row execute function public.fn_check_categories();

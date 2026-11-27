@@ -1,13 +1,23 @@
--- Shoperks v2 DRAFT migration 007: retention purge and scheduled jobs.
--- Ships in: Update 1 (purge + rollup). Jobs marked [U2]/[U3] are scheduled when those updates ship.
--- Requires extensions pg_cron and pg_net (available on the project, not yet installed).
+-- Shoperks v2 migration 007: retention purge and scheduled jobs.
+-- Ships in: Update 1 (purge, rollup, token_keepalive, webhook_retry). Jobs marked [U2]/[U3] are
+-- scheduled by the migrations of those updates.
+-- Requires pg_cron and pg_net (available on the project, not yet installed on 2026-11-28).
 
 begin;
 
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+-- pg_net is guarded so the migration can be tested on a plain Postgres without it. On Supabase it
+-- is always available, so the extension and the HTTP job schedules below are created there.
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_net') then
+    create extension if not exists pg_net with schema extensions;
+  else
+    raise notice 'pg_net not available: HTTP job schedules skipped (expected only in local tests)';
+  end if;
+end $$;
 
 -- 12-month purge of claim contacts (privacy policy promise). Keeps the claim row for metrics.
+-- Idempotent: a second run in the same day changes nothing and returns 0.
 create or replace function public.fn_purge_expired_contacts()
 returns int language plpgsql set search_path = public as $$
 declare n int;
@@ -20,7 +30,8 @@ begin
 
   -- Legacy v1 order rows: drop any personal fields (none are written today, defensive).
   update t_partner_order set email = null, phone = null, first_name = '', last_name = ''
-   where created_at < now() - interval '12 months' and (email is not null or phone is not null);
+   where created_at < now() - interval '12 months'
+     and (email is not null or phone is not null or first_name <> '' or last_name <> '');
 
   -- Operational data with no long-term value.
   delete from t_webhook_receipt where received_at < now() - interval '30 days';
@@ -32,7 +43,10 @@ begin
    where processed_at is not null and processed_at < now() - interval '90 days' and not (payload ? 'redacted');
   return n;
 end $$;
+revoke all on function public.fn_purge_expired_contacts() from public, anon, authenticated;
+grant execute on function public.fn_purge_expired_contacts() to service_role;
 
+-- cron.schedule(name, ...) upserts by job name, so re-running this migration is safe.
 -- Daily 02:15 IST (20:45 UTC).
 select cron.schedule('shoperks_purge_contacts', '45 20 * * *', $$select public.fn_purge_expired_contacts()$$);
 
@@ -41,18 +55,25 @@ select cron.schedule('shoperks_metrics_rollup', '*/10 * * * *',
   $$select public.fn_refresh_daily_metrics((now() at time zone 'utc')::date - 1, (now() at time zone 'utc')::date)$$);
 
 -- Edge-function jobs are called through pg_net with a shared secret stored in Vault (name: jobs_secret).
--- Template (builder wires the real URL and schedules per update):
---   select cron.schedule('shoperks_<job>', '<cron>', $$
---     select net.http_post(
---       url := 'https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/jobs/<job>',
---       headers := jsonb_build_object('x-jobs-secret',
---         (select decrypted_secret from vault.decrypted_secrets where name = 'jobs_secret')),
---       body := '{}'::jsonb)$$);
--- Jobs:
---   [U1] token_keepalive   daily     refresh tokens for shops with no API use in 60 days (refresh token lives 90 days)
---   [U1] webhook_retry     */5 min   reprocess t_webhook_receipt status in (received, failed) older than 2 min, attempts < 10
+-- The same value must be set as the edge secret JOBS_SECRET (the jobs function compares in constant time).
+do $$
+declare
+  v_base text := 'https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/jobs/';
+  v_cmd  text := $c$select net.http_post(
+      url := '%s%s',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-jobs-secret',
+        (select decrypted_secret from vault.decrypted_secrets where name = 'jobs_secret')),
+      body := '{}'::jsonb,
+      timeout_milliseconds := 30000)$c$;
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.schedule('shoperks_token_keepalive', '17 21 * * *', format(v_cmd, v_base, 'token_keepalive'));
+    perform cron.schedule('shoperks_webhook_retry',   '*/5 * * * *', format(v_cmd, v_base, 'webhook_retry'));
+  end if;
+end $$;
+-- Later jobs (same template):
 --   [U2] code_pool_refill  */10 min  top up pools under low watermark; poll running import jobs
---   [U2] reconcile_orders  hourly    for shops with claims in last 48h, query orders updated since last run (read_orders, < 60 days) to catch missed webhooks
+--   [U2] reconcile_orders  hourly    for shops with claims in last 48h, query orders updated since last run
 --   [U3] billing_send      hourly    send queued usage events, retry rejected with backoff
 --   [U3] earnings_mature   daily     move host earnings pending -> available after hold window
 

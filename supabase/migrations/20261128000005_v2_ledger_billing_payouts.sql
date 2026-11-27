@@ -1,4 +1,4 @@
--- Shoperks v2 DRAFT migration 005: append-only money ledger, billing events, payouts.
+-- Shoperks v2 migration 005: append-only money ledger, billing events, payouts.
 -- Ships in: Update 3.
 
 begin;
@@ -55,6 +55,7 @@ create table if not exists app_private.payout_account (
   verified_at    timestamptz,
   updated_at     timestamptz not null default now()
 );
+alter table app_private.payout_account enable row level security;
 revoke all on app_private.payout_account from public, anon, authenticated;
 
 create table if not exists public.t_payout (

@@ -1,0 +1,9 @@
+{
+  "name": "shoperks-supabase-tests",
+  "private": true,
+  "type": "module",
+  "description": "Local tests for migrations and edge-function logic (builder A). See docs/v2/TESTING_backend-core.md",
+  "dependencies": {
+    "pg": "8.13.1"
+  }
+}

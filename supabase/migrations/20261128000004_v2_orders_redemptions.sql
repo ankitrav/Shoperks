@@ -1,4 +1,4 @@
--- Shoperks v2 DRAFT migration 004: host orders (claim verification) and advertiser redemptions.
+-- Shoperks v2 migration 004: host orders (claim verification) and advertiser redemptions.
 -- Ships in: Update 2. Fields limited to non-PII (Protected Customer Data Level 1 only).
 
 begin;

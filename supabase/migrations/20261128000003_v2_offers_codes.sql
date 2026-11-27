@@ -1,4 +1,4 @@
--- Shoperks v2 DRAFT migration 003: advertiser offers, unique code pools, claims.
+-- Shoperks v2 migration 003: advertiser offers, unique code pools, claims.
 -- Ships in: Update 2.
 
 begin;
@@ -68,7 +68,22 @@ alter table public.t_coupon_allocation
   add column if not exists status          text not null default 'claimed'
         check (status in ('claimed','redeemed','reversed','expired'));
 alter table public.t_coupon_allocation alter column contact_hash drop not null;  -- nulled by 12-month purge
--- One claim per host order ("Claim one exclusive offer").
+-- Legacy v1 claims: copy the shared deal code so "already claimed" can show it.
+update public.t_coupon_allocation a set code = d.code
+  from public.t_partner_deal d where d.id = a.deal_id and a.code is null;
+
+-- One claim per host order ("Claim one exclusive offer"). Fail with a clear message if v1 data
+-- already holds two claims for the same order (prod had 1 claim in total on 2026-11-28).
+do $$
+declare n int;
+begin
+  select count(*) into n from (
+    select order_public_id from public.t_coupon_allocation
+     where order_public_id <> '' group by 1 having count(*) > 1) d;
+  if n > 0 then
+    raise exception 'uq_alloc_one_per_order: % orders have more than one claim; resolve before migrating', n;
+  end if;
+end $$;
 create unique index if not exists uq_alloc_one_per_order on public.t_coupon_allocation (order_public_id) where order_public_id <> '';
 create index if not exists idx_alloc_host_time on public.t_coupon_allocation (host_shop_id, allocated_at);
 create index if not exists idx_alloc_purge on public.t_coupon_allocation (allocated_at) where contact_email is not null or contact_hash is not null;

@@ -1,4 +1,4 @@
--- Shoperks v2 DRAFT migration 006: claim RPC (unique codes) and daily metrics rollup.
+-- Shoperks v2 migration 006: claim RPC (unique codes) and daily metrics rollup.
 -- fn_claim_offer ships in Update 2 (replaces fn_allocate_coupon for code_mode='unique').
 -- t_daily_metrics + fn_refresh_daily_metrics ship in Update 1 (columns for later updates stay 0).
 
@@ -13,8 +13,9 @@ declare
   v_deal  record;
   v_brand record;
   v_prev  record;
-  v_code  record;
-  v_alloc_id bigint;
+  v_code_id   bigint;          -- scalars, not a record: a record left unassigned in shared mode
+  v_code_text text;            -- raises 'record is not assigned yet' when its fields are read
+  v_alloc_id  bigint;
 begin
   if p_pid is null or p_pid = '' then
     return query select 'pid_required'::text, null::text, null::text, null::text, null::text, null::timestamptz; return;
@@ -53,10 +54,10 @@ begin
   end if;
 
   if v_deal.code_mode = 'unique' then
-    select * into v_code from t_issued_code
-     where deal_id = p_deal_id and status = 'available'
-     order by id limit 1 for update skip locked;
-    if not found then
+    select ic.id, ic.code into v_code_id, v_code_text from t_issued_code ic
+     where ic.deal_id = p_deal_id and ic.status = 'available'
+     order by ic.id limit 1 for update skip locked;
+    if v_code_id is null then
       return query select 'sold_out'::text, null::text, v_deal.title, v_brand.name, v_brand.website, v_deal.valid_till; return;
     end if;
   end if;
@@ -64,11 +65,11 @@ begin
   insert into t_coupon_allocation (deal_id, order_public_id, host_shop_id, contact_hash, contact_email, contact_name,
                                    consent_given, issued_code_id, code)
   values (p_deal_id, p_pid, p_host_shop_id, p_contact_hash, p_email, nullif(p_name,''), true,
-          v_code.id, coalesce(v_code.code, v_deal.code))
+          v_code_id, coalesce(v_code_text, v_deal.code))
   returning id into v_alloc_id;
 
-  if v_code.id is not null then
-    update t_issued_code set status = 'assigned', allocation_id = v_alloc_id, assigned_at = now() where id = v_code.id;
+  if v_code_id is not null then
+    update t_issued_code set status = 'assigned', allocation_id = v_alloc_id, assigned_at = now() where id = v_code_id;
   end if;
   update t_partner_deal set allocated_count = allocated_count + 1, updated_at = now() where id = p_deal_id;
   insert into t_event_log (event_type, brand_id, deal_id, order_public_id, host_shop_id)
@@ -78,7 +79,7 @@ begin
   update t_coupon_allocation a set verified_at = now()
     from t_host_order h where a.id = v_alloc_id and h.order_public_id = p_pid and h.shop_id = p_host_shop_id;
 
-  return query select 'ok'::text, coalesce(v_code.code, v_deal.code), v_deal.title, v_brand.name, v_brand.website, v_deal.valid_till;
+  return query select 'ok'::text, coalesce(v_code_text, v_deal.code), v_deal.title, v_brand.name, v_brand.website, v_deal.valid_till;
 exception when unique_violation then
   -- Concurrent claim for the same order (or same contact+deal) won the race. The block's writes
   -- were rolled back, so re-read the winner and return it.
@@ -92,6 +93,13 @@ exception when unique_violation then
      limit 1;
 end $$;
 revoke all on function public.fn_claim_offer(bigint, text, bigint, text, text, text) from public, anon, authenticated;
+grant execute on function public.fn_claim_offer(bigint, text, bigint, text, text, text) to service_role;
+
+-- v1 hardening: on prod fn_allocate_coupon is executable by anon/authenticated (Supabase default
+-- grants), so anyone holding the anon key could call it through PostgREST and skip the api's
+-- consent and email checks. The api function uses the service role, so this changes nothing for it.
+revoke all on function public.fn_allocate_coupon(bigint, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.fn_allocate_coupon(bigint, text, text, text, text) to service_role;
 
 -- One row per (UTC day, host, brand, deal). Host and advertiser dashboards read the SAME rows.
 -- deal_id = 0 / brand_id = 0 for host-level events (impressions, clicks) not tied to a deal.
@@ -118,6 +126,7 @@ alter table public.t_daily_metrics enable row level security;
 
 create or replace function public.fn_refresh_daily_metrics(p_from date, p_to date)
 returns void language sql set search_path = public as $$
+  -- Day bounds are UTC midnights regardless of the session time zone.
   delete from t_daily_metrics where day between p_from and p_to;
   insert into t_daily_metrics (day, host_shop_id, brand_id, deal_id, impressions, clicks, serves, claims,
                                verified_claims, redemptions, reversals, redeemed_gmv, host_earnings, advertiser_spend)
@@ -126,24 +135,24 @@ returns void language sql set search_path = public as $$
          sum(redemptions), sum(reversals), sum(gmv), sum(earn), sum(spend)
   from (
     -- impressions / clicks: one per order (dedup), host level
-    select (created_at at time zone 'utc')::date day, host_shop_id, 0::bigint brand_id, 0::bigint deal_id,
+    select (created_at at time zone 'utc')::date as day, host_shop_id, 0::bigint as brand_id, 0::bigint as deal_id,
            count(distinct order_public_id) filter (where event_type = 'impression') impressions,
            count(distinct order_public_id) filter (where event_type = 'portal_view') clicks,
            0 serves, 0 claims, 0 verified_claims, 0 redemptions, 0 reversals, 0::numeric gmv, 0::numeric earn, 0::numeric spend
       from t_event_log
-     where host_shop_id is not null and created_at >= p_from and created_at < p_to + 1
+     where host_shop_id is not null and created_at   >= (p_from::timestamp at time zone 'utc') and created_at < ((p_to + 1)::timestamp at time zone 'utc')
      group by 1, 2
     union all
     select (s.served_at at time zone 'utc')::date, s.host_shop_id, d.brand_id, s.deal_id,
            0, 0, count(*), 0, 0, 0, 0, 0, 0, 0
       from t_offer_serve s join t_partner_deal d on d.id = s.deal_id
-     where s.served_at >= p_from and s.served_at < p_to + 1
+     where s.served_at   >= (p_from::timestamp at time zone 'utc') and s.served_at < ((p_to + 1)::timestamp at time zone 'utc')
      group by 1, 2, 3, 4
     union all
     select (a.allocated_at at time zone 'utc')::date, a.host_shop_id, d.brand_id, a.deal_id,
            0, 0, 0, count(*), count(*) filter (where a.verified_at is not null), 0, 0, 0, 0, 0
       from t_coupon_allocation a join t_partner_deal d on d.id = a.deal_id
-     where a.host_shop_id is not null and a.allocated_at >= p_from and a.allocated_at < p_to + 1
+     where a.host_shop_id is not null and a.allocated_at   >= (p_from::timestamp at time zone 'utc') and a.allocated_at < ((p_to + 1)::timestamp at time zone 'utc')
      group by 1, 2, 3, 4
     union all
     -- redemptions bucketed by the advertiser order date
@@ -153,11 +162,13 @@ returns void language sql set search_path = public as $$
            count(*) filter (where r.status = 'reversed'),
            coalesce(sum(r.order_total) filter (where r.status = 'confirmed'), 0), 0, 0
       from t_redemption r join t_partner_deal d on d.id = r.deal_id
-     where r.order_created_at >= p_from and r.order_created_at < p_to + 1
+     where r.order_created_at   >= (p_from::timestamp at time zone 'utc') and r.order_created_at < ((p_to + 1)::timestamp at time zone 'utc')
      group by 1, 2, 3, 4
   ) u
   group by 1, 2, 3, 4;
   -- host_earnings / advertiser_spend columns are filled from t_ledger_entry in Update 3 (WP13/WP12).
 $$;
+revoke all on function public.fn_refresh_daily_metrics(date, date) from public, anon, authenticated;
+grant execute on function public.fn_refresh_daily_metrics(date, date) to service_role;
 
 commit;
