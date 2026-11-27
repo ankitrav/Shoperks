@@ -100,7 +100,7 @@ test('banner renders default copy, gift icon beacon and links', async () => {
   assert.match(html, /target="_blank"/);
   assert.match(html, /src="https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;order=7325187703064"/);
   assert.match(html, /View my rewards →/);
-  assert.doesNotMatch(html, /—/);
+  assert.doesNotMatch(html, /\u2014/);
   assert.doesNotMatch(html, /WELCOME10/);
   // logo must have a real size or it renders blank in checkout
   assert.match(html, /<s-box inlineSize="40px" blockSize="40px"><s-image[^>]*inlineSize="fill"[^>]*aspectRatio="1"/);
@@ -123,5 +123,5 @@ test('extension toml: zero capabilities, declares the config metafield', () => {
   assert.doesNotMatch(TOML, /^\s*\[[^\]]*capabilities[^\]]*\]|network_access\s*=/m);
   assert.match(TOML, /\[\[extensions\.metafields\]\]\s*\n\s*namespace = "\$app:shoperks"\s*\n\s*key = "config"/);
   assert.doesNotMatch(SRC, /\bfetch\(/);
-  assert.doesNotMatch(TOML + SRC, /—/);
+  assert.doesNotMatch(TOML + SRC, /\u2014/);
 });
