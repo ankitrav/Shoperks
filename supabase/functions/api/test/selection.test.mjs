@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  effectiveSettings, evaluateDeal, hash32, isDealClaimable, score, selectOffers, U1_SCORE,
+  effectiveSettings, evaluateDeal, hash32, hostBrandList, isDealClaimable, score, selectOffers, U1_SCORE,
 } from '../lib/selection.ts';
 
 const NOW = '2026-12-01T00:00:00.000Z';
@@ -128,4 +128,29 @@ test('host with no categories sees no offers (host_no_category) and cannot claim
   assert.equal(r.reason, 'host_no_category');
   assert.deepEqual(r.offers, []);
   assert.deepEqual(isDealClaimable(x, c.dealId), { ok: false, reason: 'host_no_category' });
+});
+
+test('hostBrandList (merchant dashboard) agrees with selectOffers brand by brand', () => {
+  const cs = [
+    cand(1, ['fashion_apparel']), cand(2, ['beauty_skincare']), cand(3, ['beauty_makeup', 'gifts']), cand(4, []),
+    cand(5, ['pets'], { allocatedCount: 100 }), cand(6, ['pets'], { currency: 'USD' }), cand(7, ['pets'], { brand: { isDemo: true } }),
+    cand(8, ['pets'], { brand: { shopId: 1 } }),
+  ];
+  const variants = [
+    {}, { settings: { allowSameCategory: true } }, { rules: { 3: 'block' } }, { blocked: ['gifts'] },
+    { settings: { approvalMode: 'manual' }, rules: { 3: 'allow' } }, { host: { isDevStore: true } }, { host: { categories: [] } },
+  ];
+  for (const v of variants) {
+    const c = ctx(cs, { ...v, currency: 'INR' });
+    const list = hostBrandList(c);
+    const visible = list.filter((b) => b.visible).map((b) => Number(b.brandId)).sort();
+    const offered = selectOffers({ ...c, settings: { ...(v.settings ?? {}), maxOffers: 12 } }).offers.map((o) => o.brand.id).sort();
+    assert.deepEqual(visible, offered, JSON.stringify(v));
+    assert.ok(!list.some((b) => b.brandId === '8'), 'own brand never listed');
+  }
+  const r = Object.fromEntries(hostBrandList(ctx(cs, { currency: 'INR', rules: { 1: 'block' } })).map((b) => [b.brandId, b.reason ?? null]));
+  assert.deepEqual(r, { 1: 'blocked', 2: 'same_category', 3: null, 4: 'no_category', 5: 'no_live_offer', 6: 'currency_mismatch' });
+  assert.equal(hostBrandList(ctx(cs, { settings: { approvalMode: 'manual' } })).find((b) => b.brandId === '1').reason, 'needs_ok');
+  assert.equal(hostBrandList(ctx(cs, { blocked: ['gifts'] })).find((b) => b.brandId === '3').reason, 'category_blocked');
+  assert.ok(hostBrandList(ctx(cs, { host: { categories: [] } })).every((b) => !b.visible && b.reason === 'host_no_category'));
 });

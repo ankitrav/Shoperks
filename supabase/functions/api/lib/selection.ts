@@ -171,17 +171,32 @@ export function evaluateDeal(
   if (b.isDemo && !host.isDevStore) return no("demo");
   if (!/^https:\/\//.test(b.website || "")) return no("no_website"); // v1 rule: CTA must be a real https store
 
-  // Host controls
-  const rule = ctx.rules?.[String(b.id)] ?? null;
-  if (rule === "block") return no("blocked_brand");
-  if (settings.approvalMode === "manual" && rule !== "allow") return no("not_approved");
-  if (intersects(b.categories, ctx.blockedCategories)) return no("blocked_category");
+  // Host controls (brand level; shared with the merchant dashboard, see hostBrandList)
+  const ruleReason = brandRuleReason(b, ctx, settings);
+  if (ruleReason) return no(ruleReason);
+  // Order level
   if (d.currency && currency && d.currency.toUpperCase() !== currency) return no("currency_mismatch");
   if (amount !== null && Number(d.minOrderAmount) > amount) return no("below_min_order");
-  const same = intersects(b.categories, host.categories);
-  if (same && !settings.allowSameCategory) return no("same_category");
-  if (!b.categories || b.categories.length === 0) return no("uncategorised");
-  return { reason: null, tier: same ? 1 : 0 };
+  return { reason: null, tier: intersects(b.categories, host.categories) ? 1 : 0 };
+}
+
+/**
+ * Host controls that apply to a whole brand (block, approval mode, hidden kinds of shops,
+ * competitor rule, uncategorised). Used by evaluateDeal (buyers) and hostBrandList (merchant),
+ * so the dashboard and /offers can never disagree.
+ */
+export function brandRuleReason(
+  b: Pick<Candidate["brand"], "id" | "categories">,
+  ctx: Pick<OfferContext, "rules" | "blockedCategories" | "host">,
+  settings: HostSettings,
+): null | "blocked_brand" | "not_approved" | "blocked_category" | "same_category" | "uncategorised" {
+  const rule = ctx.rules?.[String(b.id)] ?? null;
+  if (rule === "block") return "blocked_brand";
+  if (settings.approvalMode === "manual" && rule !== "allow") return "not_approved";
+  if (intersects(b.categories, ctx.blockedCategories)) return "blocked_category";
+  if (intersects(b.categories, ctx.host?.categories) && !settings.allowSameCategory) return "same_category";
+  if (!b.categories || b.categories.length === 0) return "uncategorised";
+  return null;
 }
 
 export function score(d: Candidate, pid: string, opts: ScoreOptions = U1_SCORE): number {
@@ -265,4 +280,100 @@ export function isDealClaimable(ctx: OfferContext, dealId: number): { ok: boolea
   if (!d) return { ok: false, reason: "not_candidate" };
   const { reason } = evaluateDeal(d, ctx, settings);
   return { ok: reason === null, reason };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Merchant dashboard view (GET /api/admin/host/brands). Same rules as /offers, brand level.
+// ---------------------------------------------------------------------------------------------
+
+/** Reason codes the admin UI understands (docs/v2/ui/README.md, contract item 6), plus extras it shows generically. */
+export type BrandHiddenReason =
+  | "blocked" | "needs_ok" | "category_blocked" | "same_category" | "no_category"
+  | "host_no_category" | "currency_mismatch" | "no_live_offer";
+
+const UI_REASON: Record<string, BrandHiddenReason> = {
+  blocked_brand: "blocked",
+  not_approved: "needs_ok",
+  blocked_category: "category_blocked",
+  same_category: "same_category",
+  uncategorised: "no_category",
+};
+
+/** Brand info for brands that have a host rule but no live deal right now (so they can still be unblocked). */
+export type RuleBrand = Candidate["brand"];
+
+export interface HostBrandContext extends OfferContext {
+  ruleBrands?: RuleBrand[];
+}
+
+export interface HostBrandView {
+  brandId: string;
+  name: string;
+  logo: string | null;
+  tagline: string;
+  categories: string[];
+  sameCategory: boolean;
+  rule: Rule | null;
+  visible: boolean;
+  reason?: BrandHiddenReason;
+}
+
+/** Brands this host must never see in its list (not a rule the merchant controls, or private to Shoperks). */
+export function brandListable(b: Candidate["brand"], host: NonNullable<OfferContext["host"]>): boolean {
+  if (!b.isActive || b.reviewStatus !== "approved") return false;
+  if (b.shopId !== null && b.shopId === host.id) return false;
+  if (b.storeIdentifier && b.storeIdentifier.toLowerCase() === host.domain.toLowerCase()) return false;
+  if (b.shopId !== null && !b.advertiserInstalled) return false;
+  if (b.isDemo && !host.isDevStore) return false;
+  return true;
+}
+
+/**
+ * One row per partner brand with visible = "a buyer's order on this store would be offered this brand"
+ * (given an order in the host's own currency, amount unknown, before max_offers and ranking).
+ * The context must carry order.currency = host shop currency and order.amount = null (fn_host_brand_context).
+ * The master on/off switch is host level and NOT folded into each row (the UI shows it separately);
+ * a host with no categories gets visible=false everywhere (reason host_no_category), exactly like /offers.
+ */
+export function hostBrandList(ctx: HostBrandContext): HostBrandView[] {
+  const host = ctx.host;
+  if (!host || host.uninstalledAt) return [];
+  const settings = effectiveSettings(ctx.settings);
+  const noCategory = !host.categories || host.categories.length === 0;
+  const byBrand = new Map<number, { brand: Candidate["brand"]; deals: Candidate[] }>();
+  for (const d of ctx.candidates ?? []) {
+    const e = byBrand.get(d.brand.id) ?? { brand: d.brand, deals: [] };
+    e.deals.push(d);
+    byBrand.set(d.brand.id, e);
+  }
+  for (const b of ctx.ruleBrands ?? []) if (!byBrand.has(b.id)) byBrand.set(b.id, { brand: b, deals: [] });
+
+  const out: HostBrandView[] = [];
+  for (const { brand: b, deals } of byBrand.values()) {
+    if (!brandListable(b, host)) continue;
+    const rule = ctx.rules?.[String(b.id)] ?? null;
+    const reasons = deals.map((d) => evaluateDeal(d, ctx, settings).reason);
+    const eligible = !noCategory && reasons.some((r) => r === null);
+    let reason: BrandHiddenReason | undefined;
+    if (!eligible) {
+      const ruleReason = brandRuleReason(b, ctx, settings);
+      if (noCategory) reason = "host_no_category";
+      else if (ruleReason) reason = UI_REASON[ruleReason];
+      else if (reasons.includes("currency_mismatch")) reason = "currency_mismatch";
+      else reason = "no_live_offer";
+    }
+    out.push({
+      brandId: String(b.id),
+      name: b.name,
+      logo: b.logo || null,
+      tagline: b.tagline ?? "",
+      categories: b.categories ?? [],
+      sameCategory: intersects(b.categories, host.categories),
+      rule,
+      visible: eligible,
+      ...(reason ? { reason } : {}),
+    });
+  }
+  // Showing first, then by name (stable for the UI list).
+  return out.sort((a, b) => Number(b.visible) - Number(a.visible) || a.name.localeCompare(b.name) || a.brandId.localeCompare(b.brandId));
 }
