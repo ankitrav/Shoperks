@@ -1,0 +1,74 @@
+// Test helpers: local Postgres connection, DB rebuild (v1 prod schema + all migrations), and an Rpc
+// that behaves like supabase-js rpc() (scalar functions return the value, table functions an array).
+
+import pg from "pg";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Rpc } from "../../functions/_shared/db.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const SUPABASE_DIR = join(here, "..", "..");
+export const MIGRATIONS_DIR = join(SUPABASE_DIR, "migrations");
+
+export const PG_CONFIG = {
+  host: process.env.PGHOST ?? "127.0.0.1",
+  port: Number(process.env.PGPORT ?? 5437),
+  user: process.env.PGUSER ?? "postgres",
+  database: process.env.PGDATABASE ?? "shoperks_test",
+};
+
+export function newPool(max = 10, extra: Partial<pg.PoolConfig> = {}): pg.Pool {
+  return new pg.Pool({ ...PG_CONFIG, max, ...extra });
+}
+
+export function migrationFiles(): string[] {
+  return readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
+}
+
+async function runFile(client: pg.PoolClient | pg.Client, path: string) {
+  await client.query(readFileSync(path, "utf8"));
+}
+
+/** Rebuilds the test DB: wipe, Supabase emulation, v1 prod schema + seed, then migrations (optionally up to N). */
+export async function resetDb(opts: { migrations?: number; seed?: boolean } = {}): Promise<void> {
+  const client = new pg.Client(PG_CONFIG);
+  await client.connect();
+  try {
+    await client.query("set client_min_messages = warning");
+    for (const f of ["reset.sql", "00_supabase_env.sql", "01_v1_schema.sql"]) {
+      await runFile(client, join(here, "..", "sql", f));
+    }
+    if (opts.seed !== false) await runFile(client, join(here, "..", "sql", "02_v1_seed.sql"));
+    const files = migrationFiles().slice(0, opts.migrations ?? undefined);
+    for (const f of files) await runFile(client, join(MIGRATIONS_DIR, f));
+  } finally {
+    await client.end();
+  }
+}
+
+/** supabase-js-like rpc over node-postgres, executed as service_role (like the edge functions). */
+export function pgRpc(pool: pg.Pool): Rpc {
+  return async (fn, args) => {
+    const names = Object.keys(args);
+    const params = names.map((n) => {
+      const v = args[n];
+      return v !== null && typeof v === "object" && !(v instanceof Date) ? JSON.stringify(v) : v;
+    });
+    const call = `public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(", ")})`;
+    const client = await pool.connect();
+    try {
+      await client.query("set role service_role");
+      const res = await client.query(`select * from ${call}`, params);
+      if (res.fields.length === 1 && res.fields[0].name === fn) return res.rows[0]?.[fn] ?? null;
+      return res.rows;
+    } finally {
+      await client.query("reset role").catch(() => {});
+      client.release();
+    }
+  };
+}
+
+export async function q<T = Record<string, unknown>>(pool: pg.Pool, sql: string, params: unknown[] = []): Promise<T[]> {
+  return (await pool.query(sql, params)).rows as T[];
+}

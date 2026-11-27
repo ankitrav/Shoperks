@@ -1,0 +1,29 @@
+// Topic processing shared by the `webhooks` function (live delivery) and `jobs/webhook_retry`.
+// Must be idempotent: a receipt can be processed again after a crash or failure.
+
+import type { BackendDb } from "./db.ts";
+
+export type ProcessResult = "processed" | "ignored";
+
+// Topics the U1 toml subscribes to. Order topics arrive in U2 (WP10) and are ignored until then.
+export const U1_TOPICS = ["app/uninstalled", "app/scopes_update"];
+
+export async function processWebhook(
+  db: BackendDb, topic: string, shop: string, body: Record<string, unknown>,
+): Promise<ProcessResult> {
+  switch (topic) {
+    case "app/uninstalled": {
+      await db.shopUninstalled(shop);
+      return "processed";
+    }
+    case "app/scopes_update": {
+      // Payload: { id, previous: string[], current: string[], updated_at }
+      const current = Array.isArray(body.current) ? body.current.map(String) : null;
+      if (!current) return "ignored";
+      await db.scopesUpdate(shop, current.join(","));
+      return "processed";
+    }
+    default:
+      return "ignored";
+  }
+}
