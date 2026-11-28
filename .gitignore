@@ -4,3 +4,7 @@ node_modules/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Staging (docs/v2/STAGING.md): local settings and build output
+.env.staging
+/dist-staging/

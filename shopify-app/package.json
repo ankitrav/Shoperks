@@ -7,9 +7,12 @@
     "extensions/*"
   ],
   "scripts": {
-    "dev": "shopify app dev",
-    "deploy": "shopify app deploy",
-    "info": "shopify app info",
+    "dev": "../scripts/guard-prod.sh shopify app dev --config shoperks-dev",
+    "deploy": "echo 'Refusing: use npm run deploy:staging (Shoperks Dev) or npm run deploy:prod (the live app, needs SHOPERKS_CONFIRM_PROD)' >&2 && exit 1",
+    "deploy:staging": "../scripts/guard-prod.sh shopify app deploy --config shoperks-dev",
+    "deploy:prod": "node ../scripts/confirm-prod.mjs && shopify app deploy --config shoperks",
+    "info": "../scripts/guard-prod.sh shopify app info --config shoperks-dev",
+    "info:prod": "shopify app info --config shoperks",
     "test": "node --test test/*.test.mjs",
     "typecheck": "npx -p typescript@5.6 tsc -p extensions/thank-you-perks"
   },

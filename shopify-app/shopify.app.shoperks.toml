@@ -27,4 +27,5 @@ api_version = "2026-10"
   topics = [ "app/uninstalled", "app/scopes_update" ]
 
 [build]
-automatically_update_urls_on_dev = true
+# false: `shopify app dev` must never rewrite the URLs of the live app (WP15). Use `npm run dev` (dev app).
+automatically_update_urls_on_dev = false
