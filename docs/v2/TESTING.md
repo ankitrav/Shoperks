@@ -11,16 +11,22 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-11-28, after WP15 staging plumbing):
+Last run (2026-11-28, after WP17 targeting layer 1):
 
 ```
-  backend    PASS  123/123    (+10 WP15: migration 013, env resolution, staging metafield, misconfigured_env)
-  api        PASS  105/105    (includes the 14 independent review tests)
-  extension  PASS  43/43      (+10 endpoint table, +14 staging scripts and configs)
+  backend    PASS  123/123
+  api        PASS  152/152    (+47 WP17: targeting.test.mjs 27 plus 1 todo for WP20, affinity.db.test.mjs 20)
+  extension  PASS  43/43
   ui         PASS  39/39 screens, typecheck ok, JS 19.5 KB gzip
   e2e        PASS  10/10 flows
 ALL SUITES PASSED
 ```
+
+WP17 (`docs/v2/TARGETING.md`, `docs/v2/CHANGES_wp17.md`): `targeting.test.mjs` (pure) covers SCOPE_U2 4.5 cases 17 to 33,
+price-band boundaries, config fallbacks, a property test that boosts never change which offers are shown, the fairness
+floor, the U1 order with targeting flags off and the offer response shape; `affinity.db.test.mjs` runs migration 019 data,
+founder edits, `/offers` through the real handlers, `/host/brands` == `/offers`, and 019 with the 014 to 016 drafts applied.
+SCOPE 7.1 case 9 is now the 14-day rule; case 8 and the M5 unique-code test grant the host `read_orders`.
 
 Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-16-cron`, Playwright with Chromium
 (`PLAYWRIGHT_PATH`, `CHROME_PATH`). Missing `node_modules` are installed with `npm ci`. Logs go to `/tmp/shoperks-test-all.*`.
