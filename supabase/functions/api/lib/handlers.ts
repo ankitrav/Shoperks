@@ -1,7 +1,7 @@
 // Shoperks public API logic (ingest, px, offers, track, claim). Framework-free:
 // every handler takes an `rpc` port and returns { status, body | redirect }.
 // index.ts wires `rpc` to supabase-js; tests wire it to a local Postgres.
-import { isDealClaimable, type OfferContext, publicClaimed, selectOffers, U1_SCORE } from "./selection.ts";
+import { hash32, isDealClaimable, type OfferContext, publicClaimed, selectOffers, type SelectionResult, U1_SCORE } from "./selection.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -208,12 +208,22 @@ export async function loadContext(rpc: Rpc, pid: string): Promise<OfferContext> 
   return (await rpc("fn_offer_context", { p_pid: pid })) as OfferContext;
 }
 
+/**
+ * SCOPE_U2 11 "Price-band hides": a count per request, logged for 1 in 10 orders (by pid hash), never the
+ * pid or the deals. Read from the function logs; nothing is stored.
+ */
+export function logPriceBandHides(sel: Pick<SelectionResult, "excluded">, pid: string, log: (s: string) => void = console.log): void {
+  const n = Object.values(sel.excluded).filter((r) => r === "price_band").length;
+  if (n > 0 && hash32(`pb:${pid}`) % 10 === 0) log(JSON.stringify({ event: "price_band_hides", n }));
+}
+
 export async function handleOffers(rpc: Rpc, params: URLSearchParams): Promise<Result> {
   const pid = clip(params.get("pid"), MAX_PID).trim();
   if (!pid) return { status: 400, body: { error: "pid_required" } };
   const limit = Number(params.get("limit")) || undefined;
   const ctx = await loadContext(rpc, pid);
   const sel = selectOffers(ctx, U1_SCORE, limit);
+  logPriceBandHides(sel, pid);
   if (sel.offers.length && sel.hostShopId) {
     await rpc("fn_record_serves", {
       p_pid: pid,
