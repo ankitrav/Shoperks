@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  effectiveSettings, evaluateDeal, hash32, hostBrandList, isDealClaimable, score, selectOffers, U1_SCORE,
+  effectiveSettings, evaluateDeal, hasValidCategories, hash32, hostBrandList, isDealClaimable, publicClaimed, score,
+  selectOffers, U1_SCORE,
 } from '../lib/selection.ts';
 
 const NOW = '2026-12-01T00:00:00.000Z';
@@ -153,4 +154,37 @@ test('hostBrandList (merchant dashboard) agrees with selectOffers brand by brand
   assert.equal(hostBrandList(ctx(cs, { settings: { approvalMode: 'manual' } })).find((b) => b.brandId === '1').reason, 'needs_ok');
   assert.equal(hostBrandList(ctx(cs, { blocked: ['gifts'] })).find((b) => b.brandId === '3').reason, 'category_blocked');
   assert.ok(hostBrandList(ctx(cs, { host: { categories: [] } })).every((b) => !b.visible && b.reason === 'host_no_category'));
+});
+
+// Review M1: a category list holding a NULL (or any non-string) is "no category", never a pass.
+test('hasValidCategories: only non-empty arrays of non-empty strings', () => {
+  assert.equal(hasValidCategories(['gifts']), true);
+  for (const bad of [null, undefined, [], [null], ['gifts', null], [''], [1], 'gifts', {}]) {
+    assert.equal(hasValidCategories(bad), false, JSON.stringify(bad));
+  }
+});
+
+test('M1: a brand with categories [null] is never served, also not to a same-category host', () => {
+  const c = ctx([cand(9, [null])]);
+  const sel = selectOffers(c);
+  assert.deepEqual(sel.offers, []);
+  assert.equal(Object.values(sel.excluded)[0], 'uncategorised');
+  const row = hostBrandList({ ...c, order: { ...c.order, currency: null } })[0];
+  assert.equal(row.visible, false);
+  assert.equal(row.reason, 'no_category');
+});
+
+test('M1: a host with categories [null] gets host_no_category (no offers, nothing claimable)', () => {
+  const c = ctx([cand(9, ['fashion_apparel'])], { host: { categories: [null] } });
+  assert.equal(selectOffers(c).reason, 'host_no_category');
+  assert.equal(isDealClaimable(c, c.candidates[0].dealId).reason, 'host_no_category');
+  assert.equal(hostBrandList(c)[0].reason, 'host_no_category');
+});
+
+test('M5: publicClaimed and selectOffers never pass a code through', () => {
+  const claimed = { dealId: 3, code: 'SECRET', title: 't', brand: { name: 'n', website: 'https://w' }, validTill: NOW };
+  assert.deepEqual(publicClaimed(claimed), { dealId: 3, title: 't', brand: { name: 'n', website: 'https://w' }, validTill: NOW });
+  assert.equal(publicClaimed(null), null);
+  const sel = selectOffers(ctx([cand(9, ['fashion_apparel'])], { claimed }));
+  assert.doesNotMatch(JSON.stringify(sel), /SECRET/);
 });

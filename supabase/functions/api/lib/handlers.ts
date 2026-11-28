@@ -1,7 +1,7 @@
 // Shoperks public API logic (ingest, px, offers, track, claim). Framework-free:
 // every handler takes an `rpc` port and returns { status, body | redirect }.
 // index.ts wires `rpc` to supabase-js; tests wire it to a local Postgres.
-import { isDealClaimable, type OfferContext, selectOffers, U1_SCORE } from "./selection.ts";
+import { isDealClaimable, type OfferContext, publicClaimed, selectOffers, U1_SCORE } from "./selection.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -10,6 +10,43 @@ export interface Result {
   body?: unknown;
   location?: string;
 }
+
+/** Request facts the Deno wrapper knows (index.ts). ipHash: salted hash of the client IP, never the IP. */
+export interface RequestMeta {
+  ipHash?: string | null;
+}
+
+/**
+ * Volume limits (review M5). Cheap fixed windows in Postgres (fn_rate_check). They do not prove an
+ * order is real (Update 2's verified order webhooks do), they cap how fast one client or one order can
+ * fabricate orders or claims. [limit, window seconds]
+ */
+export const RATE_LIMITS = {
+  ingestPerPid: [20, 600],
+  ingestPerIp: [120, 3600],
+  claimPerPid: [10, 600],
+  claimPerIp: [20, 3600],
+} as const;
+
+/** Counts one hit per key; false when any key is over its limit. A broken limiter never blocks buyers. */
+export async function withinLimits(
+  rpc: Rpc, checks: [key: string | null | undefined, limit: readonly [number, number]][],
+): Promise<boolean> {
+  const use = checks.filter(([k]) => typeof k === "string" && k.length > 0) as [string, readonly [number, number]][];
+  if (!use.length) return true;
+  try {
+    const ok = await rpc("fn_rate_check", {
+      p_keys: use.map(([k]) => k),
+      p_limits: use.map(([, l]) => l[0]),
+      p_windows: use.map(([, l]) => l[1]),
+    });
+    return ok !== false;
+  } catch (_e) {
+    return true;
+  }
+}
+
+const RATE_LIMITED: Result = { status: 429, body: { error: "rate_limited" } };
 
 export const MAX_BODY = 8_192;
 export const MAX_PID = 128;
@@ -30,6 +67,17 @@ export function clip(v: unknown, max = MAX_STR): string {
 
 export function publicId(storeType: string, orderId: string, storeId: string): string {
   return btoa(`${storeType}:${orderId}:${storeId}`).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
+}
+
+/**
+ * Salted hash of the client IP for rate-limit keys (no raw IP is stored). First address of
+ * X-Forwarded-For (set by the Supabase gateway), else cf-connecting-ip / x-real-ip.
+ */
+export async function ipHashFrom(headers: Headers, salt: string): Promise<string | null> {
+  const raw = (headers.get("x-forwarded-for") ?? "").split(",")[0].trim() ||
+    (headers.get("cf-connecting-ip") ?? "").trim() || (headers.get("x-real-ip") ?? "").trim();
+  if (!raw) return null;
+  return (await sha256Hex(`${salt}:${raw.slice(0, 64)}`)).slice(0, 32);
 }
 
 export async function sha256Hex(s: string): Promise<string> {
@@ -79,10 +127,16 @@ export async function ingest(rpc: Rpc, inp: IngestInput): Promise<string> {
   return pid;
 }
 
-export async function handleIngest(rpc: Rpc, body: Record<string, unknown> | null): Promise<Result> {
+export async function handleIngest(rpc: Rpc, body: Record<string, unknown> | null, meta: RequestMeta = {}): Promise<Result> {
   if (!body) return { status: 400, body: { error: "invalid body" } };
   const v = validateIngest(body);
   if ("error" in v) return { status: 400, body: { error: v.error } };
+  const pid = publicId(v.storeType, v.orderIdentifier, v.shopDomain);
+  const ok = await withinLimits(rpc, [
+    [`ingest:pid:${pid}`, RATE_LIMITS.ingestPerPid],
+    [meta.ipHash ? `ingest:ip:${meta.ipHash}` : null, RATE_LIMITS.ingestPerIp],
+  ]);
+  if (!ok) return RATE_LIMITED;
   return { status: 201, body: { pid: await ingest(rpc, v) } };
 }
 
@@ -128,7 +182,9 @@ export async function handleOffers(rpc: Rpc, params: URLSearchParams): Promise<R
   }
   const body: Record<string, unknown> = { offers: sel.offers, pid };
   if (sel.reason) body.reason = sel.reason;
-  if (sel.claimed) body.claimed = sel.claimed;
+  // Never a code here (review M5): anyone who guesses a pid can call /offers.
+  const claimed = publicClaimed(sel.claimed);
+  if (claimed) body.claimed = claimed;
   return { status: 200, body };
 }
 
@@ -164,19 +220,43 @@ interface ClaimRow {
 }
 
 function claimView(r: ClaimRow) {
-  return { code: r.code, title: r.deal_title, brand: { name: r.brand_name, website: r.brand_website }, validTill: r.valid_till };
+  // code is null when the claim belongs to another contact (the order's claim is not theirs to see).
+  return { code: r.code ?? null, title: r.deal_title, brand: { name: r.brand_name, website: r.brand_website }, validTill: r.valid_till };
 }
 
-export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null): Promise<Result> {
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * POST /claim {pid, dealId, email, name, consent:true}: one claim per order.
+ * POST /claim {pid, email, reveal:true}: show this order's existing claim again, only when the email is
+ * the one that claimed it (no consent needed: nothing new is stored). Both are volume limited per pid
+ * and per IP hash.
+ */
+export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null, meta: RequestMeta = {}): Promise<Result> {
   if (!body) return { status: 400, body: { error: "invalid body" } };
   const dealId = asId(body.dealId);
   const email = clip(body.email, 254).trim().toLowerCase();
   const name = clip(body.name, 100).trim();
   const pid = body.pid ? clip(body.pid, MAX_PID).trim() : "";
-  if (!dealId) return { status: 400, body: { error: "dealId is required" } };
+  const reveal = body.reveal === true;
+  if (!reveal && !dealId) return { status: 400, body: { error: "dealId is required" } };
   if (!pid) return { status: 400, body: { error: "pid_required" } };
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { status: 400, body: { error: "valid email is required" } };
-  if (body.consent !== true) return { status: 400, body: { error: "consent is required" } };
+  if (!EMAIL_RE.test(email)) return { status: 400, body: { error: "valid email is required" } };
+  if (!reveal && body.consent !== true) return { status: 400, body: { error: "consent is required" } };
+
+  const ok = await withinLimits(rpc, [
+    [`claim:pid:${pid}`, RATE_LIMITS.claimPerPid],
+    [meta.ipHash ? `claim:ip:${meta.ipHash}` : null, RATE_LIMITS.claimPerIp],
+  ]);
+  if (!ok) return RATE_LIMITED;
+
+  if (reveal) {
+    const data = await rpc("fn_claim_reveal", { p_pid: pid, p_contact_hash: await sha256Hex(email) });
+    const row = (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
+    if (!row || row.status !== "ok") return { status: 404, body: { error: "no_matching_claim" } };
+    return { status: 200, body: claimView(row) };
+  }
+  if (!dealId) return { status: 400, body: { error: "dealId is required" } };
 
   const ctx = await loadContext(rpc, pid);
   if (!ctx.order || !ctx.host || ctx.host.uninstalledAt) return { status: 404, body: { error: "deal_not_available" } };
@@ -200,6 +280,8 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
   if (!row || row.status === "not_found") return { status: 404, body: { error: "deal_not_available" } };
   if (row.status === "pid_required") return { status: 400, body: { error: "pid_required" } };
   if (row.status === "already_claimed") return { status: 409, body: { error: "already_claimed", claimed: claimView(row) } };
+  // Same contact already holds this deal from an earlier order: their code again, this order stays unclaimed.
+  if (row.status === "already_have") return { status: 409, body: { error: "already_have", claimed: claimView(row) } };
   if (row.status !== "ok") return { status: 409, body: { error: row.status } };
   return { status: 200, body: claimView(row) };
 }

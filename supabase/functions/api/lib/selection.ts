@@ -69,8 +69,16 @@ export interface OfferContext {
   blockedCategories: string[];
   rules: Record<string, Rule>;
   hostOrder: { totalPrice: number; currency: string } | null;
-  claimed: { dealId: number; code: string | null } | null;
+  // No code: /offers is public (guessable pid). Codes go back only through /claim (same contact).
+  claimed: ClaimedSummary | null;
   candidates: Candidate[];
+}
+
+export interface ClaimedSummary {
+  dealId: number;
+  title?: string;
+  brand?: { name: string; website: string };
+  validTill?: string;
 }
 
 export interface OfferOut {
@@ -87,7 +95,7 @@ export interface SelectionResult {
   reason: null | "host_unknown" | "host_disabled" | "host_no_category" | "no_eligible";
   hostShopId: number | null;
   offers: OfferOut[];
-  claimed: { dealId: number; code: string | null } | null;
+  claimed: ClaimedSummary | null;
   // debug/diagnostics: why each excluded deal was dropped (not returned to buyers)
   excluded: Record<string, string>;
 }
@@ -123,6 +131,25 @@ export function intersects(a: string[] | null | undefined, b: string[] | null | 
   if (!a || !b || !a.length || !b.length) return false;
   const set = new Set(b);
   return a.some((x) => set.has(x));
+}
+
+/**
+ * A usable category list: a non-empty array of non-empty strings. Anything else (null, [], or an
+ * array holding a NULL or a non-string) counts as "no category": such a brand is never served and
+ * such a host sees no offers, because the competitor rule cannot be proven for it (review M1).
+ */
+export function hasValidCategories(a: unknown): a is string[] {
+  return Array.isArray(a) && a.length > 0 && a.every((x) => typeof x === "string" && x.length > 0);
+}
+
+/** Strips a claim summary down to what /offers may show (never a code). */
+export function publicClaimed(c: (ClaimedSummary & { code?: unknown }) | null | undefined): ClaimedSummary | null {
+  if (!c) return null;
+  const out: ClaimedSummary = { dealId: Number(c.dealId) };
+  if (c.title !== undefined) out.title = c.title;
+  if (c.brand !== undefined) out.brand = c.brand;
+  if (c.validTill !== undefined) out.validTill = c.validTill;
+  return out;
 }
 
 export function effectiveSettings(s: Partial<HostSettings> | null | undefined): HostSettings {
@@ -193,9 +220,11 @@ export function brandRuleReason(
   const rule = ctx.rules?.[String(b.id)] ?? null;
   if (rule === "block") return "blocked_brand";
   if (settings.approvalMode === "manual" && rule !== "allow") return "not_approved";
+  // Before the overlap checks: a list with a NULL or non-string element can never "intersect", so it
+  // would otherwise slip past the competitor rule (review M1).
+  if (!hasValidCategories(b.categories)) return "uncategorised";
   if (intersects(b.categories, ctx.blockedCategories)) return "blocked_category";
   if (intersects(b.categories, ctx.host?.categories) && !settings.allowSameCategory) return "same_category";
-  if (!b.categories || b.categories.length === 0) return "uncategorised";
   return null;
 }
 
@@ -225,13 +254,13 @@ function toOut(d: Candidate): OfferOut {
 export function selectOffers(ctx: OfferContext, opts: ScoreOptions = U1_SCORE, limit?: number): SelectionResult {
   const pid = ctx.order?.pid ?? "";
   const empty = (reason: SelectionResult["reason"], hostShopId: number | null = null): SelectionResult => ({
-    reason, hostShopId, offers: [], claimed: ctx.claimed ?? null, excluded: {},
+    reason, hostShopId, offers: [], claimed: publicClaimed(ctx.claimed), excluded: {},
   });
   if (!ctx.order || !ctx.host || ctx.host.uninstalledAt) return empty("host_unknown");
   const settings = effectiveSettings(ctx.settings);
   if (!settings.offersEnabled) return empty("host_disabled", ctx.host.id);
   // Competitor safety first: without the host's categories we cannot prove a brand is not a competitor.
-  if (!ctx.host.categories || ctx.host.categories.length === 0) return empty("host_no_category", ctx.host.id);
+  if (!hasValidCategories(ctx.host.categories)) return empty("host_no_category", ctx.host.id);
 
   const excluded: Record<string, string> = {};
   const ranked: { d: Candidate; tier: number; score: number }[] = [];
@@ -265,7 +294,7 @@ export function selectOffers(ctx: OfferContext, opts: ScoreOptions = U1_SCORE, l
     reason: offers.length ? null : "no_eligible",
     hostShopId: ctx.host.id,
     offers,
-    claimed: ctx.claimed ?? null,
+    claimed: publicClaimed(ctx.claimed),
     excluded,
   };
 }
@@ -275,7 +304,7 @@ export function isDealClaimable(ctx: OfferContext, dealId: number): { ok: boolea
   if (!ctx.order || !ctx.host || ctx.host.uninstalledAt) return { ok: false, reason: "host_unknown" };
   const settings = effectiveSettings(ctx.settings);
   if (!settings.offersEnabled) return { ok: false, reason: "host_disabled" };
-  if (!ctx.host.categories || ctx.host.categories.length === 0) return { ok: false, reason: "host_no_category" };
+  if (!hasValidCategories(ctx.host.categories)) return { ok: false, reason: "host_no_category" };
   const d = (ctx.candidates ?? []).find((c) => c.dealId === dealId);
   if (!d) return { ok: false, reason: "not_candidate" };
   const { reason } = evaluateDeal(d, ctx, settings);
@@ -339,7 +368,7 @@ export function hostBrandList(ctx: HostBrandContext): HostBrandView[] {
   const host = ctx.host;
   if (!host || host.uninstalledAt) return [];
   const settings = effectiveSettings(ctx.settings);
-  const noCategory = !host.categories || host.categories.length === 0;
+  const noCategory = !hasValidCategories(host.categories);
   const byBrand = new Map<number, { brand: Candidate["brand"]; deals: Candidate[] }>();
   for (const d of ctx.candidates ?? []) {
     const e = byBrand.get(d.brand.id) ?? { brand: d.brand, deals: [] };

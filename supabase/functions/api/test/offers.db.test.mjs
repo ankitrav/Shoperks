@@ -181,20 +181,26 @@ describe('SCOPE 7.1 offer selection', () => {
     for (let i = 0; i < 20; i++) assert.deepEqual(ids(await offers(await order())), [dA, dC]);
   });
 
-  test('16. order already claimed: response includes claimed with the same code', async () => {
+  // Review M5 changed case 16: /offers says the order already claimed (and which offer) but never carries
+  // the code, because the pid is guessable. The same contact gets the code back through /claim.
+  test('16. order already claimed: response includes claimed (no code); same contact gets the same code', async () => {
     const pid = await order();
     const c = await handleClaim(rpc, { dealId: dC, pid, email: 'Buyer@Example.com', name: 'B', consent: true });
     assert.equal(c.status, 200, JSON.stringify(c.body));
     assert.ok(c.body.code);
     const r = await offers(pid);
     assert.equal(r.claimed.dealId, dC);
-    assert.equal(r.claimed.code, c.body.code);
+    assert.equal(r.claimed.code, undefined);
     assert.equal(r.claimed.brand.name, 'Gamma');
-    // second claim on another deal: 409 already_claimed carrying the same code
+    // second claim on another deal by another email: 409 already_claimed WITHOUT the code
     const c2 = await handleClaim(rpc, { dealId: dA, pid, email: 'other@example.com', consent: true });
     assert.equal(c2.status, 409);
     assert.equal(c2.body.error, 'already_claimed');
-    assert.equal(c2.body.claimed.code, c.body.code);
+    assert.equal(c2.body.claimed.code, null);
+    // same contact, another deal: 409 already_claimed with their code
+    const c2b = await handleClaim(rpc, { dealId: dA, pid, email: 'buyer@example.com', consent: true });
+    assert.equal(c2b.status, 409);
+    assert.equal(c2b.body.claimed.code, c.body.code);
     // retry of the same claim: same code, no second allocation
     const c3 = await handleClaim(rpc, { dealId: dC, pid, email: 'buyer@example.com', consent: true });
     assert.equal(c3.status, 200);

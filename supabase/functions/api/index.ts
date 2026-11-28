@@ -4,8 +4,12 @@
 // functions from supabase/migrations_v2_draft/010_metrics_rollup_offer_engine.sql.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  handleClaim, handleIngest, handleOffers, handlePx, handleTrack, MAX_BODY, type Result, type Rpc,
+  handleClaim, handleIngest, handleOffers, handlePx, handleTrack, ipHashFrom, MAX_BODY, type Result, type Rpc,
 } from "./lib/handlers.ts";
+
+// Salt for the IP hash used by the /ingest and /claim volume limits. Any secret value works; if
+// IP_HASH_SALT is not set, JOBS_SECRET (already a secret on the project) is used.
+const IP_SALT = Deno.env.get("IP_HASH_SALT") ?? Deno.env.get("JOBS_SECRET") ?? "shoperks";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -52,10 +56,14 @@ Deno.serve(async (req: Request) => {
   try {
     if (path === "/health") return respond({ status: 200, body: { ok: true, service: "shoperks-api", v: 6 } });
     if (path === "/px" && req.method === "GET") return respond(await handlePx(rpc, url.searchParams));
-    if (path === "/ingest" && req.method === "POST") return respond(await handleIngest(rpc, await readBody(req)));
+    if (path === "/ingest" && req.method === "POST") {
+      return respond(await handleIngest(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT) }));
+    }
     if (path === "/offers" && req.method === "GET") return respond(await handleOffers(rpc, url.searchParams));
     if (path === "/track" && req.method === "POST") return respond(await handleTrack(rpc, await readBody(req)));
-    if (path === "/claim" && req.method === "POST") return respond(await handleClaim(rpc, await readBody(req)));
+    if (path === "/claim" && req.method === "POST") {
+      return respond(await handleClaim(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT) }));
+    }
     return respond({ status: 404, body: { error: "not found" } });
   } catch (e) {
     console.error("api error", { path, message: (e as Error).message });

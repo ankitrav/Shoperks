@@ -1,19 +1,17 @@
-// Independent review tests for Shoperks v2 Update 1 (docs/v2/review/REVIEW_U1.md).
-// Local Postgres only. Run with its own server so other harnesses are not disturbed:
-//   PGPORT=5439 PGDATABASE=shoperks_review node --test --test-concurrency=1 docs/v2/review/tests/review_u1.db.test.mjs
-// (needs node_modules in supabase/tests and supabase/functions/api/test; scripts/test-all.sh installs them)
+// Independent review tests for Shoperks v2 Update 1 (docs/v2/review/REVIEW_U1.md), moved into the api
+// suite after the fixes (migration 012 and the api/admin changes). Local Postgres only (same server as
+// the rest of the api suite, rebuilt by setupDb).
 //
 // Naming:
-//   "BUG ..."   asserts the SAFE behaviour. A failure proves the bug.
-//   "RISK ..."  asserts the CURRENT behaviour to document an exposure (passes while the exposure exists).
-//   "OK ..."    a probe that came back clean.
+//   "BUG ..."    asserted the SAFE behaviour and failed before the fix. Now pass.
+//   "FIXED ..."  was a "RISK" test that asserted the exposure; it now asserts the fixed behaviour.
+//   "RISK ..."   residual exposure, accepted for Update 1 and documented (docs/v2/ROLLOUT_U1.md).
+//   "OK ..."     a probe that came back clean.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import { handleClaim, handleIngest, handleOffers, handlePx, publicId } from '../../../../supabase/functions/api/lib/handlers.ts';
-import { hostBrandList } from '../../../../supabase/functions/api/lib/selection.ts';
-import * as h from '../../../../supabase/functions/api/test/helpers.mjs';
-
-if (process.env.PGPORT !== '5439') throw new Error('run the review tests on PGPORT=5439 (own server)');
+import { handleClaim, handleIngest, handleOffers, handlePx, publicId } from '../lib/handlers.ts';
+import { hostBrandList } from '../lib/selection.ts';
+import * as h from './helpers.mjs';
 
 const HOST = 'review-host.myshopify.com';
 let pool, rpc, H, A, B, dA, dB;
@@ -24,7 +22,7 @@ after(async () => { await pool.end(); });
 
 beforeEach(async () => {
   await h.reset(pool);
-  await pool.query('truncate t_gdpr_request restart identity');
+  await pool.query('truncate t_gdpr_request, t_api_rate restart identity');
   H = await h.shop(pool, HOST, { categories: ['beauty_skincare'], currency: 'INR' });
   A = await h.brand(pool, 'Alpha', { categories: ['fashion_apparel'] });   // not a competitor
   B = await h.brand(pool, 'Beta', { categories: ['beauty_skincare'] });    // competitor
@@ -90,7 +88,7 @@ describe('competitor safety', () => {
 });
 
 describe('claim abuse and data exposure (public api)', () => {
-  test('RISK anyone can fabricate orders for an installed host and claim one coupon per fake order', async () => {
+  test('RISK (residual until U2 order webhooks) distinct fake orders from distinct clients can each claim once', async () => {
     let ok = 0;
     for (let i = 0; i < 5; i++) {
       const pid = await ingest({ id: `999${i}` });            // no proof the order exists (U1 has no read_orders)
@@ -102,45 +100,69 @@ describe('claim abuse and data exposure (public api)', () => {
     assert.equal(Number(rows[0].allocated_count), 5);
   });
 
-  test('RISK the pid is derivable (base64 of shop + order id) and /offers returns another buyer\'s claimed code', async () => {
+  test('FIXED a guessed pid no longer reveals another buyer\'s code (/offers, /claim and reveal)', async () => {
     const pid = await ingest({ id: '1001' });
     assert.equal((await claim(pid, dA, 'buyer@example.com')).status, 200);
     const guessed = publicId('shopify', '1001', HOST);         // attacker only knows the shop and an order number
     const r = await handleOffers(rpc, new URLSearchParams({ pid: guessed }));
-    assert.ok(r.body.claimed?.code, 'claimed code exposed to whoever guesses the pid');
+    assert.equal(r.body.claimed?.dealId, dA, 'the portal still learns the order already claimed');
+    assert.equal(r.body.claimed.code, undefined, 'no code from /offers');
+    assert.doesNotMatch(JSON.stringify(r.body), /CODE\d/);
+    const other = await claim(guessed, dA, 'attacker@example.com');
+    assert.equal(other.status, 409);
+    assert.equal(other.body.error, 'already_claimed');
+    assert.equal(other.body.claimed.code, null, 'another email gets no code from /claim');
+    const peek = await handleClaim(rpc, { pid: guessed, email: 'attacker@example.com', reveal: true });
+    assert.equal(peek.status, 404);
+    const mine = await handleClaim(rpc, { pid: guessed, email: 'Buyer@Example.com', reveal: true });
+    assert.equal(mine.status, 200);
+    assert.match(mine.body.code, /^CODE/);
   });
 
-  test('RISK repeat buyer gets two claims on one order (contact idempotency returns ok without recording the order)', async () => {
+  test('FIXED repeat buyer: holding a deal from order 1 is "already_have" on order 2, which stays unclaimed', async () => {
     const p1 = await ingest(); const p2 = await ingest();
     const C = await h.brand(pool, 'Gamma', { categories: ['gifts'] }); const dC = await h.deal(pool, C);
     assert.equal((await claim(p1, dA, 'same@example.com')).status, 200);
-    assert.equal((await claim(p2, dA, 'same@example.com')).status, 200);   // returns order 1's claim, p2 not recorded
-    const second = await claim(p2, dC, 'same@example.com');                // order 2 claims another brand
-    assert.equal(second.status, 200);
+    const again = await claim(p2, dA, 'same@example.com');
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error, 'already_have');
+    assert.match(again.body.claimed.code, /^CODE/, 'same contact gets their code back');
+    // Order 2 has no claim, so its one claim can be another brand: one claim per order holds.
+    assert.equal((await claim(p2, dC, 'same@example.com')).status, 200);
+    const { rows } = await pool.query('select order_public_id, deal_id from t_coupon_allocation order by id');
+    assert.deepEqual(rows.map((r) => [r.order_public_id, Number(r.deal_id)]), [[p1, dA], [p2, dC]]);
   });
 
-  test('RISK unauthenticated /px?preview=1 marks any shop\'s block as placed (onboarding step 2 goes green)', async () => {
+  test('RISK (accepted, onboarding hint only) unauthenticated /px?preview=1 marks an installed shop\'s block as placed', async () => {
     await handlePx(rpc, new URLSearchParams({ shop: HOST, preview: '1' }));
     const { rows } = await pool.query('select block_seen_at from t_shop_install where id = $1', [H]);
     assert.ok(rows[0].block_seen_at);
   });
 
-  test('RISK /px and /ingest store order rows for domains that never installed Shoperks (unbounded growth)', async () => {
+  test('FIXED /px and /ingest store nothing for domains that never installed Shoperks', async () => {
     for (let i = 0; i < 3; i++) await handlePx(rpc, new URLSearchParams({ shop: `random${i}.example.com`, order: `${i + 1}` }));
+    for (let i = 0; i < 3; i++) {
+      const r = await handleIngest(rpc, { storeType: 'shopify', shopDomain: `random${i}.example.com`, orderIdentifier: `9${i}` });
+      assert.equal(r.status, 201, 'same answer as for a real host (no probing)');
+    }
     const { rows } = await pool.query(`select count(*)::int n from t_order_ingest_log where store_identifier like 'random%'`);
-    assert.equal(rows[0].n, 3);
+    assert.equal(rows[0].n, 0);
+    const ev = await pool.query(`select count(*)::int n from t_event_log where host_shop_id is null`);
+    assert.equal(ev.rows[0].n, 0, 'no orphan impressions');
   });
 });
 
 describe('rollout and v1 compatibility', () => {
-  test('RISK existing v1 installs (no categories) get host_no_category: banner still shows, portal empty', async () => {
+  // The banner side of this is fixed (strict opt-in metafield, see admin_host.test.ts and the extension
+  // tests): a host with no category never gets {"enabled":true}. The portal answer stays the same.
+  test('OK existing v1 installs (no categories) get host_no_category from /offers (banner hidden, H1)', async () => {
     await pool.query(`update t_shop_install set categories = '{}' where id = $1`, [H]);
     const r = await handleOffers(rpc, new URLSearchParams({ pid: await ingest() }));
     assert.equal(r.body.reason, 'host_no_category');
     assert.deepEqual(r.body.offers, []);
   });
 
-  test('RISK after migration 003 the live v1 claim path (fn_allocate_coupon) errors on a 2nd claim for the same order', async () => {
+  test('RISK (rollout window, see ROLLOUT_U1.md) after migration 003 the live v1 claim path errors on a 2nd claim for the same order', async () => {
     const pid = await ingest();
     const call = (deal, hash) => pool.query(`select * from fn_allocate_coupon($1, $2, $3, $4, '')`, [deal, pid, hash, `${hash}@x.io`]);
     await call(dA, 'h1');
