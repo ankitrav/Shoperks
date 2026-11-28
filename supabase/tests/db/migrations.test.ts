@@ -19,7 +19,9 @@ const V1_TABLES = ["t_coupon_allocation", "t_event_log", "t_gdpr_request", "t_or
 
 test("each migration applies cleanly in order on the v1 schema", async () => {
   const files = migrationFiles();
-  assert.equal(files.length, 12); // 001..008, 010, 011, 012, 013
+  // 001..008, 010..013, then Update 2 files (014 WP8, 015 WP9, 016 WP10, ...): at least the U1 set, no duplicate number.
+  assert.ok(files.length >= 12, `files: ${files.length}`);
+  assert.equal(new Set(files.map((f) => f.slice(0, 14))).size, files.length);
   for (const f of files) {
     await assert.doesNotReject(pool.query(readFileSync(join(MIGRATIONS_DIR, f), "utf8")), `apply ${f}`);
   }

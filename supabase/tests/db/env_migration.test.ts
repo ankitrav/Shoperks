@@ -32,7 +32,7 @@ test("no migration contains a production ref, client id, store or domain", () =>
 });
 
 test("013 is in the ordered set and re-applies cleanly twice", async () => {
-  assert.equal(migrationFiles().at(-1), M013);
+  assert.ok(migrationFiles().includes(M013));
   await assert.doesNotReject(apply(M013));
   await assert.doesNotReject(apply(M013));
   assert.equal((await q(pool, "select count(*)::int n from t_feature_flag"))[0].n, 8);
