@@ -2,6 +2,7 @@
 // every handler takes an `rpc` port and returns { status, body | redirect }.
 // index.ts wires `rpc` to supabase-js; tests wire it to a local Postgres.
 import { isDealClaimable, type OfferContext, publicClaimed, selectOffers, U1_SCORE } from "./selection.ts";
+import { type OrderLookup, uniqueCodeGate } from "./verify.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -14,6 +15,8 @@ export interface Result {
 /** Request facts the Deno wrapper knows (index.ts). ipHash: salted hash of the client IP, never the IP. */
 export interface RequestMeta {
   ipHash?: string | null;
+  /** WP10: just-in-time host order lookup for unique-code claims (index.ts wires it; absent in U1 tests). */
+  orderLookup?: OrderLookup;
 }
 
 /**
@@ -318,6 +321,10 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
     // Review R1: per-host daily cap tied to that host's impressions. Real claims follow a banner view;
     // a script inventing orders (with or without spoofed IPs) runs out here.
     if (!(await hostClaimCapOk(rpc, ctx.host.id))) return RATE_LIMITED;
+    // WP10 (review M5): unique codes only for orders the host's store confirmed (webhook or JIT lookup).
+    const gate = await uniqueCodeGate(rpc, ctx, dealId, pid, meta.orderLookup,
+      (key, limit) => withinLimits(rpc, [[key, limit]]));
+    if (gate) return gate;
   }
 
   const contactHash = await sha256Hex(email);

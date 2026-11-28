@@ -6,6 +6,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   handleClaim, handleIngest, handleOffers, handlePx, handleTrack, ipHashFrom, MAX_BODY, type Result, type Rpc,
 } from "./lib/handlers.ts";
+import type { OrderLookup } from "./lib/verify.ts";
+import { importAesKey } from "../_shared/crypto.ts";
+import { BackendDb } from "../_shared/db.ts";
+import { lookupHostOrder } from "../_shared/orders.ts";
+import { ShopifyClient } from "../_shared/shopify.ts";
+import { parseScopes, TokenService } from "../_shared/tokens.ts";
 
 // Salt for the IP hash used by the /ingest and /claim volume limits. Any secret value works; if
 // IP_HASH_SALT is not set, JOBS_SECRET (already a secret on the project) is used.
@@ -21,6 +27,20 @@ const rpc: Rpc = async (fn, args) => {
   if (error) throw new Error(`${fn}: ${error.message}`);
   return data;
 };
+
+// WP10: just-in-time host order lookup for unique-code claims (host token, 2 s, no retries). Only when the
+// token secrets are set on this project; without them claims on unique deals wait for the webhook.
+let tokenService: TokenService | null = null;
+const orderLookup: OrderLookup | undefined = Deno.env.get("TOKEN_ENC_KEY") ? async (host, orderId) => {
+  tokenService ??= new TokenService({
+    db: new BackendDb(rpc), key: await importAesKey(Deno.env.get("TOKEN_ENC_KEY")),
+    clientId: Deno.env.get("SHOPIFY_API_KEY")!, clientSecret: Deno.env.get("SHOPIFY_API_SECRET")!,
+  });
+  const t = await tokenService.getAccessToken(host.domain, host.id);
+  if (!parseScopes(t.scopes).has("read_orders")) return null;
+  const c = new ShopifyClient(host.domain, t.accessToken, { maxRetries: 0, timeoutMs: 2_000 });
+  return await lookupHostOrder(c, host.domain, orderId);
+} : undefined;
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -64,7 +84,7 @@ Deno.serve(async (req: Request) => {
     if (path === "/offers" && req.method === "GET") return respond(await handleOffers(rpc, url.searchParams));
     if (path === "/track" && req.method === "POST") return respond(await handleTrack(rpc, await readBody(req)));
     if (path === "/claim" && req.method === "POST") {
-      return respond(await handleClaim(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT) }));
+      return respond(await handleClaim(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT), orderLookup }));
     }
     return respond({ status: 404, body: { error: "not found" } });
   } catch (e) {

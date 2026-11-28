@@ -2,11 +2,13 @@
 // Must be idempotent: a receipt can be processed again after a crash or failure.
 
 import type { BackendDb } from "./db.ts";
+import { ORDER_TOPICS, processOrderTopic, REFUND_TOPIC } from "./orders.ts";
 
 export type ProcessResult = "processed" | "ignored";
 
-// Topics the U1 toml subscribes to. Order topics arrive in U2 (WP10) and are ignored until then.
+// Topics the U1 toml subscribes to. Order topics arrive with the U2 profile (WP10, _shared/orders.ts).
 export const U1_TOPICS = ["app/uninstalled", "app/scopes_update"];
+export const U2_TOPICS = [...ORDER_TOPICS, REFUND_TOPIC];
 
 /** triggeredAt: X-Shopify-Triggered-At of the delivery (or the receipt time on a retry). */
 export async function processWebhook(
@@ -26,6 +28,11 @@ export async function processWebhook(
       await db.scopesUpdate(shop, current.join(","));
       return "processed";
     }
+    case "orders/create":
+    case "orders/paid":
+    case "orders/cancelled":
+    case "refunds/create":
+      return await processOrderTopic(db.rpc, topic, shop, body);
     default:
       return "ignored";
   }
