@@ -1,11 +1,13 @@
--- Shoperks v2 Update 2 DRAFT 013: environment safety and feature flags. Owner: WP15.
--- DRAFT: not applied anywhere. Applies after 001..012. See docs/v2/SCOPE_U2.md section 9 and docs/v2/STAGING.md.
+-- Shoperks v2 Update 2 migration 013: environment safety and feature flags. Owner: WP15.
+-- Applies after 001..012 (not applied anywhere yet). See docs/v2/SCOPE_U2.md section 9 and docs/v2/STAGING.md.
 --
 -- 1. t_feature_flag + fn_flag(): runtime switches read by the api/admin/jobs functions.
 -- 2. Jobs are called through a URL read from Vault at RUN time (secret `functions_base`), not a project ref
 --    written into SQL (migration 007 hard-codes the production ref). The same migrations are then safe on
 --    the staging project. Set the Vault secret BEFORE applying this file:
 --      select vault.create_secret('https://<ref>.supabase.co/functions/v1/', 'functions_base');
+--    Without it the jobs run and do nothing (no request is sent to a null or hard-coded URL).
+-- 3. No project ref, client id or domain is written in this file (tests grep every migration).
 
 begin;
 
@@ -55,25 +57,40 @@ $$;
 revoke all on function public.fn_flag(text) from public, anon, authenticated;
 grant execute on function public.fn_flag(text) to service_role;
 
--- Schedules an edge-function job. The URL and the secret are both read from Vault when the job runs.
-create or replace function app_private.fn_schedule_job(p_name text, p_cron text, p_job text) returns void
-language plpgsql set search_path = public as $$
+-- The cron command for an edge-function job. The URL and the secret are both read from Vault when the job
+-- runs; with no `functions_base` secret the statement selects no row and sends nothing.
+create or replace function app_private.fn_job_command(p_job text) returns text
+language plpgsql immutable set search_path = public as $$
 begin
-  if p_job !~ '^[a-z_]{3,40}$' then raise exception 'bad job name %', p_job; end if;
-  if not exists (select 1 from pg_extension where extname = 'pg_cron')
-     or not exists (select 1 from pg_extension where extname = 'pg_net') then
-    return;
-  end if;
-  perform cron.schedule(p_name, p_cron, format($c$select net.http_post(
-      url := (select decrypted_secret from vault.decrypted_secrets where name = 'functions_base') || 'jobs/%s',
+  if p_job is null or p_job !~ '^[a-z_]{3,40}$' then raise exception 'bad job name %', p_job; end if;
+  return format($c$select net.http_post(
+      url := rtrim((select decrypted_secret from vault.decrypted_secrets where name = 'functions_base'), '/') || '/jobs/%s',
       headers := jsonb_build_object('Content-Type', 'application/json', 'x-jobs-secret',
         (select decrypted_secret from vault.decrypted_secrets where name = 'jobs_secret')),
       body := '{}'::jsonb,
-      timeout_milliseconds := 30000)$c$, p_job));
+      timeout_milliseconds := 30000)
+    where exists (select 1 from vault.decrypted_secrets where name = 'functions_base')$c$, p_job);
+end $$;
+revoke all on function app_private.fn_job_command(text) from public;
+
+-- Schedules (or re-points: cron.schedule upserts by name) an edge-function job. No-op without pg_cron and
+-- pg_net (net.http_post), e.g. in the local tests.
+create or replace function app_private.fn_schedule_job(p_name text, p_cron text, p_job text) returns void
+language plpgsql set search_path = public as $$
+declare v_cmd text := app_private.fn_job_command(p_job);
+begin
+  if p_name is null or p_name !~ '^shoperks_[a-z_]{3,40}$' then raise exception 'bad cron job name %', p_name; end if;
+  if not exists (select 1 from pg_extension where extname = 'pg_cron')
+     or not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                     where n.nspname = 'net' and p.proname = 'http_post') then
+    return;
+  end if;
+  perform cron.schedule(p_name, p_cron, v_cmd);
 end $$;
 revoke all on function app_private.fn_schedule_job(text, text, text) from public;
 
--- Re-point the U1 jobs (same names, cron.schedule upserts). No-op without pg_cron + pg_net (local tests).
+-- Re-point the U1 jobs (same names). Migration 007 already reads `functions_base` at run time; this keeps
+-- one definition (fn_job_command) for every job, including the U2 ones (015, 018).
 select app_private.fn_schedule_job('shoperks_token_keepalive', '17 21 * * *', 'token_keepalive');
 select app_private.fn_schedule_job('shoperks_webhook_retry',   '*/5 * * * *', 'webhook_retry');
 

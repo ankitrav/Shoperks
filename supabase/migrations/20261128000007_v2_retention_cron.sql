@@ -56,19 +56,24 @@ select cron.schedule('shoperks_metrics_rollup', '*/10 * * * *',
 
 -- Edge-function jobs are called through pg_net with a shared secret stored in Vault (name: jobs_secret).
 -- The same value must be set as the edge secret JOBS_SECRET (the jobs function compares in constant time).
+-- The functions URL is NOT written here: it is read from the Vault secret `functions_base`
+-- (https://<project ref>.supabase.co/functions/v1/) when the job runs, so the same file is safe on the
+-- staging project (docs/v2/STAGING.md). Without that secret the job does nothing. Migration 013
+-- (app_private.fn_schedule_job) schedules the same command; both upsert by job name.
 do $$
 declare
-  v_base text := 'https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/jobs/';
-  v_cmd  text := $c$select net.http_post(
-      url := '%s%s',
+  v_cmd text := $c$select net.http_post(
+      url := rtrim((select decrypted_secret from vault.decrypted_secrets where name = 'functions_base'), '/') || '/jobs/%s',
       headers := jsonb_build_object('Content-Type', 'application/json', 'x-jobs-secret',
         (select decrypted_secret from vault.decrypted_secrets where name = 'jobs_secret')),
       body := '{}'::jsonb,
-      timeout_milliseconds := 30000)$c$;
+      timeout_milliseconds := 30000)
+    where exists (select 1 from vault.decrypted_secrets where name = 'functions_base')$c$;
 begin
-  if exists (select 1 from pg_extension where extname = 'pg_net') then
-    perform cron.schedule('shoperks_token_keepalive', '17 21 * * *', format(v_cmd, v_base, 'token_keepalive'));
-    perform cron.schedule('shoperks_webhook_retry',   '*/5 * * * *', format(v_cmd, v_base, 'webhook_retry'));
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'net' and p.proname = 'http_post') then
+    perform cron.schedule('shoperks_token_keepalive', '17 21 * * *', format(v_cmd, 'token_keepalive'));
+    perform cron.schedule('shoperks_webhook_retry',   '*/5 * * * *', format(v_cmd, 'webhook_retry'));
   end if;
 end $$;
 -- Later jobs (same template):
