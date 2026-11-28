@@ -363,6 +363,19 @@ begin
   return v_ok;
 end $$;
 
+-- Re-review R1: per-host daily claim cap tied to impressions. Every real claim follows a banner view
+-- (one /px impression per order), so claims today may exceed impressions today only by p_slack. Uses
+-- idx_alloc_host_time and idx_event_host_time.
+create or replace function public.fn_host_claim_cap_ok(p_host_shop_id bigint, p_slack int default 25)
+returns boolean language sql stable set search_path = public as $$
+  with d as (select ((now() at time zone 'utc')::date)::timestamp at time zone 'utc' as since)
+  select (select count(*) from t_coupon_allocation a, d
+           where a.host_shop_id = p_host_shop_id and a.allocated_at >= d.since)
+       < (select count(*) from t_event_log e, d
+           where e.host_shop_id = p_host_shop_id and e.event_type = 'impression' and e.created_at >= d.since)
+         + greatest(p_slack, 0);
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- M3. shop/redact also matches claims by the store's orders (v1-path claims had no host_shop_id)
 -- ---------------------------------------------------------------------------------------------
@@ -423,7 +436,7 @@ do $$ declare f text; begin
     'fn_banner_state(bigint)', 'fn_banner_synced(bigint, boolean)', 'fn_offer_context(text)',
     'fn_api_ingest(text, text, text, text, numeric, text, text)', 'fn_api_px(text, text, text)',
     'fn_claim_offer(bigint, text, bigint, text, text, text)', 'fn_claim_reveal(text, text)',
-    'fn_rate_check(text[], int[], int[])', 'fn_shop_redact(text)'] loop
+    'fn_rate_check(text[], int[], int[])', 'fn_host_claim_cap_ok(bigint, int)', 'fn_shop_redact(text)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

@@ -26,7 +26,16 @@ export const RATE_LIMITS = {
   ingestPerIp: [120, 3600],
   claimPerPid: [10, 600],
   claimPerIp: [20, 3600],
+  // Attempts to see the code of an order that already has a claim (reveal, or /claim on that order):
+  // each attempt tests one email, so they get a tight budget (review R3).
+  revealPerPid: [5, 86400],
+  revealPerIp: [10, 3600],
+  // /px impressions (review R4). Over the limit the icon still loads; nothing is recorded.
+  pxPerIp: [120, 3600],
 } as const;
+
+/** Claims a host may get per UTC day on top of its impressions that day (fn_host_claim_cap, review R1). */
+export const HOST_CLAIM_SLACK = 25;
 
 /** Counts one hit per key; false when any key is over its limit. A broken limiter never blocks buyers. */
 export async function withinLimits(
@@ -47,6 +56,16 @@ export async function withinLimits(
 }
 
 const RATE_LIMITED: Result = { status: 429, body: { error: "rate_limited" } };
+const NO_MATCH: Result = { status: 404, body: { error: "no_matching_claim" } };
+
+/** True while the host's claims today are below its impressions today plus HOST_CLAIM_SLACK. Fails open. */
+export async function hostClaimCapOk(rpc: Rpc, hostShopId: number): Promise<boolean> {
+  try {
+    return (await rpc("fn_host_claim_cap_ok", { p_host_shop_id: hostShopId, p_slack: HOST_CLAIM_SLACK })) !== false;
+  } catch (_e) {
+    return true;
+  }
+}
 
 export const MAX_BODY = 8_192;
 export const MAX_PID = 128;
@@ -69,15 +88,35 @@ export function publicId(storeType: string, orderId: string, storeId: string): s
   return btoa(`${storeType}:${orderId}:${storeId}`).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
 }
 
+const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const IPV6_RE = /^[0-9a-f:.]{2,45}$/i;
+
 /**
- * Salted hash of the client IP for rate-limit keys (no raw IP is stored). First address of
- * X-Forwarded-For (set by the Supabase gateway), else cf-connecting-ip / x-real-ip.
+ * Salted hash of the client IP for rate-limit keys (no raw IP is stored). Review R1.
+ *
+ * Only `CF-Connecting-IP` is used. Supabase's API gateway (*.supabase.co, edge functions included) sits
+ * behind Cloudflare, which sets CF-Connecting-IP to the address that connected to it, as a single IP.
+ * X-Forwarded-For is NOT used: Cloudflare keeps a client-sent X-Forwarded-For and appends to it, so its
+ * first entry is whatever the client wrote (a fresh rate-limit bucket per request), and its last entry
+ * can be an internal proxy shared by many users. Sources:
+ *   https://developers.cloudflare.com/fundamentals/reference/http-headers/ (CF-Connecting-IP, X-Forwarded-For)
+ *   https://github.com/orgs/supabase/discussions/34647 (spoofed X-Forwarded-For reaches the function first,
+ *   cf-connecting-ip holds the real address)
+ * Safe fallback: no usable CF-Connecting-IP (header missing, not an IP) means no per-IP key at all, never a
+ * client-controlled one. The per-pid limits and the per-host daily claim cap still apply.
+ * To confirm on the live project (docs/v2/ROLLOUT_U1.md step 7): a request with a forged X-Forwarded-For
+ * and CF-Connecting-IP must still land in the caller's own bucket.
  */
+export function clientIp(headers: Headers): string | null {
+  const raw = (headers.get("cf-connecting-ip") ?? "").trim();
+  if (!raw || raw.includes(",")) return null;
+  return IPV4_RE.test(raw) || (raw.includes(":") && IPV6_RE.test(raw)) ? raw.toLowerCase() : null;
+}
+
 export async function ipHashFrom(headers: Headers, salt: string): Promise<string | null> {
-  const raw = (headers.get("x-forwarded-for") ?? "").split(",")[0].trim() ||
-    (headers.get("cf-connecting-ip") ?? "").trim() || (headers.get("x-real-ip") ?? "").trim();
-  if (!raw) return null;
-  return (await sha256Hex(`${salt}:${raw.slice(0, 64)}`)).slice(0, 32);
+  const ip = clientIp(headers);
+  if (!ip) return null;
+  return (await sha256Hex(`${salt}:${ip}`)).slice(0, 32);
 }
 
 export async function sha256Hex(s: string): Promise<string> {
@@ -145,7 +184,7 @@ export async function handleIngest(rpc: Rpc, body: Record<string, unknown> | nul
  * preview=1, or a missing / "0" order id: sets block_seen_at only (checkout editor ping).
  * Real order: ingest (no amount) + one impression per order with host_shop_id.
  */
-export async function handlePx(rpc: Rpc, params: URLSearchParams): Promise<Result> {
+export async function handlePx(rpc: Rpc, params: URLSearchParams, meta: RequestMeta = {}): Promise<Result> {
   const redirect: Result = { status: 302, location: ICON_URL };
   try {
     const shop = clip(params.get("shop"), 254).toLowerCase().trim();
@@ -158,6 +197,8 @@ export async function handlePx(rpc: Rpc, params: URLSearchParams): Promise<Resul
     }
     const v = validateIngest({ storeType: "shopify", shopDomain: shop, orderIdentifier: order });
     if ("error" in v) return redirect;
+    // Review R4: cap impressions per client. Over the limit the icon still loads, nothing is recorded.
+    if (!(await withinLimits(rpc, [[meta.ipHash ? `px:ip:${meta.ipHash}` : null, RATE_LIMITS.pxPerIp]]))) return redirect;
     await rpc("fn_api_px", { p_shop: shop, p_order: order, p_pid: publicId("shopify", order, shop) });
   } catch (_e) { /* the beacon must never break the image */ }
   return redirect;
@@ -250,10 +291,17 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
   ]);
   if (!ok) return RATE_LIMITED;
 
+  // Review R3: every attempt to see the code of an already-claimed order tests one email, so it spends
+  // the small reveal budget, and a miss always gets the same answer (no claim, wrong email, unknown pid).
+  const revealBudget = () => withinLimits(rpc, [
+    [`reveal:pid:${pid}`, RATE_LIMITS.revealPerPid],
+    [meta.ipHash ? `reveal:ip:${meta.ipHash}` : null, RATE_LIMITS.revealPerIp],
+  ]);
   if (reveal) {
+    if (!(await revealBudget())) return RATE_LIMITED;
     const data = await rpc("fn_claim_reveal", { p_pid: pid, p_contact_hash: await sha256Hex(email) });
     const row = (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
-    if (!row || row.status !== "ok") return { status: 404, body: { error: "no_matching_claim" } };
+    if (!row || row.status !== "ok" || !row.code) return { ...NO_MATCH };
     return { status: 200, body: claimView(row) };
   }
   if (!dealId) return { status: 400, body: { error: "dealId is required" } };
@@ -262,9 +310,14 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
   if (!ctx.order || !ctx.host || ctx.host.uninstalledAt) return { status: 404, body: { error: "deal_not_available" } };
   // An order that already claimed skips the re-check so retries return the same code
   // (fn_claim_offer answers ok for the same deal, already_claimed for another deal).
-  if (!ctx.claimed) {
+  if (ctx.claimed) {
+    if (!(await revealBudget())) return RATE_LIMITED;
+  } else {
     const chk = isDealClaimable(ctx, dealId);
     if (!chk.ok) return { status: 409, body: { error: "not_available" } };
+    // Review R1: per-host daily cap tied to that host's impressions. Real claims follow a banner view;
+    // a script inventing orders (with or without spoofed IPs) runs out here.
+    if (!(await hostClaimCapOk(rpc, ctx.host.id))) return RATE_LIMITED;
   }
 
   const contactHash = await sha256Hex(email);

@@ -55,7 +55,9 @@ Deno.serve(async (req: Request) => {
   const path = url.pathname.replace(/^\/api/, "") || "/";
   try {
     if (path === "/health") return respond({ status: 200, body: { ok: true, service: "shoperks-api", v: 6 } });
-    if (path === "/px" && req.method === "GET") return respond(await handlePx(rpc, url.searchParams));
+    if (path === "/px" && req.method === "GET") {
+      return respond(await handlePx(rpc, url.searchParams, { ipHash: await ipHashFrom(req.headers, IP_SALT) }));
+    }
     if (path === "/ingest" && req.method === "POST") {
       return respond(await handleIngest(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT) }));
     }

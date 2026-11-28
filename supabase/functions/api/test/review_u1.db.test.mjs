@@ -88,7 +88,7 @@ describe('competitor safety', () => {
 });
 
 describe('claim abuse and data exposure (public api)', () => {
-  test('RISK (residual until U2 order webhooks) distinct fake orders from distinct clients can each claim once', async () => {
+  test('RISK (residual until U2 order webhooks; bounded by the per-host daily cap, see review_fixes) distinct fake orders can each claim once', async () => {
     let ok = 0;
     for (let i = 0; i < 5; i++) {
       const pid = await ingest({ id: `999${i}` });            // no proof the order exists (U1 has no read_orders)

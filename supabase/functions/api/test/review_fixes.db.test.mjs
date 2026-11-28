@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import {
-  handleClaim, handleIngest, handleOffers, handlePx, ipHashFrom, publicId, RATE_LIMITS, withinLimits,
+  clientIp, HOST_CLAIM_SLACK, handleClaim, handleIngest, handleOffers, handlePx, ipHashFrom, publicId, RATE_LIMITS,
+  withinLimits,
 } from '../lib/handlers.ts';
 import { hostBrandList } from '../lib/selection.ts';
 import * as h from './helpers.mjs';
@@ -71,16 +72,44 @@ describe('M5 volume limits (fn_rate_check)', () => {
     assert.equal((await claim(pid, dA, 'real@example.com', { ipHash: 'ip-other' })).status, 200);
   });
 
-  test('/claim: one pid is capped (email guessing through reveal), even with no IP', async () => {
+  test('R3: reveal attempts on one order are capped at a few per day, every miss looks the same', async () => {
     const pid = (await ingest()).body.pid;
+    const unknown = publicId('shopify', 'no-such-order', HOST);
+    const missUnknown = await handleClaim(rpc, { pid: unknown, email: 'x@example.com', reveal: true });
     assert.equal((await claim(pid, dA, 'buyer@example.com')).status, 200);
-    const [limit] = RATE_LIMITS.claimPerPid;
+    const [limit] = RATE_LIMITS.revealPerPid;
     const answers = [];
     for (let i = 0; i < limit + 2; i++) {
-      answers.push((await handleClaim(rpc, { pid, email: `guess${i}@example.com`, reveal: true })).status);
+      answers.push(await handleClaim(rpc, { pid, email: `guess${i}@example.com`, reveal: true }));
     }
-    assert.deepEqual(answers.slice(0, limit - 1), Array(limit - 1).fill(404));
-    assert.deepEqual(answers.slice(limit - 1), [429, 429, 429]);
+    // Wrong email on a claimed order, and an order with no claim at all: identical status and body.
+    assert.deepEqual(answers[0], missUnknown);
+    assert.deepEqual(answers[0], { status: 404, body: { error: 'no_matching_claim' } });
+    assert.deepEqual(answers.map((a) => a.status), [...Array(limit).fill(404), 429, 429]);
+    // The budget is spent: even the right email has to wait (an attacker cannot tell a hit from a miss
+    // by timing the cap), and /claim on that order with other emails spends the same budget.
+    assert.equal((await handleClaim(rpc, { pid, email: 'buyer@example.com', reveal: true })).status, 429);
+    assert.equal((await claim(pid, dA, 'guess-claim@example.com')).status, 429);
+  });
+
+  test('R3: /claim attempts on an already-claimed order spend the reveal budget too', async () => {
+    const pid = (await ingest()).body.pid;
+    await claim(pid, dA, 'buyer@example.com');
+    const [limit] = RATE_LIMITS.revealPerPid;
+    const st = [];
+    for (let i = 0; i < limit + 1; i++) st.push((await claim(pid, dA, `probe${i}@example.com`)).status);
+    assert.deepEqual(st, [...Array(limit).fill(409), 429]);
+  });
+
+  test('R3: per-IP reveal budget across many orders', async () => {
+    const meta = { ipHash: 'ip-reveal' };
+    const [limit] = RATE_LIMITS.revealPerIp;
+    let last;
+    for (let i = 0; i < limit + 1; i++) {
+      const pid = (await ingest({ id: `66${i}` })).body.pid;
+      last = await handleClaim(rpc, { pid, email: 'a@example.com', reveal: true }, meta);
+    }
+    assert.equal(last.status, 429);
   });
 
   test('/ingest: per IP hash and per pid caps', async () => {
@@ -104,14 +133,59 @@ describe('M5 volume limits (fn_rate_check)', () => {
     assert.equal(await withinLimits(failing, [['k', [1, 60]]]), true);
   });
 
-  test('ipHashFrom: salted, first X-Forwarded-For address, never the raw IP', async () => {
-    const a = await ipHashFrom(new Headers({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }), 's1');
-    const b = await ipHashFrom(new Headers({ 'x-forwarded-for': '203.0.113.9' }), 's1');
-    const c = await ipHashFrom(new Headers({ 'x-forwarded-for': '203.0.113.9' }), 's2');
-    assert.equal(a, b);
-    assert.notEqual(a, c);
+  test('R1: client IP comes only from CF-Connecting-IP; X-Forwarded-For is ignored; bad values give no key', async () => {
+    const H1 = (h) => new Headers(h);
+    assert.equal(clientIp(H1({ 'cf-connecting-ip': '203.0.113.9' })), '203.0.113.9');
+    assert.equal(clientIp(H1({ 'cf-connecting-ip': '2001:DB8::1' })), '2001:db8::1');
+    // Spoofed X-Forwarded-For (first entry is client-controlled) never decides the key.
+    assert.equal(clientIp(H1({ 'x-forwarded-for': '1.2.3.4, 203.0.113.9' })), null);
+    assert.equal(clientIp(H1({ 'x-real-ip': '1.2.3.4' })), null);
+    const a = await ipHashFrom(H1({ 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '1.1.1.1' }), 's1');
+    const b = await ipHashFrom(H1({ 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '9.9.9.9' }), 's1');
+    assert.equal(a, b, 'changing X-Forwarded-For does not give a fresh bucket');
+    assert.notEqual(a, await ipHashFrom(H1({ 'cf-connecting-ip': '203.0.113.9' }), 's2'), 'salted');
     assert.doesNotMatch(a, /203/);
-    assert.equal(await ipHashFrom(new Headers(), 's1'), null);
+    for (const bad of ['', 'unknown', '1.2.3.4, 5.6.7.8', '999.1.1.1', '<script>', 'a'.repeat(80)]) {
+      assert.equal(await ipHashFrom(H1({ 'cf-connecting-ip': bad }), 's1'), null, JSON.stringify(bad));
+    }
+    assert.equal(await ipHashFrom(H1({}), 's1'), null);
+  });
+
+  test('R1: per-host daily claim cap = impressions today + slack, whatever IP keys are sent', async () => {
+    // Fake orders, each from a "different" client (no IP key at all, the safe fallback).
+    let ok = 0, limited = 0;
+    for (let i = 0; i < HOST_CLAIM_SLACK + 3; i++) {
+      const pid = (await ingest({ id: `44${i}` })).body.pid;
+      const r = await claim(pid, dA, `bot${i}@example.com`, { ipHash: `spoof-${i}` });
+      if (r.status === 200) ok++;
+      if (r.status === 429) limited++;
+    }
+    assert.equal(ok, HOST_CLAIM_SLACK);
+    assert.equal(limited, 3);
+    // Real traffic raises the cap: a banner view (impression) lets one more claim through.
+    const order = String(++seq);
+    await handlePx(rpc, new URLSearchParams({ shop: HOST, order }));
+    assert.equal((await claim(publicId('shopify', order, HOST), dA, 'real@example.com')).status, 200);
+    // Another host is not affected.
+    const OTHER = 'cap-other.myshopify.com';
+    await h.shop(pool, OTHER, { categories: ['gifts'] });
+    const p2 = (await ingest({ shop: OTHER, id: '1' })).body.pid;
+    assert.equal((await claim(p2, dA, 'x@example.com')).status, 200);
+  });
+
+  test('R4: /px impressions capped per IP hash; the icon always loads', async () => {
+    const meta = { ipHash: 'ip-px' };
+    const [limit] = RATE_LIMITS.pxPerIp;
+    for (let i = 0; i < limit + 5; i++) {
+      const r = await handlePx(rpc, new URLSearchParams({ shop: HOST, order: `33${i}` }), meta);
+      assert.equal(r.status, 302);
+    }
+    const n = (await pool.query(`select count(*)::int n from t_event_log where event_type = 'impression'`)).rows[0].n;
+    assert.equal(n, limit);
+    // Preview pings are not counted against the buyer limit and still work.
+    await pool.query('update t_shop_install set block_seen_at = null where id = $1', [H]);
+    await handlePx(rpc, new URLSearchParams({ shop: HOST, preview: '1' }), meta);
+    assert.ok((await pool.query('select block_seen_at from t_shop_install where id = $1', [H])).rows[0].block_seen_at);
   });
 });
 
