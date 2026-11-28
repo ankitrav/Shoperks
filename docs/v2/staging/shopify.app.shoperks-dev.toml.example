@@ -1,0 +1,49 @@
+# Shoperks Dev: TEST APP ONLY (docs/v2/STAGING.md).
+# Copy to shopify-app/shopify.app.shoperks-dev.toml in WP15, then fill the two placeholders.
+# NEVER put the production client id (f8fafa26...) or the production Supabase ref (uaokecumrzewyrtxzxov) in this file.
+# scripts/guard-prod.sh and the WP15 test fail the build if either appears here.
+
+client_id = "REPLACE_WITH_SHOPERKS_DEV_CLIENT_ID"
+name = "Shoperks Dev"
+handle = "shoperks-dev"
+application_url = "https://shoperks-staging.vercel.app/app"
+embedded = true
+
+[access_scopes]
+# Profile U1 (run the U1 H2 checks with this, identical to the app under review):
+# scopes = ""
+# Profile U2 (after WP15 merges and U1 checks are recorded):
+scopes = "read_orders"
+optional_scopes = [ "write_discounts" ]
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = [ "https://shoperks-staging.vercel.app/app" ]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  uri = "https://REPLACE_WITH_STAGING_REF.supabase.co/functions/v1/gdpr"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://REPLACE_WITH_STAGING_REF.supabase.co/functions/v1/webhooks"
+  topics = [ "app/uninstalled", "app/scopes_update" ]
+
+  # Profile U2 only (remove for the U1 profile):
+  [[webhooks.subscriptions]]
+  uri = "https://REPLACE_WITH_STAGING_REF.supabase.co/functions/v1/webhooks"
+  topics = [ "orders/create", "orders/paid", "orders/cancelled" ]
+  include_fields = [ "id", "admin_graphql_api_id", "created_at", "currency", "total_price", "current_total_price",
+                     "financial_status", "cancelled_at", "discount_codes", "landing_site" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://REPLACE_WITH_STAGING_REF.supabase.co/functions/v1/webhooks"
+  topics = [ "refunds/create" ]
+  include_fields = [ "id", "order_id", "created_at", "transactions" ]
+
+[build]
+# false: `shopify app dev` must never rewrite URLs of any app config.
+automatically_update_urls_on_dev = false
+api_version = "2026-10"
