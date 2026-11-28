@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
-import { MIGRATIONS_DIR, migrationFiles, newPool, q, resetDb } from "../lib/pg.ts";
+import { finalMigrationFiles, MIGRATIONS_DIR, migrationFiles, newPool, q, resetDb } from "../lib/pg.ts";
 
 const PROD = ["uaokecumrzewyrtxzxov", "f8fafa2631a520fdb037fa9649af2d95", "shoperks-dtpxf0et", "shoperks.in"];
 const M013 = "20261128000013_u2_env_flags.sql";
@@ -25,14 +25,16 @@ after(async () => {
 });
 
 test("no migration contains a production ref, client id, store or domain", () => {
-  for (const f of migrationFiles()) {
+  // Final files only: U2 drafts of other work packages (applied in tests until finalized) are checked when finalized.
+  for (const f of finalMigrationFiles()) {
     const sql = readFileSync(join(MIGRATIONS_DIR, f), "utf8");
     for (const p of PROD) assert.ok(!sql.includes(p), `${f} contains ${p}`);
   }
 });
 
 test("013 is in the ordered set and re-applies cleanly twice", async () => {
-  assert.equal(migrationFiles().at(-1), M013);
+  const files = migrationFiles();
+  assert.ok(files.includes(M013) && files.indexOf(M013) === files.findIndex((f) => f.includes("_u2_")), "013 is the first U2 migration");
   await assert.doesNotReject(apply(M013));
   await assert.doesNotReject(apply(M013));
   assert.equal((await q(pool, "select count(*)::int n from t_feature_flag"))[0].n, 8);
