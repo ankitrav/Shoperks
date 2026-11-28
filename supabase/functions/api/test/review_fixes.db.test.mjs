@@ -214,8 +214,8 @@ describe('M5 claim codes go only to the claiming contact', () => {
     const U = await h.brand(pool, 'Uniq', { categories: ['gifts'] });
     const dU = await h.deal(pool, U, { codeMode: 'unique' });
     const adv = await h.shop(pool, 'uniq-adv.myshopify.com', { categories: ['gifts'] });
-    await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status)
-                      values ($1, $2, 'UNIQ-1', 'available'), ($1, $2, 'UNIQ-2', 'available')`, [dU, adv]);
+    await h.uniqueCodes(pool, dU, adv, ['UNIQ-1', 'UNIQ-2']);
+    await pool.query(`update t_shop_install set granted_scopes = 'read_orders' where shop_domain = $1`, [HOST]);
     const pid = (await ingest()).body.pid;
     const c = await claim(pid, dU, 'u@example.com');
     assert.equal(c.body.code, 'UNIQ-1');
