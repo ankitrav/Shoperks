@@ -57,7 +57,7 @@ test('empty / missing api never throws', () => {
   assert.equal(mod.toQuery(mod.collectContext(undefined)), '');
   assert.equal(mod.buildUrls(mod.collectContext({})).portalUrl, 'https://www.shoperks.in/rewards.html');
   assert.equal(mod.buildUrls(mod.collectContext({})).logoUrl, ICON);
-  assert.equal(mod.isEnabled(undefined), true);
+  assert.equal(mod.isEnabled(undefined), false, 'no api: hidden (opt-in)');
 });
 test('portal link carries only shop, order, total and currency', () => {
   const q = new URLSearchParams(mod.toQuery(mod.collectContext(fullApi)));
@@ -84,14 +84,22 @@ test('checkout editor (extension.editor set) pings preview even with a sample or
   assert.equal(u.searchParams.get('preview'), '1');
   assert.equal(u.searchParams.get('order'), null);
 });
-test('metafield on/off parsing', () => {
-  assert.equal(mod.isEnabled({ appMetafields: sig([]) }), true, 'no metafield = on (older installs)');
+// Review H1: strictly opt-in. Only an explicit {"enabled": true} shows the banner to buyers.
+test('metafield is strictly opt-in: only {"enabled":true} is on', () => {
+  assert.equal(mod.isEnabled({ appMetafields: sig([]) }), false, 'no metafield (v1 installs, setup not done) = hidden');
+  assert.equal(mod.isEnabled({ appMetafields: sig(undefined) }), false, 'signal not loaded = hidden');
   assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":true}') }), true);
+  assert.equal(mod.isEnabled({ appMetafields: config({ enabled: true }) }), true, 'already parsed value');
   assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":false}') }), false);
   assert.equal(mod.isEnabled({ appMetafields: config('false') }), false);
-  assert.equal(mod.isEnabled({ appMetafields: config('not json') }), true, 'unreadable config fails open');
-  assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":false}', { key: 'other' }) }), true);
-  assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":false}', { namespace: '$app:someone-else' }) }), true);
+  assert.equal(mod.isEnabled({ appMetafields: config('true') }), false, 'bare true is not the contract');
+  assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":"true"}') }), false, 'string "true" is not true');
+  assert.equal(mod.isEnabled({ appMetafields: config('{}') }), false);
+  assert.equal(mod.isEnabled({ appMetafields: config('not json') }), false, 'unreadable config fails closed');
+  assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":true}', { key: 'other' }) }), false);
+  assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":true}', { namespace: '$app:someone-else' }) }), false);
+  assert.equal(mod.configState({ appMetafields: sig([]) }), 'missing');
+  assert.equal(mod.configState({ appMetafields: config('{"enabled":false}') }), 'off');
 });
 test('banner renders default copy, gift icon beacon and links', async () => {
   const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":true}') });
@@ -106,7 +114,8 @@ test('banner renders default copy, gift icon beacon and links', async () => {
   assert.match(html, /<s-box inlineSize="40px" blockSize="40px"><s-image[^>]*inlineSize="fill"[^>]*aspectRatio="1"/);
 });
 test('no Shoperks branding in checkout (gift icon, no badge, no alt text)', async () => {
-  const html = await renderBanner(fullApi);
+  const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":true}') });
+  assert.ok(html.length > 0);
   assert.doesNotMatch(html, /shoperks-badge/);
   assert.doesNotMatch(html, /alt="Shoperks"/i);
   assert.doesNotMatch(SRC, /shoperks-badge/);
@@ -115,8 +124,43 @@ test('banner renders nothing when the merchant turned offers off', async () => {
   const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":false}') });
   assert.equal(html, '');
 });
+
+test('banner renders nothing for buyers when there is no metafield (v1 install, setup not finished)', async () => {
+  assert.equal(await renderBanner(fullApi), '');
+  assert.equal(await renderBanner({ ...fullApi, appMetafields: sig([]) }), '');
+  assert.equal(await renderBanner({ ...fullApi, appMetafields: config('garbage') }), '');
+});
+
+const editorApi = { ...fullApi, extension: { ...fullApi.extension, editor: { type: 'checkout' } } };
+
+test('checkout editor, shop not live: banner still renders, marked preview only, and pings preview', async () => {
+  for (const appMetafields of [undefined, sig([]), config('{"enabled":false}')]) {
+    const html = await renderBanner({ ...editorApi, appMetafields });
+    assert.match(html, /Preview only\. Buyers do not see this banner until you finish setup/);
+    assert.match(html, /<s-heading>This is your shopping reward/);
+    assert.match(html, /src="https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;preview=1"/);
+    assert.doesNotMatch(html, /order=7325187703064&amp;preview|px\?[^"]*order=/);
+  }
+});
+
+test('checkout editor placeholder order (id 0) also counts as preview', async () => {
+  const html = await renderBanner({ ...fullApi, orderConfirmation: sig({ order: { id: 'gid://shopify/OrderIdentity/0' } }) });
+  assert.match(html, /Preview only/);
+  assert.match(html, /preview=1/);
+});
+
+test('checkout editor, shop live: preview note says buyers see it', async () => {
+  const html = await renderBanner({ ...editorApi, appMetafields: config('{"enabled":true}') });
+  assert.match(html, /Preview\. Buyers see this banner on the Thank You page\./);
+});
+
+test('real Thank You page never shows the preview note', async () => {
+  const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":true}') });
+  assert.doesNotMatch(html, /Preview/);
+  assert.doesNotMatch(mod.previewNote(true) + mod.previewNote(false), /\u2014/);
+});
 test('merchant settings override copy', async () => {
-  const html = await renderBanner({ ...fullApi, settings: sig({ banner_title: 'Gift for you', cta_label: 'Open perks' }) });
+  const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":true}'), settings: sig({ banner_title: 'Gift for you', cta_label: 'Open perks' }) });
   assert.match(html, /Gift for you/); assert.match(html, /Open perks →/);
 });
 test('extension toml: zero capabilities, declares the config metafield', () => {

@@ -7,8 +7,12 @@ import { render } from "preact";
 // - Impressions are logged by the icon image request (/api/px redirects to the gift icon).
 // - In the checkout editor the icon request is a preview ping (/api/px?preview=1) so the
 //   merchant's onboarding can see the block was placed. It logs no order or impression.
-// - On/off comes from the app-owned shop metafield $app:shoperks/config ({"enabled": bool}),
-//   written by the Shoperks admin. No metafield (older installs) means on.
+// - Strictly opt-in: the banner shows only when the app-owned shop metafield $app:shoperks/config
+//   says {"enabled": true}. The Shoperks admin writes true only while the shop is live (category saved
+//   and offers on) and false otherwise. No metafield (every v1 install until setup is done) or an
+//   unreadable one means hidden: buyers never see a banner that leads to an empty portal.
+// - In the checkout editor the banner always renders, marked as a preview, so merchants can see and
+//   place the block before setup is finished.
 const API_BASE = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1";
 const PORTAL_BASE = "https://www.shoperks.in/rewards.html";
 // Neutral gift icon: no Shoperks branding inside checkout (App Store req 5.6.3).
@@ -26,10 +30,13 @@ export function read(v) {
   return v;
 }
 
-/** True unless the merchant turned offers off via the $app:shoperks/config shop metafield. */
-export function isEnabled(api) {
+/**
+ * "on" only for an explicit {"enabled": true} in the $app:shoperks/config shop metafield.
+ * "off" for {"enabled": false}, anything unreadable, or no metafield at all (fail closed).
+ */
+export function configState(api) {
   const entries = read(api?.appMetafields);
-  if (!Array.isArray(entries)) return true;
+  if (!Array.isArray(entries)) return "missing";
   const entry = entries.find((e) => {
     const m = e?.metafield;
     if (!m || m.key !== CONFIG_KEY) return false;
@@ -37,15 +44,19 @@ export function isEnabled(api) {
     return !m.namespace || m.namespace === CONFIG_NAMESPACE || m.namespace === "$app";
   });
   const raw = entry?.metafield?.value;
-  if (raw === undefined || raw === null || raw === "") return true;
+  if (raw === undefined || raw === null || raw === "") return "missing";
   try {
     const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-    if (parsed === false) return false;
-    if (parsed && typeof parsed === "object" && parsed.enabled === false) return false;
+    if (parsed && typeof parsed === "object" && parsed.enabled === true) return "on";
   } catch (_e) {
-    // Unreadable config: fail open, exactly like v1 behaviour.
+    // Unreadable config: fail closed (hidden).
   }
-  return true;
+  return "off";
+}
+
+/** True only when the Shoperks admin has switched the banner on for this live shop. */
+export function isEnabled(api) {
+  return configState(api) === "on";
 }
 
 /** Rendered inside the checkout editor (merchant preview), not a real Thank You page. */
@@ -100,12 +111,22 @@ export function buildUrls(ctx) {
   };
 }
 
+/** Preview note shown in the checkout editor only (never to buyers). */
+export function previewNote(live) {
+  return live
+    ? "Preview. Buyers see this banner on the Thank You page."
+    : "Preview only. Buyers do not see this banner until you finish setup in the Shoperks app and offers are on.";
+}
+
 function PerksBanner() {
   // Reading signal values during render subscribes this component to updates,
   // so the banner refreshes once order data or the metafield arrives.
-  if (!isEnabled(shopify)) return null;
-  const settings = read(shopify.settings) ?? {};
+  const live = isEnabled(shopify);
   const ctx = collectContext(shopify);
+  // Buyers: nothing unless explicitly live. Checkout editor: always, marked as a preview, so the
+  // merchant can place the block (and the icon request still sends the preview ping).
+  if (!live && !ctx.preview) return null;
+  const settings = read(shopify.settings) ?? {};
   const { portalUrl, logoUrl } = buildUrls(ctx);
 
   const title = settings.banner_title || "This is your shopping reward 🎁";
@@ -129,6 +150,11 @@ function PerksBanner() {
           />
         </s-box>
         <s-stack direction="block" gap="small-200">
+          {ctx.preview ? (
+            <s-text type="small" color="subdued">
+              {previewNote(live)}
+            </s-text>
+          ) : null}
           <s-heading>{title}</s-heading>
           <s-text color="subdued" type="small">
             {body}
