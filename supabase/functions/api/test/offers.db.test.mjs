@@ -185,7 +185,7 @@ describe('SCOPE 7.1 offer selection', () => {
   // the code, because the pid is guessable. The same contact gets the code back through /claim.
   test('16. order already claimed: response includes claimed (no code); same contact gets the same code', async () => {
     const pid = await order();
-    const c = await handleClaim(rpc, { dealId: dC, pid, email: 'Buyer@Example.com', name: 'B', consent: true });
+    const c = await handleClaim(rpc, { dealId: dC, pid, email: 'Buyer@Example.com', name: 'B', consent: true, consentVersion: '2026-12-01' });
     assert.equal(c.status, 200, JSON.stringify(c.body));
     assert.ok(c.body.code);
     const r = await offers(pid);
@@ -193,16 +193,16 @@ describe('SCOPE 7.1 offer selection', () => {
     assert.equal(r.claimed.code, undefined);
     assert.equal(r.claimed.brand.name, 'Gamma');
     // second claim on another deal by another email: 409 already_claimed WITHOUT the code
-    const c2 = await handleClaim(rpc, { dealId: dA, pid, email: 'other@example.com', consent: true });
+    const c2 = await handleClaim(rpc, { dealId: dA, pid, email: 'other@example.com', consent: true, consentVersion: '2026-12-01' });
     assert.equal(c2.status, 409);
     assert.equal(c2.body.error, 'already_claimed');
     assert.equal(c2.body.claimed.code, null);
     // same contact, another deal: 409 already_claimed with their code
-    const c2b = await handleClaim(rpc, { dealId: dA, pid, email: 'buyer@example.com', consent: true });
+    const c2b = await handleClaim(rpc, { dealId: dA, pid, email: 'buyer@example.com', consent: true, consentVersion: '2026-12-01' });
     assert.equal(c2b.status, 409);
     assert.equal(c2b.body.claimed.code, c.body.code);
     // retry of the same claim: same code, no second allocation
-    const c3 = await handleClaim(rpc, { dealId: dC, pid, email: 'buyer@example.com', consent: true });
+    const c3 = await handleClaim(rpc, { dealId: dC, pid, email: 'buyer@example.com', consent: true, consentVersion: '2026-12-01' });
     assert.equal(c3.status, 200);
     assert.equal(c3.body.code, c.body.code);
     const n = await pool.query('select count(*)::int n, max(host_shop_id) host from t_coupon_allocation where order_public_id = $1', [pid]);
@@ -213,34 +213,34 @@ describe('SCOPE 7.1 offer selection', () => {
 
 describe('claim rules (7.2)', () => {
   test('pid required, consent required', async () => {
-    assert.equal((await handleClaim(rpc, { dealId: dA, email: 'a@b.co', consent: true })).body.error, 'pid_required');
+    assert.equal((await handleClaim(rpc, { dealId: dA, email: 'a@b.co', consent: true, consentVersion: '2026-12-01' })).body.error, 'pid_required');
     const pid = await order();
     assert.equal((await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co' })).status, 400);
   });
   test('deal not eligible for this host (same category) -> 409 not_available', async () => {
-    const r = await handleClaim(rpc, { dealId: dB, pid: await order(), email: 'a@b.co', consent: true });
+    const r = await handleClaim(rpc, { dealId: dB, pid: await order(), email: 'a@b.co', consent: true, consentVersion: '2026-12-01' });
     assert.equal(r.status, 409);
     assert.equal(r.body.error, 'not_available');
   });
   test('host disabled -> 409; unknown host -> 404 deal_not_available', async () => {
     await h.settings(pool, H, { offersEnabled: false });
-    assert.equal((await handleClaim(rpc, { dealId: dA, pid: await order(), email: 'a@b.co', consent: true })).status, 409);
-    const r = await handleClaim(rpc, { dealId: dA, pid: await order({ shop: 'x-unknown.myshopify.com' }), email: 'a@b.co', consent: true });
+    assert.equal((await handleClaim(rpc, { dealId: dA, pid: await order(), email: 'a@b.co', consent: true, consentVersion: '2026-12-01' })).status, 409);
+    const r = await handleClaim(rpc, { dealId: dA, pid: await order({ shop: 'x-unknown.myshopify.com' }), email: 'a@b.co', consent: true, consentVersion: '2026-12-01' });
     assert.equal(r.status, 404);
     assert.equal(r.body.error, 'deal_not_available');
   });
   test('last unit: retry after sell-out still returns the same code', async () => {
     await pool.query('update t_partner_deal set max_allocations = 1 where id = $1', [dA]);
     const pid = await order();
-    const c1 = await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true });
+    const c1 = await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true, consentVersion: '2026-12-01' });
     assert.equal(c1.status, 200);
-    const c2 = await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true });
+    const c2 = await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true, consentVersion: '2026-12-01' });
     assert.equal(c2.status, 200);
     assert.equal(c2.body.code, c1.body.code);
   });
   test('claim stamps host attribution on the coupon_allocated event', async () => {
     const pid = await order();
-    await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true });
+    await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true, consentVersion: '2026-12-01' });
     const e = await pool.query(`select host_shop_id from t_event_log where event_type = 'coupon_allocated' and order_public_id = $1`, [pid]);
     assert.equal(Number(e.rows[0].host_shop_id), H);
   });
@@ -254,7 +254,7 @@ describe('host without categories', () => {
     assert.deepEqual(r.offers, []);
     assert.equal(r.reason, 'host_no_category');
     assert.equal((await pool.query('select count(*)::int n from t_offer_serve')).rows[0].n, 0);
-    const c = await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true });
+    const c = await handleClaim(rpc, { dealId: dA, pid, email: 'a@b.co', consent: true, consentVersion: '2026-12-01' });
     assert.equal(c.status, 409);
     assert.equal(c.body.error, 'not_available');
   });

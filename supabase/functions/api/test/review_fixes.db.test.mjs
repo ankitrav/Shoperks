@@ -30,7 +30,7 @@ async function ingest(o = {}, meta) {
   const r = await handleIngest(rpc, body, meta);
   return r;
 }
-const claim = (pid, dealId, email, meta) => handleClaim(rpc, { pid, dealId, email, consent: true }, meta);
+const claim = (pid, dealId, email, meta) => handleClaim(rpc, { pid, dealId, email, consent: true, consentVersion: '2026-12-01' }, meta);
 
 describe('M5 volume limits (fn_rate_check)', () => {
   test('fn_rate_check counts per key and window, and answers false over the limit', async () => {
@@ -217,6 +217,10 @@ describe('M5 claim codes go only to the claiming contact', () => {
     await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status)
                       values ($1, $2, 'UNIQ-1', 'available'), ($1, $2, 'UNIQ-2', 'available')`, [dU, adv]);
     const pid = (await ingest()).body.pid;
+    // Update 2 (WP18): unique codes only for orders confirmed by the host's orders/create webhook (t_host_order).
+    assert.equal((await claim(pid, dU, 'u@example.com')).body.error, 'order_unverified');
+    await pool.query(`insert into t_host_order (shop_id, order_id, order_public_id, total_price, currency, order_created_at)
+                      values ($1, $2, $3, 100, 'INR', now())`, [H, seq, pid]);
     const c = await claim(pid, dU, 'u@example.com');
     assert.equal(c.body.code, 'UNIQ-1');
     const r = await handleOffers(rpc, new URLSearchParams({ pid }));

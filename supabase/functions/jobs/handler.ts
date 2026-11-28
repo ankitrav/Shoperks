@@ -6,11 +6,19 @@ import { timingSafeEqual } from "../_shared/hmac.ts";
 import { errorJson, json, logError, subPath } from "../_shared/http.ts";
 import type { TokenService } from "../_shared/tokens.ts";
 import { processWebhook } from "../_shared/webhook_process.ts";
+import { type EmailSender, type Env, senderFromEnv } from "../_shared/email.ts";
+import type { FetchLike } from "../_shared/link_probe.ts";
+import { runDiscountLinkProbe } from "./discount_link_probe.ts";
+import { runEmailReminders } from "./email_reminders.ts";
 
 export interface JobsDeps {
   db: BackendDb;
   jobsSecret: string | undefined;
   tokens: () => Promise<TokenService>;   // lazy: webhook_retry does not need the encryption key
+  // U2 (WP18, WP19). Optional so U1 callers and tests stay unchanged.
+  env?: Env;                             // EMAIL_*, UNSUB_SECRET, PUBLIC_API_BASE, PORTAL_BASE, SUPABASE_URL
+  email?: () => EmailSender;             // default: senderFromEnv(env) (mock unless EMAIL_PROVIDER says otherwise)
+  fetch?: FetchLike;                     // outbound fetch for the discount link probe
 }
 
 type Job = (deps: JobsDeps) => Promise<Record<string, unknown>>;
@@ -47,6 +55,18 @@ export const JOBS: Record<string, Job> = {
       }
     }
     return { claimed: batch.length, processed, ignored, failed };
+  },
+
+  // WP18: daily discount link probe (auto-apply links vs plain link + copy code).
+  async discount_link_probe(deps) {
+    const r = await runDiscountLinkProbe({ rpc: deps.db.rpc, fetch: deps.fetch });
+    return { checked: r.checked, auto: r.auto, copy: r.copy };
+  },
+
+  // WP19: hourly expiry reminders (one per consenting claim).
+  async email_reminders(deps) {
+    const env = deps.env ?? {};
+    return await runEmailReminders({ rpc: deps.db.rpc, env, sender: deps.email ? deps.email() : senderFromEnv(env) });
   },
 };
 

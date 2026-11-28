@@ -39,7 +39,7 @@ async function ingest(o = {}) {
 }
 const offerIds = async (pid) => (await handleOffers(rpc, new URLSearchParams({ pid }))).body.offers.map((o) => o.dealId);
 const brandsView = async (shopId) => hostBrandList(await rpc('fn_host_brand_context', { p_shop_id: shopId }));
-const claim = (pid, dealId, email) => handleClaim(rpc, { pid, dealId, email, consent: true });
+const claim = (pid, dealId, email) => handleClaim(rpc, { pid, dealId, email, consent: true, consentVersion: '2026-12-01' });
 
 describe('competitor safety', () => {
   test('OK baseline: competitor hidden, non-competitor shown', async () => {

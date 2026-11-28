@@ -22,4 +22,4 @@ async function tokens(): Promise<TokenService> {
   return tokenService;
 }
 
-Deno.serve((req: Request) => handleJobs(req, { db, jobsSecret: Deno.env.get("JOBS_SECRET"), tokens }));
+Deno.serve((req: Request) => handleJobs(req, { db, jobsSecret: Deno.env.get("JOBS_SECRET"), tokens, env: Deno.env.toObject() }));
