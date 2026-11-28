@@ -9,6 +9,7 @@
 // /offers uses for buyers. The dashboard can therefore never disagree with what buyers get.
 
 import { errorJson, json, logError } from "../_shared/http.ts";
+import { MisconfiguredEnvError } from "../_shared/env.ts";
 import { setConfigMetafield } from "../_shared/metafield.ts";
 import { getMetrics } from "../api/lib/metrics.ts";
 import { type HostBrandContext, hostBrandList } from "../api/lib/selection.ts";
@@ -95,7 +96,7 @@ export async function bannerState(ctx: AdminContext): Promise<BannerState> {
 
 /** Writes the metafield (throws on failure) and records what was written. */
 export async function writeBanner(ctx: AdminContext, enabled: boolean, gid: string | null): Promise<void> {
-  await setConfigMetafield(ctx.graphql, await shopGid(ctx, gid), enabled);
+  await setConfigMetafield(ctx.graphql, await shopGid(ctx, gid), enabled, ctx.deps.env ?? "prod");
   await ctx.deps.db.rpc("fn_banner_synced", { p_shop_id: ctx.shopId, p_enabled: enabled });
 }
 
@@ -111,6 +112,7 @@ export async function syncBanner(ctx: AdminContext, force = false): Promise<bool
     if (force || st.needsSync) await writeBanner(ctx, st.live, st.shopGid);
     return st.live;
   } catch (e) {
+    if (e instanceof MisconfiguredEnvError) throw e; // 500 misconfigured_env, never silently skipped
     logError("banner metafield sync failed", e, { shopId: ctx.shopId });
     return null;
   }
@@ -119,6 +121,10 @@ export async function syncBanner(ctx: AdminContext, force = false): Promise<bool
 async function loadBrands(ctx: AdminContext) {
   const c = (await rpcJson(ctx, "fn_host_brand_context", { p_shop_id: ctx.shopId })) as unknown as HostBrandContext;
   return hostBrandList(c);
+}
+
+function metafieldError(e: unknown): Response {
+  return e instanceof MisconfiguredEnvError ? errorJson("misconfigured_env", 500) : errorJson("metafield_failed", 502);
 }
 
 export const hostRoutes: Record<string, Route> = {
@@ -176,7 +182,7 @@ export const hostRoutes: Record<string, Route> = {
         await writeBanner(ctx, false, current.shopGid as string | null);
       } catch (e) {
         logError("metafield write failed", e, { shopId: ctx.shopId });
-        return errorJson("metafield_failed", 502);
+        return metafieldError(e);
       }
     }
     const r = await rpcJson(ctx, "fn_host_settings_put", { p_shop_id: ctx.shopId, p_patch: v.patch });
@@ -190,7 +196,7 @@ export const hostRoutes: Record<string, Route> = {
         const revert: Json = {};
         for (const k of Object.keys(v.patch)) revert[k] = current[k];
         await rpcJson(ctx, "fn_host_settings_put", { p_shop_id: ctx.shopId, p_patch: revert });
-        return errorJson("metafield_failed", 502);
+        return metafieldError(e);
       }
     }
     return json(publicSettings(r));

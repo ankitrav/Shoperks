@@ -178,3 +178,33 @@ test("R2: an uninstall from before a reinstall is still ignored, even within the
   const s = await q<{ u: boolean }>(pool, "select uninstalled_at is not null u from t_shop_install where shop_domain = $1", [shop]);
   assert.equal(s[0].u, false);
 });
+
+// WP15 / STAGING.md 4.3: the staging backend adds "env":"staging"; a misconfigured backend writes nothing.
+test("staging backend writes env:staging in every metafield value", async () => {
+  deps = { ...deps, env: "staging" };
+  await call("GET", "/bootstrap");
+  await call("POST", "/onboarding/category", { categories: ["beauty_skincare"] });
+  await call("PUT", "/host/settings", { offersEnabled: false });
+  assert.deepEqual(writes, ['{"enabled":false,"env":"staging"}', '{"enabled":true,"env":"staging"}', '{"enabled":false,"env":"staging"}']);
+});
+
+test("misconfigured backend: every metafield write answers 500 misconfigured_env, nothing is written", async () => {
+  await call("GET", "/bootstrap");
+  await call("POST", "/onboarding/category", { categories: ["beauty_skincare"] });
+  assert.deepEqual(writes, [OFF, ON]);
+  writes = [];
+  deps = { ...deps, env: "misconfigured" };
+  let r = await call("PUT", "/host/settings", { offersEnabled: false });
+  assert.deepEqual([r.status, r.body.error], [500, "misconfigured_env"]);
+  r = await call("PUT", "/host/settings", { offersEnabled: true });
+  assert.deepEqual([r.status, r.body.error], [500, "misconfigured_env"]);
+  const id = await shopId();
+  assert.equal((await q<{ e: boolean }>(pool, "select offers_enabled e from t_host_settings where shop_id = $1", [id]))[0].e, true,
+    "turning off failed before saving; turning on was reverted to the previous value");
+  await pool.query("update t_shop_install set banner_synced = null where id = $1", [id]);
+  r = await call("GET", "/bootstrap");
+  assert.deepEqual([r.status, r.body.error], [500, "misconfigured_env"], "a needed sync is never silently skipped");
+  assert.deepEqual(writes, []);
+  r = await call("GET", "/host/settings");
+  assert.equal(r.status, 200, "reads still work");
+});

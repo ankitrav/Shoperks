@@ -8,6 +8,7 @@
 // Other admin endpoints (WP4, WP6, WP8 and later) register in `routes` with the same context.
 
 import type { BackendDb } from "../_shared/db.ts";
+import { MisconfiguredEnvError, type ShoperksEnv } from "../_shared/env.ts";
 import { errorJson, json, logError, subPath } from "../_shared/http.ts";
 import { bearerToken, IdTokenError, verifyIdToken } from "../_shared/idtoken.ts";
 import { SHOP_PROFILE_QUERY, ShopifyGraphqlError, shopifyGraphql } from "../_shared/shopify.ts";
@@ -24,6 +25,8 @@ export interface AdminDeps {
   fetch?: FetchFn;              // for Shopify GraphQL (tests inject a fake)
   nowSec?: () => number;
   allowedOrigins?: string[];
+  /** From SUPABASE_URL + SHOPERKS_ENV (_shared/env.ts). Decides the metafield `env` key. Default "prod". */
+  env?: ShoperksEnv;
 }
 
 export interface AdminContext {
@@ -182,6 +185,10 @@ export async function handleAdmin(req: Request, deps: AdminDeps, table: Record<s
     };
     return withCors(await found.route(ctx, found.params));
   } catch (e) {
+    if (e instanceof MisconfiguredEnvError) {
+      logError("admin misconfigured env: metafield writes refused", e, { path });
+      return withCors(errorJson("misconfigured_env", 500));
+    }
     logError("admin error", e, { path });
     return withCors(errorJson("internal_error", 500));
   }

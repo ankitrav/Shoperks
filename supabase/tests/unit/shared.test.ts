@@ -115,6 +115,38 @@ test("config metafield: $app:shoperks / config / json {enabled}", async () => {
   await assert.rejects(setConfigMetafield(async () => ({}), "not-a-gid", true), /invalid shop gid/);
 });
 
+test("env: prod only on the production project, staging only when declared, else misconfigured (WP15)", async () => {
+  const { resolveShoperksEnv } = await import("../../functions/_shared/env.ts");
+  const PROD_URL = "https://uaokecumrzewyrtxzxov.supabase.co";
+  const STG_URL = "https://abcdefghijklmnopqrst.supabase.co";
+  const DEV_KEY = "638b85987e4955599379b57b398ed873";
+  const PROD_KEY = "f8fafa2631a520fdb037fa9649af2d95";
+  assert.equal(resolveShoperksEnv({ supabaseUrl: PROD_URL, apiKey: PROD_KEY }), "prod");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: PROD_URL + "/", shoperksEnv: "prod", apiKey: PROD_KEY }), "prod");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: STG_URL, shoperksEnv: "staging", apiKey: DEV_KEY }), "staging");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: STG_URL, apiKey: DEV_KEY }), "misconfigured", "staging project without SHOPERKS_ENV");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: PROD_URL, shoperksEnv: "staging", apiKey: DEV_KEY }), "misconfigured", "SHOPERKS_ENV=staging on prod");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: STG_URL, shoperksEnv: "staging", apiKey: PROD_KEY }), "misconfigured", "staging with the prod client id");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: STG_URL, shoperksEnv: "staging" }), "misconfigured", "no client id");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: STG_URL, shoperksEnv: "other", apiKey: DEV_KEY }), "misconfigured");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: "https://uaokecumrzewyrtxzxov.supabase.co.evil.test", apiKey: PROD_KEY }), "misconfigured");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: undefined, apiKey: PROD_KEY }), "misconfigured");
+  assert.equal(resolveShoperksEnv({ supabaseUrl: "not a url" }), "misconfigured");
+});
+
+test("config metafield value per env: prod unchanged, staging adds env, misconfigured throws before Shopify", async () => {
+  const { configValue, setConfigMetafield } = await import("../../functions/_shared/metafield.ts");
+  const { MisconfiguredEnvError } = await import("../../functions/_shared/env.ts");
+  assert.equal(configValue(true), '{"enabled":true}');
+  assert.equal(configValue(false, "prod"), '{"enabled":false}');
+  assert.equal(configValue(true, "staging"), '{"enabled":true,"env":"staging"}');
+  assert.equal(configValue(false, "staging"), '{"enabled":false,"env":"staging"}');
+  assert.throws(() => configValue(true, "misconfigured"), MisconfiguredEnvError);
+  let calls = 0;
+  await assert.rejects(setConfigMetafield(async () => { calls++; return {}; }, "gid://shopify/Shop/1", true, "misconfigured"), MisconfiguredEnvError);
+  assert.equal(calls, 0);
+});
+
 test("gdpr orders_to_redact pid encoding matches the api's publicId (review L1)", async () => {
   const { shopifyOrderPid } = await import("../../functions/gdpr/handler.ts");
   const { publicId } = await import("../../functions/api/lib/handlers.ts");
