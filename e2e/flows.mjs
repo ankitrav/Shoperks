@@ -57,11 +57,21 @@ async function flow(name, fn) {
   }
 }
 
-await flow('onboarding: fresh install lands on category step, no offers yet (host_no_category)', async () => {
+await flow('onboarding: fresh install lands on category step, banner hidden (metafield false), no offers yet', async () => {
   await page.goto(`${BASE}/app/`);
   await see('What do you sell?');
   await shot('01-onboarding-category');
   expectEq((await offersForNewOrder()).reason, 'host_no_category', '/offers before a category');
+  // Review H1: strictly opt-in banner. First /bootstrap writes {"enabled":false} until a category is saved.
+  expectEq((await state()).metafields.map((m) => m.value), ['{"enabled":false}'], 'metafield after first open');
+});
+
+await flow('onboarding: "Skip for now" keeps the banner hidden (no enabled:true written)', async () => {
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await see('Add the banner to your Thank You page');
+  expectEq((await state()).metafields.map((m) => m.value), ['{"enabled":false}'], 'metafield after skip');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await see('What do you sell?');
 });
 
 await flow('onboarding: pick Skincare, offers start (same-category and uncategorised hidden)', async () => {
@@ -71,6 +81,7 @@ await flow('onboarding: pick Skincare, offers start (same-category and uncategor
   await shot('02-onboarding-banner-waiting');
   const o = await offersForNewOrder();
   expectEq([...o.names].sort(), ['Alpha Apparel', 'Gamma Gifts', 'Sunrise Tea'], '/offers after category');
+  expectEq((await state()).metafields.at(-1).value, '{"enabled":true}', 'banner switched on with the first category');
 });
 
 await flow('onboarding: checkout editor preview ping turns the banner step green, then live', async () => {

@@ -30,7 +30,7 @@ export function Privacy() {
         <ul class="bullets">
           <li>Claim emails are deleted automatically after 12 months.</li>
           <li>If you uninstall Shoperks, Shopify asks us to delete your store's data 48 hours later, and we do.</li>
-          <li>If a buyer asks for their data, Shopify tells us and we answer or delete it automatically within 30 days.</li>
+          <li>If a buyer asks us to delete their data, Shopify tells us and we delete it automatically. If a buyer asks to see their data, we answer within 30 days.</li>
         </ul>
       </Card>
       <Card title="Questions" id="q">

@@ -82,6 +82,7 @@ function StepCategory(props: StepProps & { onNext: () => void }) {
       </h1>
       <p class="lead">
         Pick up to 3. We use this to show your buyers offers they'll like, and to hide shops that sell the same things as you.
+        The banner stays hidden from buyers until you pick at least one.
       </p>
       {err && <Banner tone="critical">{err}</Banner>}
       <CategoryPicker categories={app.categories} value={value} onChange={setValue} labelledBy="cat-h" />
