@@ -10,14 +10,14 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-11-28):
+Last run (2026-11-28, after the review fixes):
 
 ```
-  backend    PASS  93/93
-  api        PASS  61/61
-  extension  PASS  14/14
+  backend    PASS  111/111
+  api        PASS  101/101   (includes the 14 independent review tests)
+  extension  PASS  19/19
   ui         PASS  39/39 screens, typecheck ok, JS 19.5 KB gzip
-  e2e        PASS  9/9 flows
+  e2e        PASS  10/10 flows
 ALL SUITES PASSED
 ```
 
@@ -27,8 +27,8 @@ Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-
 | Suite | What runs | Database |
 |---|---|---|
 | backend | `supabase/tests/run.sh`: unit (ID token, HMAC, crypto, shared) and DB tests (migrations, v1 smoke, claim concurrency, tokens, webhooks/jobs, admin bootstrap, **admin host endpoints**, retention/gdpr). See `TESTING_backend-core.md`. | PG16 + pg_cron, `127.0.0.1:5437/shoperks_test`, started if needed |
-| api | `supabase/functions/api/test`: selection and metrics units, SCOPE 7.1 cases 1 to 16, px/ingest/track/claim, rollup. Now built from the FINAL `supabase/migrations/` (no `DRAFT_PATCHES`), RPCs as `service_role`. | same server, same DB (files run serially, each rebuilds it) |
-| extension | `shopify-app/test`: Thank You banner render, metafield on/off, gift icon, preview ping, slim px | none |
+| api | `supabase/functions/api/test`: selection and metrics units, SCOPE 7.1 cases 1 to 16, px/ingest/track/claim, rollup, portal (jsdom), the independent review tests (`review_u1.db.test.mjs`, moved from `docs/v2/review/tests/`) and the review fix tests (`review_fixes.db.test.mjs`). Built from the FINAL `supabase/migrations/`, RPCs as `service_role`. | same server, same DB (files run serially, each rebuilds it) |
+| extension | `shopify-app/test`: Thank You banner render, strictly opt-in metafield, editor preview (marked, renders when not live), gift icon, preview ping, slim px | none |
 | ui | admin-app `tsc`, production build (fails over 60 KB gzip), mock build, headless check of 19 screens at 1280 and 390 px (console errors, overflow, labels, storage, CLS) | none (mock API) |
 | e2e | `e2e/run.sh`, below | own PG16 + pg_cron, `127.0.0.1:5438/shoperks_e2e` |
 
@@ -45,16 +45,17 @@ runs `e2e/flows.mjs` with Playwright.
 
 Flows (each checks `/offers` for a fresh test order after the UI change):
 
-1. Fresh install lands on the category step; `/offers` answers `host_no_category`.
-2. Pick Skincare: offers start; same-category (Beta) and uncategorised (Delta) hidden.
-3. Banner step: a preview px ping (`/api/px?shop&preview=1`, what the extension does in the checkout editor) turns the step green
+1. Fresh install lands on the category step; `/offers` answers `host_no_category`; the first `/bootstrap` wrote the banner metafield `{"enabled":false}`.
+2. "Skip for now": still only `{"enabled":false}` (banner stays hidden), then Back.
+3. Pick Skincare: offers start; same-category (Beta) and uncategorised (Delta) hidden; metafield `{"enabled":true}`.
+4. Banner step: a preview px ping (`/api/px?shop&preview=1`, what the extension does in the checkout editor) turns the step green
    through the 5 s `/bootstrap` poll; Continue completes onboarding (step 3, health `waiting`).
-4. Offers page: brand list badges come from the server reason codes.
-5. Offers off: metafield `$app:shoperks`/`config` = `{"enabled":false}` written; `/offers` answers `host_disabled`.
-6. Offers on again: metafield `{"enabled":true}`; offers back.
-7. Block Gamma Gifts: gone from `/offers`; `/host/brands` reason `blocked`.
-8. Allow same-category shops (save bar): Beta Botanicals shows, always last.
-9. Home after a real order (impression, portal view, claim, rollup): live banner, numbers, top partner offer.
+5. Offers page: brand list badges come from the server reason codes.
+6. Offers off: metafield `$app:shoperks`/`config` = `{"enabled":false}` written; `/offers` answers `host_disabled`.
+7. Offers on again: metafield `{"enabled":true}`; offers back.
+8. Block Gamma Gifts: gone from `/offers`; `/host/brands` reason `blocked`.
+9. Allow same-category shops (save bar): Beta Botanicals shows, always last.
+10. Home after a real order (impression, portal view, claim, rollup): live banner, numbers, top partner offer.
 
 Screenshots: `docs/v2/e2e/screenshots/`.
 
@@ -82,9 +83,11 @@ Where the UI client (`admin-app/src/api`) and SCOPE 6.1 differ, the UI shape is 
 6. **Allow vs same category:** an `allow` rule does not override the competitor rule; same-category brands need
    `allowSameCategory` (SCOPE 7.1, and what the UI's local preview does).
 7. **`PUT /host/settings`:** partial body, unknown keys 400 `invalid_field`, `maxOffers` 1 to 5, returns full `HostSettings`
-   (no `shopGid`). When `offersEnabled` changes the metafield is written FIRST; if that fails the answer is 502 `metafield_failed`
-   and nothing is saved, so the banner (metafield) and `/offers` (DB) cannot drift and the UI reverts its optimistic toggle.
-   `blockedCategories` replaces the whole list.
+   (no `shopGid`). `blockedCategories` replaces the whole list. Whenever `offersEnabled` is in the body the metafield is written
+   (also when the value looks unchanged, review L7), in the order that keeps the safe side: turning **off** writes
+   `{"enabled":false}` first (if that fails: 502 `metafield_failed`, nothing saved); turning **on** saves first, then writes
+   `{"enabled": live}` (`false` while the shop has no category); if that write fails the whole patch is reverted and the answer is
+   502, so the UI reverts its optimistic toggle. The banner can be hidden while offers are on, never shown while they are off.
 8. **Onboarding:** `POST /onboarding/category` takes 1 to 3 known codes (400 `invalid_categories`), also used by Settings; the stored
    step only moves forward. Response `step` uses the same derivation as `/bootstrap` (1 no category, 2 category saved, 3 finished), so
    `POST /onboarding/complete` without a category returns `step:1` (lead decision: no category, no offers). The banner step is not
@@ -97,13 +100,50 @@ Where the UI client (`admin-app/src/api`) and SCOPE 6.1 differ, the UI shape is 
 12. The admin function imports `../api/lib/selection.ts` and `../api/lib/metrics.ts` directly (Supabase bundles relative imports);
     moving them to `_shared/` is optional.
 
+13. **Banner is strictly opt-in (review H1).** The extension renders for buyers only when `$app:shoperks/config` is exactly
+    `{"enabled":true}`; missing (every v1 install), unreadable or false means hidden. The admin writes `true` only while the shop
+    is live (`fn_banner_state`: installed, category saved, offers on) and `false` otherwise: on `/bootstrap` when the stored sync
+    state differs, was never written, predates a reinstall or is older than a day (`fn_banner_synced`, columns
+    `t_shop_install.banner_synced/_at`), after `POST /onboarding/category`, and on every on/off change. In the checkout editor the
+    banner always renders with a preview note (and still sends the preview ping), so merchants can place it before setup is done.
+14. **`/offers` never returns a claim's code (review M5).** `claimed` carries `dealId`, `title`, `brand`, `validTill` only. This
+    changes SCOPE 7.1 case 16 ("response includes claimed with the same code"): the pid is guessable (shop domain + order number).
+    The code comes back only to the email that claimed it: `POST /claim` with the same email (same deal: `ok`; other deal:
+    409 `already_claimed` with the code), or `POST /claim {pid, email, reveal:true}` (no consent, never creates a claim; 404
+    `no_matching_claim` otherwise). Another email gets 409 `already_claimed` with `claimed.code = null`.
+15. **Repeat buyer (review L4).** The same email already holding a deal from an earlier order gets 409 `already_have` with their
+    code; the current order stays unclaimed (its one claim can be another brand).
+16. **Volume limits (review M5).** `/claim` (incl. reveal) 10 per pid per 10 min and 20 per IP hash per hour; `/ingest` 20 per pid
+    per 10 min and 120 per IP hash per hour. Over the limit: 429 `rate_limited`. Postgres fixed windows (`fn_rate_check`,
+    unlogged `t_api_rate`), IPs salted and hashed in the api (`IP_HASH_SALT`, else `JOBS_SECRET`). A failing limiter never blocks.
+    Residual risk and the Update 2 fix: `docs/v2/ROLLOUT_U1.md`.
+17. **Other review fixes:** NULL category elements rejected (trigger + check constraints) and treated as "no category" by the
+    selector (M1); orders without a currency use the shop currency in `/offers`, like `/host/brands` (M2); claims always get
+    `host_shop_id` (trigger + backfill) and shop/redact also matches by order (M3); refresh rejected or GraphQL 401 falls back to
+    one token exchange with the request's ID token (M4); customers/redact is scoped to the requesting shop and also matches
+    `orders_to_redact` (L1); privacy copy says data requests are answered within 30 days (L2); `/px` and `/ingest` store nothing
+    for domains that are not installed hosts or v1 brand stores (L3); late `app/uninstalled` (X-Shopify-Triggered-At before the
+    latest reinstall or admin open) is ignored (L5); malformed %-escapes in admin paths are 404 (L6); no em dashes in
+    `rewards.html` (L8); `supabase/config.toml` sets `verify_jwt = false` for api, gdpr, webhooks, admin, jobs (L10). Signature
+    changes (L1, L5) were made in place in migration 008 (not deployed) so re-applying every migration stays a no-op; the rest is
+    in migration 012.
+
+## Built for Shopify follow-up (review L9)
+
+The admin UI uses a small Polaris-look Preact kit (`admin-app/src/ui/kit.tsx`), not Polaris web components. That is accepted for
+Update 1 (it does not block App Store review). Before applying for Built for Shopify, swap the kit for Polaris web components
+(`polaris.js`, `s-*` elements) and re-check the bundle budget and `check.mjs` screens.
+
 ## Pending: needs a real store (dev store, not done here)
 
 - App Bridge in the admin iframe: real ID tokens, `s-app-nav`, toasts with Undo, 401 re-auth retry.
 - Real token exchange and refresh (`expiring=1`), `shop { plan { partnerDevelopment } }`.
 - `metafieldsSet` on `$app:shoperks`/`config` with scopes `""` (WP0 spike 1), and the Thank You extension hiding the banner on the
   next load when `enabled=false`.
-- The checkout editor preview really firing `/px?preview=1` (and before or after Save), `extension.editor` detection, editor deep link params.
+- The checkout editor preview really firing `/px?preview=1` (and before or after Save), `extension.editor` detection (the preview
+  banner for a shop that is not live depends on it), editor deep link params.
+- Strictly opt-in banner on a real store: no metafield = no banner on a real Thank You page; whether Shopify keeps the app-owned
+  metafield across uninstall and reinstall. Full list: `docs/v2/ROLLOUT_U1.md` section 0 (H2).
 - `orderConfirmation.order.id` equals the webhook order id (WP0 spike 2).
 - `app/uninstalled` and `app/scopes_update` deliveries signed with the real secret.
 - Lighthouse inside the admin (LCP, CLS, INP at p75), Chrome incognito; `frame-ancestors` accepted by Shopify's embedded checks;

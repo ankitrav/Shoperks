@@ -130,3 +130,12 @@ the extension by releasing the previous app version.
 
 Without the H1 fix, do not deploy api v6 before every live host has categories: it empties their portals while the
 banner stays visible.
+
+## Fix status (2026-11-28, fixer)
+
+Fixed in code on `v2/integration`: H1, M1, M2, M3, M4, M5 (codes no longer leaked; volume limits; the fabricated-order
+residual is closed by Update 2's verified order webhooks), L1 to L8, L10. L9 accepted for Update 1 and tracked as a Built for
+Shopify follow-up (`docs/v2/TESTING.md`). M6, H2 and H3 are not code: the deploy order, verifications and rollbacks are in
+`docs/v2/ROLLOUT_U1.md`, with H2 and H3 listed there as pre-submission blockers. The review tests moved to
+`supabase/functions/api/test/review_u1.db.test.mjs` (run by `scripts/test-all.sh`); all 14 pass. Details of each fix:
+`docs/v2/TESTING.md`, contract decisions 7 and 13 to 17.
