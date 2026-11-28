@@ -224,3 +224,14 @@ pre-fix function bodies. Only re-apply the full ordered set.
 
 The rollout order in `ROLLOUT_U1.md` is still valid. With H1 fixed, api v6 can ship right after the app deploy
 without emptying portals: banners stay hidden until each shop is live.
+
+## Re-review fix status (2026-11-28, fixer)
+
+- R1: per-IP keys come only from `CF-Connecting-IP` (sources in `clientIp`, `api/lib/handlers.ts`), never `X-Forwarded-For`;
+  a missing or malformed value means no per-IP key. New per-host daily claim cap (impressions + 25, `fn_host_claim_cap_ok`).
+  A live check of the header is step 7 of `docs/v2/ROLLOUT_U1.md`.
+- R2: ignored only if triggered before the reinstall, or more than 10 minutes before the last admin request.
+- R3: reveal budget 5 per order per day and 10 per IP per hour, shared with `/claim` on an already-claimed order; every miss
+  is the same 404 body.
+- R4: `/px` 120 impressions per IP per hour (the icon always loads).
+Tests: `review_fixes.db.test.mjs` (R1, R3, R4), `admin_banner.test.ts` (R2).

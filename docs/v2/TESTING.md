@@ -13,8 +13,8 @@ UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (do
 Last run (2026-11-28, after the review fixes):
 
 ```
-  backend    PASS  111/111
-  api        PASS  101/101   (includes the 14 independent review tests)
+  backend    PASS  113/113
+  api        PASS  105/105    (includes the 14 independent review tests)
   extension  PASS  19/19
   ui         PASS  39/39 screens, typecheck ok, JS 19.5 KB gzip
   e2e        PASS  10/10 flows
@@ -113,10 +113,17 @@ Where the UI client (`admin-app/src/api`) and SCOPE 6.1 differ, the UI shape is 
     `no_matching_claim` otherwise). Another email gets 409 `already_claimed` with `claimed.code = null`.
 15. **Repeat buyer (review L4).** The same email already holding a deal from an earlier order gets 409 `already_have` with their
     code; the current order stays unclaimed (its one claim can be another brand).
-16. **Volume limits (review M5).** `/claim` (incl. reveal) 10 per pid per 10 min and 20 per IP hash per hour; `/ingest` 20 per pid
-    per 10 min and 120 per IP hash per hour. Over the limit: 429 `rate_limited`. Postgres fixed windows (`fn_rate_check`,
-    unlogged `t_api_rate`), IPs salted and hashed in the api (`IP_HASH_SALT`, else `JOBS_SECRET`). A failing limiter never blocks.
-    Residual risk and the Update 2 fix: `docs/v2/ROLLOUT_U1.md`.
+16. **Volume limits (review M5, re-review R1, R3, R4).** `/claim` 10 per pid per 10 min and 20 per IP per hour; reveal
+    attempts (`reveal:true`, or `/claim` on an order that already has a claim) 5 per pid per day and 10 per IP per hour, every
+    miss the same 404 `no_matching_claim`; `/ingest` 20 per pid per 10 min and 120 per IP per hour; `/px` 120 impressions per IP
+    per hour (over it the icon still loads, nothing is recorded); per host per UTC day, claims at most impressions + 25
+    (`fn_host_claim_cap_ok`). Over a limit: 429 `rate_limited`. Postgres fixed windows (`fn_rate_check`, unlogged `t_api_rate`).
+    The IP comes only from `CF-Connecting-IP` (Cloudflare, in front of `*.supabase.co`), never `X-Forwarded-For`; a missing or
+    malformed value means no per-IP key. IPs are salted and hashed (`IP_HASH_SALT`, else `JOBS_SECRET`). A failing limiter
+    never blocks. Residual risk and the Update 2 fix: `docs/v2/ROLLOUT_U1.md`.
+18. **Late uninstall (re-review R2).** An `app/uninstalled` receipt is ignored only when its triggered time is before the
+    latest reinstall (`installed_at`) or more than 10 minutes before the last admin request (in-flight polls and clock skew
+    never cancel a real uninstall).
 17. **Other review fixes:** NULL category elements rejected (trigger + check constraints) and treated as "no category" by the
     selector (M1); orders without a currency use the shop currency in `/offers`, like `/host/brands` (M2); claims always get
     `host_shop_id` (trigger + backfill) and shop/redact also matches by order (M3); refresh rejected or GraphQL 401 falls back to

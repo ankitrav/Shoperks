@@ -106,6 +106,12 @@ Verify:
 - Dev store order (shop with a category, offers on): the icon request logs one impression; the portal shows offers; claim works; reload the portal: "You already claimed your reward for this order. Enter the email you used ..."; the claim email reveals the code, another email does not.
 - `/offers?pid=...` for a claimed order has `claimed` **without** `code`.
 - A dev store with no category gets `host_no_category` from `/offers` (and no banner, step 6).
+- **Client IP header (re-review R1).** The per-IP limits key only on `CF-Connecting-IP` (set by Cloudflare in front of
+  `*.supabase.co`; see `clientIp` in `api/lib/handlers.ts` for the sources). Confirm it on the live project: from one machine,
+  send 25 `POST /api/claim` with `{"pid":"x","email":"a@b.co","reveal":true}`, each with a different forged
+  `X-Forwarded-For` and `CF-Connecting-IP`. Requests 11 and later must answer 429 (the forged headers did not give fresh
+  buckets). If they do not, the header is not set by the platform: the api then has no per-IP key (safe fallback), and the
+  per-pid limits and the per-host daily claim cap still apply.
 - Logs show no 500s. 429 `rate_limited` answers should be rare; many from one IP hash means the limits are doing their job (or are too tight: see `RATE_LIMITS` in `api/lib/handlers.ts`).
 - If `uq_alloc_one_per_order` was dropped in step 3, recreate it now: `create unique index if not exists uq_alloc_one_per_order on t_coupon_allocation (order_public_id) where order_public_id <> '';`.
 
@@ -118,7 +124,20 @@ Roll back: redeploy the downloaded api v5 and promote the previous Vercel deploy
 
 ## Residual risks accepted for Update 1
 
-- **Fabricated orders (review M5).** The pid is base64 of shop domain and order number, and `/ingest` is public, so anyone can create "orders" for an installed host and claim one coupon per fake order. U1 limits this: `/claim` 10 per pid per 10 minutes and 20 per IP hash per hour; `/ingest` 20 per pid per 10 minutes and 120 per IP hash per hour (cheap fixed windows in `t_api_rate`, salted IP hashes only). Someone with many IPs can still drain shared-code deals slowly. Codes are no longer leaked: `/offers` never returns a code, and a claimed code comes back only to the same email (`/claim`, or `/claim` with `reveal`). **Update 2 closes this**: unique codes are issued only for orders confirmed by the signed `orders/create` webhook (`read_orders`), so a made-up order cannot get a code.
+- **Fabricated orders (review M5, re-review R1).** The pid is base64 of shop domain and order number, and `/ingest` is public,
+  so anyone can create "orders" for an installed host and claim one coupon per fake order. U1 limits this in Postgres
+  (`t_api_rate`, `fn_rate_check`, `fn_host_claim_cap_ok`): `/claim` 10 per pid per 10 minutes and 20 per IP per hour;
+  `/ingest` 20 per pid per 10 minutes and 120 per IP per hour; `/px` 120 impressions per IP per hour (re-review R4); and
+  per host per UTC day, claims may exceed that day's impressions by at most 25 (every real claim follows a banner view).
+  The IP is taken only from `CF-Connecting-IP`, never from `X-Forwarded-For` (client-controlled first entry), and only as a
+  salted hash. Someone with many real IPs can still inflate impressions and then claims, slowly. Codes are not leaked:
+  `/offers` never returns a code, and a claimed code comes back only to the same email, with at most 5 reveal attempts per
+  order per day and 10 per IP per hour; every miss gets the same 404 (re-review R3). **Update 2 closes this**: unique codes
+  are issued only for orders confirmed by the signed `orders/create` webhook (`read_orders`), so a made-up order cannot get a
+  code.
+- **Shared IPs.** Indian mobile carriers put many buyers behind one address (CGNAT). 20 claims per IP per hour is far above a
+  single shop's normal claim rate, but a viral moment on one carrier could hit it. Watch 429s after launch and raise
+  `RATE_LIMITS` if real buyers are throttled.
 - **Preview ping (review L3).** An unauthenticated `/px?shop=X&preview=1` can mark an installed shop's block as placed (onboarding step 2 turns green). It changes only that hint; no orders, impressions or offers. Orders and impressions are now stored only for installed hosts (or known v1 brand stores).
 - **M6 window.** Between steps 3 and 7 a second claim on one order gets a 500 from api v5 (see step 3 for the quick fix).
 - **Uninstall and the metafield.** The admin cannot write the metafield after an uninstall (the token is gone). An uninstalled app's extension is not rendered, and on reinstall the first admin open rewrites the metafield. If Shopify keeps the app-owned metafield across a reinstall, a shop that was live before shows the banner again right away, which is correct because its category and settings are kept (shop/redact 48 h after uninstall clears both; the next admin open writes `{"enabled":false}`). Check this during H2.
