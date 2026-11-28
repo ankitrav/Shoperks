@@ -156,3 +156,25 @@ test("L5: a late app/uninstalled triggered before the latest admin open is ignor
   // A real one (after the last open) still works.
   assert.equal(await db.shopUninstalled(shop, new Date(Date.now() + 1000).toISOString()), await shopId());
 });
+
+test("R2: a real uninstall is not ignored because an admin request landed just after it (in-flight poll, clock skew)", async () => {
+  await call("GET", "/bootstrap");
+  await pool.query("update t_shop_install set installed_at = now() - interval '1 day' where shop_domain = $1", [shop]);
+  // Uninstall happened 5 s ago, the onboarding poll still updated last_opened_at a moment later.
+  await call("GET", "/bootstrap");
+  const triggered = new Date(Date.now() - 5000).toISOString();
+  assert.equal(await db.shopUninstalled(shop, triggered), await shopId());
+  const s = await q<{ u: boolean }>(pool, "select uninstalled_at is not null u from t_shop_install where shop_domain = $1", [shop]);
+  assert.equal(s[0].u, true);
+  assert.equal((await q<{ n: number }>(pool, "select count(*)::int n from app_private.shop_token where shop_id = $1", [await shopId()]))[0].n, 0);
+});
+
+test("R2: an uninstall from before a reinstall is still ignored, even within the 10 minute margin", async () => {
+  await call("GET", "/bootstrap");
+  await db.shopUninstalled(shop);                            // processed uninstall
+  await call("GET", "/bootstrap");                           // reinstall: installed_at = now()
+  const triggered = new Date(Date.now() - 60_000).toISOString(); // a second, late delivery of an older uninstall
+  assert.equal(await db.shopUninstalled(shop, triggered), null);
+  const s = await q<{ u: boolean }>(pool, "select uninstalled_at is not null u from t_shop_install where shop_domain = $1", [shop]);
+  assert.equal(s[0].u, false);
+});

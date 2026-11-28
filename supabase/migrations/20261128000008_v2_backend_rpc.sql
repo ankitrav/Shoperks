@@ -122,7 +122,13 @@ create or replace function public.fn_shop_uninstalled(p_shop_domain text, p_trig
 returns bigint language plpgsql security definer set search_path = app_private, public as $$
 declare v_id bigint; v_since timestamptz;
 begin
-  select id, greatest(installed_at, last_opened_at) into v_id, v_since
+  -- Stale receipt (review L5, re-review R2): the app was reinstalled after the uninstall moment
+  -- (installed_at is reset on reinstall), or an admin session ran well after it. The 10 minute margin on
+  -- last_opened_at covers admin requests already in flight when the merchant uninstalled (the 5 s
+  -- onboarding poll) and clock skew between Shopify and the DB, so a real uninstall is never ignored
+  -- because of them. Worst case for a very quick reinstall: the shop is marked uninstalled once more and
+  -- the next admin open clears it again (fn_shop_session_upsert).
+  select id, greatest(installed_at, last_opened_at - interval '10 minutes') into v_id, v_since
     from public.t_shop_install where shop_domain = lower(p_shop_domain) for update;
   if v_id is null then return null; end if;
   if p_triggered_at is not null and v_since is not null and p_triggered_at < v_since then
