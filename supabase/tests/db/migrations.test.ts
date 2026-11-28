@@ -19,7 +19,9 @@ const V1_TABLES = ["t_coupon_allocation", "t_event_log", "t_gdpr_request", "t_or
 
 test("each migration applies cleanly in order on the v1 schema", async () => {
   const files = migrationFiles();
-  assert.equal(files.length, 12); // 001..008, 010, 011, 012, 013
+  // 001..008, 010, 011, 012 (U1), 013 (WP15), then the U2 files 014..019 as each builder adds them.
+  assert.ok(files.length >= 12, `files: ${files.length}`);
+  assert.ok(files.includes("20261128000019_u2_targeting_context.sql"));
   for (const f of files) {
     await assert.doesNotReject(pool.query(readFileSync(join(MIGRATIONS_DIR, f), "utf8")), `apply ${f}`);
   }

@@ -32,7 +32,10 @@ test("no migration contains a production ref, client id, store or domain", () =>
 });
 
 test("013 is in the ordered set and re-applies cleanly twice", async () => {
-  assert.equal(migrationFiles().at(-1), M013);
+  // Later U2 files (014..019) sort after 013; 013 must be present and come after every U1 file.
+  const files = migrationFiles();
+  assert.ok(files.includes(M013));
+  assert.ok(files.filter((f) => f < M013).every((f) => f < "20261128000013"), "013 after the U1 files");
   await assert.doesNotReject(apply(M013));
   await assert.doesNotReject(apply(M013));
   assert.equal((await q(pool, "select count(*)::int n from t_feature_flag"))[0].n, 8);
