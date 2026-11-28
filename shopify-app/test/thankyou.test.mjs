@@ -133,18 +133,28 @@ test('banner renders nothing for buyers when there is no metafield (v1 install, 
 
 const editorApi = { ...fullApi, extension: { ...fullApi.extension, editor: { type: 'checkout' } } };
 
-test('checkout editor, shop not live: banner still renders, marked preview only, and pings preview', async () => {
-  for (const appMetafields of [undefined, sig([]), config('{"enabled":false}')]) {
+test('checkout editor, shop not live (offers off): banner still renders, marked preview only, and pings preview', async () => {
+  const html = await renderBanner({ ...editorApi, appMetafields: config('{"enabled":false}') });
+  assert.match(html, /Preview only\. Buyers do not see this banner until you finish setup/);
+  assert.match(html, /<s-heading>This is your shopping reward/);
+  assert.match(html, /src="https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;preview=1"/);
+  assert.doesNotMatch(html, /order=7325187703064&amp;preview|px\?[^"]*order=/);
+});
+
+// STAGING.md 4.1: no metafield yet means the environment is unknown, so the editor preview uses the plain
+// icon and sends no ping (a fresh staging store never calls the production API).
+test('checkout editor, no metafield yet: preview with the plain icon, no ping, no order context', async () => {
+  for (const appMetafields of [undefined, sig([]), config('garbage'), config('true')]) {
     const html = await renderBanner({ ...editorApi, appMetafields });
     assert.match(html, /Preview only\. Buyers do not see this banner until you finish setup/);
-    assert.match(html, /<s-heading>This is your shopping reward/);
-    assert.match(html, /src="https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;preview=1"/);
-    assert.doesNotMatch(html, /order=7325187703064&amp;preview|px\?[^"]*order=/);
+    assert.match(html, new RegExp(`src="${ICON.replaceAll('.', '\\.')}"`));
+    assert.doesNotMatch(html, /supabase\.co/);
+    assert.match(html, /href="https:\/\/www\.shoperks\.in\/rewards\.html"/, 'portal link without shop or order');
   }
 });
 
 test('checkout editor placeholder order (id 0) also counts as preview', async () => {
-  const html = await renderBanner({ ...fullApi, orderConfirmation: sig({ order: { id: 'gid://shopify/OrderIdentity/0' } }) });
+  const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":false}'), orderConfirmation: sig({ order: { id: 'gid://shopify/OrderIdentity/0' } }) });
   assert.match(html, /Preview only/);
   assert.match(html, /preview=1/);
 });
@@ -168,4 +178,76 @@ test('extension toml: zero capabilities, declares the config metafield', () => {
   assert.match(TOML, /\[\[extensions\.metafields\]\]\s*\n\s*namespace = "\$app:shoperks"\s*\n\s*key = "config"/);
   assert.doesNotMatch(SRC, /\bfetch\(/);
   assert.doesNotMatch(TOML + SRC, /\u2014/);
+});
+
+// WP15 / STAGING.md 4.1: endpoint table keyed by the metafield `env`, fail closed on anything unknown.
+const STG = { api: 'https://abcdefghijklmnopqrst.supabase.co/functions/v1', portal: 'https://shoperks-staging.vercel.app/rewards.html',
+  icon: 'https://shoperks-staging.vercel.app/gift-icon.png' };
+const filled = { prod: mod.ENDPOINTS.prod, staging: STG };
+
+test('endpoint table: prod entry is the production backend, staging entry has no production identifier', () => {
+  assert.deepEqual(mod.ENDPOINTS.prod, { api: 'https://uaokecumrzewyrtxzxov.supabase.co/functions/v1',
+    portal: 'https://www.shoperks.in/rewards.html', icon: ICON });
+  assert.equal(mod.endpointsValid(mod.ENDPOINTS.prod), true);
+  const stg = JSON.stringify(mod.ENDPOINTS.staging);
+  assert.doesNotMatch(stg, /uaokecumrzewyrtxzxov|www\.shoperks\.in|f8fafa2631a520fdb037fa9649af2d95/);
+  assert.equal(Object.keys(mod.ENDPOINTS).sort().join(), 'prod,staging');
+});
+test('unfilled staging placeholder is invalid (staging config renders nothing until filled)', () => {
+  if (/STAGING_SUPABASE_REF/.test(mod.ENDPOINTS.staging.api)) assert.equal(mod.endpointsFor('staging'), null);
+  else assert.equal(mod.endpointsValid(mod.ENDPOINTS.staging), true, 'filled entry must be complete');
+  assert.equal(mod.endpointsValid({ ...STG, api: 'https://STAGING_SUPABASE_REF.supabase.co/functions/v1' }), false);
+  assert.equal(mod.endpointsValid({ ...STG, portal: 'http://shoperks-staging.vercel.app/rewards.html' }), false);
+});
+test('no env key uses prod; "staging" uses staging; anything else is null', () => {
+  assert.equal(mod.endpointsFor(undefined, filled), mod.ENDPOINTS.prod);
+  assert.equal(mod.endpointsFor('staging', filled), STG);
+  for (const env of ['prod', 'production', 'other', 'Staging', '', null, 0, true, {}, ['staging'], '__proto__', 'toString', 'constructor']) {
+    assert.equal(mod.endpointsFor(env, filled), null, `env ${JSON.stringify(env)}`);
+  }
+});
+test('readConfig picks the endpoints from the metafield env', () => {
+  const rc = (v) => mod.readConfig({ appMetafields: config(v) }, filled);
+  assert.deepEqual(rc('{"enabled":true}'), { state: 'on', env: 'prod', endpoints: mod.ENDPOINTS.prod });
+  assert.deepEqual(rc('{"enabled":true,"env":"staging"}'), { state: 'on', env: 'staging', endpoints: STG });
+  assert.deepEqual(rc('{"enabled":false,"env":"staging"}'), { state: 'off', env: 'staging', endpoints: STG });
+  assert.deepEqual(rc('{"enabled":true,"env":"other"}'), { state: 'invalid', env: 'other', endpoints: null });
+  assert.equal(rc('{"enabled":true,"env":null}').state, 'invalid');
+  assert.equal(rc('{"enabled":true,"env":"prod"}').state, 'invalid', 'only a missing key means prod');
+  assert.equal(rc('{"env":"staging"}').state, 'off');
+  assert.equal(mod.readConfig({ appMetafields: sig([]) }, filled).state, 'missing');
+  assert.equal(mod.isEnabled({ appMetafields: config('{"enabled":true,"env":"other"}') }), false);
+});
+
+async function renderWith(table, api) {
+  const saved = { ...mod.ENDPOINTS };
+  Object.assign(mod.ENDPOINTS, table);
+  try { return await renderBanner(api); } finally { Object.assign(mod.ENDPOINTS, saved); }
+}
+test('buyer page with env:"staging": every URL is staging, nothing points at production', async () => {
+  const html = await renderWith(filled, { ...fullApi, appMetafields: config('{"enabled":true,"env":"staging"}') });
+  assert.match(html, /src="https:\/\/abcdefghijklmnopqrst\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;order=7325187703064"/);
+  assert.match(html, /href="https:\/\/shoperks-staging\.vercel\.app\/rewards\.html\?shop=/);
+  assert.doesNotMatch(html, /uaokecumrzewyrtxzxov|www\.shoperks\.in/);
+});
+test('buyer page with no env key: production endpoints (what the production admin writes today)', async () => {
+  const html = await renderWith(filled, { ...fullApi, appMetafields: config('{"enabled":true}') });
+  assert.match(html, /src="https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api\/px\?/);
+  assert.match(html, /href="https:\/\/www\.shoperks\.in\/rewards\.html\?shop=/);
+  assert.doesNotMatch(html, /abcdefghijklmnopqrst|vercel\.app/);
+});
+test('unknown env renders nothing, for buyers and in the checkout editor (fail closed)', async () => {
+  for (const v of ['{"enabled":true,"env":"other"}', '{"enabled":false,"env":"dev"}', '{"enabled":true,"env":""}']) {
+    assert.equal(await renderWith(filled, { ...fullApi, appMetafields: config(v) }), '', v);
+    assert.equal(await renderWith(filled, { ...editorApi, appMetafields: config(v) }), '', `editor ${v}`);
+  }
+});
+test('env:"staging" with the placeholder still unfilled renders nothing', async () => {
+  const unfilled = { staging: { ...STG, api: 'https://STAGING_SUPABASE_REF.supabase.co/functions/v1' } };
+  assert.equal(await renderWith(unfilled, { ...fullApi, appMetafields: config('{"enabled":true,"env":"staging"}') }), '');
+  assert.equal(await renderWith(unfilled, { ...editorApi, appMetafields: config('{"enabled":true,"env":"staging"}') }), '');
+});
+test('editor preview on a staging store pings the staging api', async () => {
+  const html = await renderWith(filled, { ...editorApi, appMetafields: config('{"enabled":false,"env":"staging"}') });
+  assert.match(html, /src="https:\/\/abcdefghijklmnopqrst\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;preview=1"/);
 });

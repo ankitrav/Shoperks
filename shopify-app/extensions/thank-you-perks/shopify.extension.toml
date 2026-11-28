@@ -36,7 +36,8 @@ description = "Shows a thank-you reward banner on the Thank You page linking to 
     description = "Call-to-action button text."
 
   # Merchant on/off switch: app-owned shop metafield written by the Shoperks admin
-  # ({"enabled": true|false}). Read via shopify.appMetafields; needs no capability.
+  # ({"enabled": true|false}, plus "env":"staging" on the staging app only; any other env renders
+  # nothing). Read via shopify.appMetafields; needs no capability.
   # owner_type is optional on api_version 2026-10 (required from 2027-01).
   [[extensions.metafields]]
   namespace = "$app:shoperks"

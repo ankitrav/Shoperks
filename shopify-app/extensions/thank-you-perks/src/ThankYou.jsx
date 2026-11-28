@@ -13,12 +13,47 @@ import { render } from "preact";
 //   unreadable one means hidden: buyers never see a banner that leads to an empty portal.
 // - In the checkout editor the banner always renders, marked as a preview, so merchants can see and
 //   place the block before setup is finished.
-const API_BASE = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1";
-const PORTAL_BASE = "https://www.shoperks.in/rewards.html";
+// - Environments (docs/v2/STAGING.md 4.1): the SAME bundle runs on staging and production. Endpoints come
+//   from the fixed ENDPOINTS table, picked by the `env` key of the same metafield (only our app can write
+//   it): no `env` key = prod, "staging" = staging, anything else = nothing rendered anywhere (fail closed).
+//   No metafield yet: buyers see nothing; the editor shows the preview with the plain icon and sends NO
+//   ping, so a fresh staging store never calls the production API.
+export const ENDPOINTS = {
+  prod: {
+    api: "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1",
+    portal: "https://www.shoperks.in/rewards.html",
+    icon: "https://www.shoperks.in/gift-icon.png",
+  },
+  // STAGING_SUPABASE_REF is filled in by scripts/staging-fill.sh from .env.staging (docs/v2/STAGING.md 2).
+  // Until then this entry is invalid and a staging metafield renders nothing.
+  staging: {
+    api: "https://STAGING_SUPABASE_REF.supabase.co/functions/v1",
+    portal: "https://shoperks-staging.vercel.app/rewards.html",
+    icon: "https://shoperks-staging.vercel.app/gift-icon.png",
+  },
+};
 // Neutral gift icon: no Shoperks branding inside checkout (App Store req 5.6.3).
-export const ICON_URL = "https://www.shoperks.in/gift-icon.png";
+export const ICON_URL = ENDPOINTS.prod.icon;
 export const CONFIG_NAMESPACE = "$app:shoperks";
 export const CONFIG_KEY = "config";
+
+const SUPABASE_API_RE = /^https:\/\/[a-z]{20}\.supabase\.co\/functions\/v1$/;
+const HTTPS_FILE_RE = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/[\w./-]+$/;
+
+/** An entry is usable only when every URL is complete (no unfilled placeholder). */
+export function endpointsValid(e) {
+  return Boolean(e && SUPABASE_API_RE.test(e.api) && HTTPS_FILE_RE.test(e.portal) && HTTPS_FILE_RE.test(e.icon));
+}
+
+/** Endpoints for a metafield `env` value: undefined (no key) = prod, "staging" = staging, else null. */
+export function endpointsFor(env, table = ENDPOINTS) {
+  let key;
+  if (env === undefined) key = "prod";
+  else if (env === "staging") key = "staging";
+  else return null;
+  const e = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null;
+  return endpointsValid(e) ? e : null;
+}
 
 export default async () => {
   render(<PerksBanner />, document.body);
@@ -31,12 +66,17 @@ export function read(v) {
 }
 
 /**
- * "on" only for an explicit {"enabled": true} in the $app:shoperks/config shop metafield.
- * "off" for {"enabled": false}, anything unreadable, or no metafield at all (fail closed).
+ * Reads the $app:shoperks/config shop metafield.
+ *   "on":      {"enabled": true}, with no `env` key or a known one
+ *   "off":     a readable object with a known env and without enabled === true
+ *   "missing": no metafield, not loaded yet, or unreadable (not a JSON object)
+ *   "invalid": an `env` this bundle does not know, or whose entry is not filled in (fail closed)
+ * `endpoints` is set for "on" and "off" only.
  */
-export function configState(api) {
+export function readConfig(api, table = ENDPOINTS) {
+  const none = { state: "missing", env: null, endpoints: null };
   const entries = read(api?.appMetafields);
-  if (!Array.isArray(entries)) return "missing";
+  if (!Array.isArray(entries)) return none;
   const entry = entries.find((e) => {
     const m = e?.metafield;
     if (!m || m.key !== CONFIG_KEY) return false;
@@ -44,14 +84,24 @@ export function configState(api) {
     return !m.namespace || m.namespace === CONFIG_NAMESPACE || m.namespace === "$app";
   });
   const raw = entry?.metafield?.value;
-  if (raw === undefined || raw === null || raw === "") return "missing";
+  if (raw === undefined || raw === null || raw === "") return none;
+  let parsed;
   try {
-    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-    if (parsed && typeof parsed === "object" && parsed.enabled === true) return "on";
+    parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
   } catch (_e) {
-    // Unreadable config: fail closed (hidden).
+    return none; // unreadable config: hidden for buyers, no ping in the editor
   }
-  return "off";
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return none;
+  const hasEnv = Object.prototype.hasOwnProperty.call(parsed, "env");
+  const env = hasEnv ? parsed.env : undefined;
+  const endpoints = endpointsFor(env, table);
+  if (!endpoints) return { state: "invalid", env: hasEnv ? env : "prod", endpoints: null };
+  return { state: parsed.enabled === true ? "on" : "off", env: hasEnv ? env : "prod", endpoints };
+}
+
+/** "on" | "off" | "missing" | "invalid" (see readConfig). */
+export function configState(api) {
+  return readConfig(api).state;
 }
 
 /** True only when the Shoperks admin has switched the banner on for this live shop. */
@@ -90,24 +140,29 @@ export function toQuery(ctx) {
 }
 
 /** Beacon: shop and order only (SCOPE 6.2: px no longer sends amount, currency or code). */
-export function pxUrl(ctx) {
+export function pxUrl(ctx, apiBase = ENDPOINTS.prod.api) {
   if (!ctx.shop) return null;
   const qp = new URLSearchParams({ shop: ctx.shop });
   if (ctx.preview) {
     qp.set("preview", "1");
-    return `${API_BASE}/api/px?${qp}`;
+    return `${apiBase}/api/px?${qp}`;
   }
   if (!ctx.order) return null; // real page, order not known yet: plain icon until it is
   qp.set("order", ctx.order);
-  return `${API_BASE}/api/px?${qp}`;
+  return `${apiBase}/api/px?${qp}`;
 }
 
-export function buildUrls(ctx) {
+/**
+ * Banner URLs for an endpoints entry. `null` (no metafield yet, editor only): plain icon, no ping, and a
+ * portal link without order context, so nothing is sent to any API.
+ */
+export function buildUrls(ctx, endpoints = ENDPOINTS.prod) {
+  if (!endpoints) return { portalUrl: ENDPOINTS.prod.portal, logoUrl: ICON_URL };
   const query = toQuery(ctx);
   return {
-    portalUrl: query ? `${PORTAL_BASE}?${query}` : PORTAL_BASE,
+    portalUrl: query ? `${endpoints.portal}?${query}` : endpoints.portal,
     // The icon request doubles as the impression beacon / editor preview ping (302 to the icon).
-    logoUrl: pxUrl(ctx) ?? ICON_URL,
+    logoUrl: pxUrl(ctx, endpoints.api) ?? endpoints.icon,
   };
 }
 
@@ -121,13 +176,16 @@ export function previewNote(live) {
 function PerksBanner() {
   // Reading signal values during render subscribes this component to updates,
   // so the banner refreshes once order data or the metafield arrives.
-  const live = isEnabled(shopify);
+  const config = readConfig(shopify);
+  // Unknown env (or an unfilled staging entry): nothing, for buyers and in the editor.
+  if (config.state === "invalid") return null;
+  const live = config.state === "on";
   const ctx = collectContext(shopify);
   // Buyers: nothing unless explicitly live. Checkout editor: always, marked as a preview, so the
-  // merchant can place the block (and the icon request still sends the preview ping).
+  // merchant can place the block (and the icon request sends the preview ping once a config exists).
   if (!live && !ctx.preview) return null;
   const settings = read(shopify.settings) ?? {};
-  const { portalUrl, logoUrl } = buildUrls(ctx);
+  const { portalUrl, logoUrl } = buildUrls(ctx, config.endpoints);
 
   const title = settings.banner_title || "This is your shopping reward 🎁";
   const body =
