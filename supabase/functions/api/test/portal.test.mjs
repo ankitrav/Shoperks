@@ -65,3 +65,58 @@ test('ingest from link params: no invented amount or currency, no discount code'
   assert.equal('couponCode' in ing, false);
   assert.ok(calls.some((c) => c.path === '/offers'));
 });
+
+// Review M5: /offers no longer sends the code. The portal asks for the claim email and reveals it.
+const CLAIMED_NO_CODE = { dealId: 3, title: '15% off skincare', brand: { name: 'GlowLab', website: 'https://glow.example' }, validTill: '2027-01-01' };
+
+test('already claimed without a code: asks for the claim email, then reveals the coupon', async () => {
+  const { doc, calls } = await open('?pid=abc', {
+    '/offers': () => [200, { offers: [OFFER], pid: 'abc', claimed: CLAIMED_NO_CODE }],
+    '/claim': (b) => (b.email === 'buyer@x.io' ? [200, { ...CLAIMED_NO_CODE, code: 'GLOW15' }] : [404, { error: 'no_matching_claim' }]),
+  });
+  assert.match(doc.querySelector('.hero').textContent, /Enter the email you used/);
+  assert.doesNotMatch(doc.getElementById('claimed').textContent, /GLOW15/);
+  const form = doc.getElementById('reveal');
+  doc.getElementById('rem').value = 'wrong@x.io';
+  form.dispatchEvent(new doc.defaultView.Event('submit', { cancelable: true }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(doc.getElementById('rer').textContent, /does not match/);
+  const sent = calls.filter((c) => c.path === '/claim').at(-1).body;
+  assert.deepEqual(sent, { pid: 'abc', email: 'wrong@x.io', reveal: true }, 'reveal sends no consent, deal or name');
+  doc.getElementById('rem').value = 'buyer@x.io';
+  doc.getElementById('reveal').dispatchEvent(new doc.defaultView.Event('submit', { cancelable: true }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(doc.getElementById('claimed').textContent, /GLOW15/);
+  assert.equal(doc.getElementById('reveal'), null, 'form gone once the code is shown');
+});
+
+test('claim answered 409 already_have: shows the existing coupon with the earlier-order message', async () => {
+  const { doc } = await open('?pid=abc', {
+    '/offers': () => [200, { offers: [OFFER], pid: 'abc' }],
+    '/claim': () => [409, { error: 'already_have', claimed: CLAIMED }],
+  });
+  doc.querySelector('#grid button').click();
+  doc.getElementById('em').value = 'a@b.co';
+  doc.getElementById('cs').checked = true;
+  doc.getElementById('go').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(doc.querySelector('.hero').textContent, /earlier order/);
+  assert.match(doc.getElementById('claimed').textContent, /GLOW15/);
+});
+
+test('claim answered 429: a plain "wait and try again" message', async () => {
+  const { doc } = await open('?pid=abc', {
+    '/offers': () => [200, { offers: [OFFER], pid: 'abc' }],
+    '/claim': () => [429, { error: 'rate_limited' }],
+  });
+  doc.querySelector('#grid button').click();
+  doc.getElementById('em').value = 'a@b.co';
+  doc.getElementById('cs').checked = true;
+  doc.getElementById('go').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(doc.getElementById('er').textContent, /Too many tries/);
+});
+
+test('buyer-facing copy has no em dashes (review L8)', () => {
+  assert.doesNotMatch(HTML, /—/);
+});

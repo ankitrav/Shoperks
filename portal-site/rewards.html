@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shoperks — Your rewards</title>
+<title>Shoperks: Your rewards</title>
 <meta name="robots" content="noindex">
 <style>
 :root{--ink:#111827;--muted:#6b7280;--brand:#16a34a;--bg:#f8fafc;--card:#ffffff;--ring:#e5e7eb}
@@ -36,6 +36,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .dlg .x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px}
 .code{display:flex;gap:8px;align-items:center;justify-content:center;background:#f0fdf4;border:2px dashed var(--brand);border-radius:10px;padding:14px;font-size:20px;font-weight:800;letter-spacing:.06em}
 .err{color:#dc2626;font-size:13px}
+#reveal{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+#reveal label{font-size:13px;font-weight:600}
+#reveal input{width:100%;padding:10px;border:1px solid var(--ring);border-radius:8px;font-size:14px}
 footer{text-align:center;font-size:12px;color:var(--muted);padding:24px}
 footer a{color:var(--muted)}
 </style>
@@ -45,7 +48,7 @@ footer a{color:var(--muted)}
 <main>
 <div class="hero"><h2>🎁 You’ve unlocked rewards</h2><p>Thanks for your purchase! Pick one exclusive offer from our partner brands.</p></div>
 <div id="grid" class="grid" role="list"></div>
-<div id="empty" class="empty" hidden>No offers available right now — check back after your next purchase.</div>
+<div id="empty" class="empty" hidden>No offers available right now. Check back after your next purchase.</div>
 </main>
 <dialog id="dlg" aria-labelledby="dlgTitle"><div class="dlg" id="dlgBody"></div></dialog>
 <footer>© Shoperks Private Limited · <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a> · <a href="/rewards-privacy.html">Privacy</a></footer>
@@ -99,7 +102,7 @@ async function load(){
 function openClaim(o){
   track("deal_selected",{dealId:o.dealId,brandId:o.brand.id});
   const dlg=document.getElementById("dlg"), body=document.getElementById("dlgBody");
-  body.innerHTML='<h3 id="dlgTitle">'+esc(o.title)+' — '+esc(o.brand.name)+'</h3>'+
+  body.innerHTML='<h3 id="dlgTitle">'+esc(o.title)+' - '+esc(o.brand.name)+'</h3>'+
     '<div><label for="nm">Name</label><input id="nm" type="text" autocomplete="name"></div>'+
     '<div><label for="em">Email <span aria-hidden="true">*</span></label><input id="em" type="email" required autocomplete="email"></div>'+
     '<label class="consent"><input id="cs" type="checkbox"> <span>I agree to share my email with Shoperks to claim this coupon, and accept the <a href="/rewards-privacy.html" target="_blank">Privacy Policy</a> &amp; Terms. My details are never sold.</span></label>'+
@@ -118,7 +121,8 @@ function openClaim(o){
       const r=await fetch(API+"/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dealId:o.dealId,pid,email:em,name:nm,consent:true})});
       const d=await r.json();
       if(r.status===409 && d.error==="already_claimed" && d.claimed){ dlg.close(); showClaimed(d.claimed); return; }
-      if(!r.ok){er.textContent=d.error==="sold_out"?"Sorry, this offer is fully claimed. Try another!":"Sorry, this perk isn’t available right now.";body.querySelector("#go").disabled=false;return}
+      if(r.status===409 && d.error==="already_have" && d.claimed){ dlg.close(); showClaimed(d.claimed, "have"); return; }
+      if(!r.ok){er.textContent=errText(d.error);body.querySelector("#go").disabled=false;return}
       body.innerHTML='<h3 id="dlgTitle">🎉 Here’s your coupon</h3>'+
         '<div class="code"><span id="cd">'+esc(d.code)+'</span></div>'+
         '<button class="go" id="cp">Copy code</button>'+
@@ -130,11 +134,25 @@ function openClaim(o){
   };
 }
 
-// One reward per order: if this order already claimed, show that coupon instead of the offer list.
-function showClaimed(c){
+function errText(e){
+  if(e==="sold_out") return "Sorry, this offer is fully claimed. Try another!";
+  if(e==="rate_limited") return "Too many tries. Please wait a few minutes and try again.";
+  return "Sorry, this perk isn’t available right now.";
+}
+
+// One reward per order: if this order already claimed, show that claim instead of the offer list.
+// The code is only shown to the person who claimed it: /offers never sends it, so without a code we
+// ask for the email used to claim and fetch it with {reveal:true}.
+// kind "have": this email already holds this offer from an earlier order (this order is still open).
+function showClaimed(c, kind){
   const brand=c.brand||{};
   document.getElementById("empty").hidden=true;
-  document.querySelector(".hero").innerHTML='<h2>Your reward is ready</h2><p>You already claimed your reward for this order. Here is your coupon again.</p>';
+  const have=kind==="have";
+  document.querySelector(".hero").innerHTML=have
+    ?'<h2>You already have this offer</h2><p>You claimed this offer with an earlier order. Here is your coupon again.</p>'
+    :(c.code
+      ?'<h2>Your reward is ready</h2><p>You already claimed your reward for this order. Here is your coupon again.</p>'
+      :'<h2>Your reward is ready</h2><p>You already claimed your reward for this order. Enter the email you used to see your coupon again.</p>');
   const grid=document.getElementById("grid");
   grid.removeAttribute("role");
   grid.innerHTML='<div class="card" id="claimed" style="grid-column:1/-1;max-width:420px;margin:0 auto;width:100%">'+
@@ -145,6 +163,29 @@ function showClaimed(c){
     '</div>';
   const cp=document.getElementById("cpc");
   if(cp) cp.onclick=()=>{navigator.clipboard.writeText(c.code);cp.textContent="Copied"};
+  if(!c.code) addRevealForm(c);
+}
+
+function addRevealForm(c){
+  const card=document.getElementById("claimed");
+  const f=document.createElement("form");
+  f.id="reveal";
+  f.innerHTML='<label for="rem">Email used to claim</label><input id="rem" type="email" required autocomplete="email">'+
+    '<p class="err" id="rer" role="alert"></p><button id="rgo" type="submit">Show my coupon</button>';
+  card.appendChild(f);
+  f.onsubmit=async(ev)=>{
+    ev.preventDefault();
+    const em=f.querySelector("#rem").value.trim(), er=f.querySelector("#rer"), go=f.querySelector("#rgo");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){er.textContent="Please enter a valid email.";return}
+    er.textContent=""; go.disabled=true;
+    try{
+      const r=await fetch(API+"/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pid,email:em,reveal:true})});
+      const d=await r.json();
+      if(r.ok && d.code){ showClaimed(d); return; }
+      er.textContent=r.status===429?errText("rate_limited"):"That email does not match the claim for this order.";
+    }catch(e){ er.textContent="Something went wrong. Please try again."; }
+    go.disabled=false;
+  };
 }
 
 bootstrap();
