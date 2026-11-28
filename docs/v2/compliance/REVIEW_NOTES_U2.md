@@ -1,0 +1,63 @@
+# Update 2 review notes for Shopify App Review (WP23)
+
+Paste section 2 into "Testing instructions". Fill every `<...>` before submitting. Shoperks stays free; there are no charges to test.
+
+## 1. Before submitting (Shoperks side, not for the reviewer)
+- Two **production** development stores in Partner org 225802774, both with the live app installed:
+  - Store A (shows offers): `shoperks-dtpxf0et.myshopify.com`, visitor code `utwewm` (CLAUDE.md lesson 8), category Clothing, Shoperks banner placed on the Thank You page (re-add after every deploy: CLAUDE.md lesson 2), offers on, new Merchant Terms accepted.
+  - Store B (publishes offers): `<advertiser dev store>.myshopify.com`, visitor code `<code>`, Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days, **lift test turned off on this review offer** so every review order can claim a coupon, link mode `auto` confirmed by the probe.
+- Staff accounts for the reviewer on both stores without 2FA challenges (App Store requirement 4.5.5), or collaborator access as Shopify asks.
+- Supabase on Pro (CLAUDE.md lesson 5). Flags on: unique codes, targeting, reminders (with `EMAIL_PROVIDER=resend`), lift test.
+- One real non-demo brand also live (ROLLOUT_U1 H3), in case review uses a non-development store.
+- Screencast uploaded (SCREENCAST_U2.md).
+
+## 2. Testing instructions (paste)
+
+```
+What changed in this version
+- Brands can now publish their own offers. Shoperks creates single-use codes on the brand's store (optional write_discounts scope, asked only when "Publish offers" is turned on).
+- Rewards are confirmed against the real order before a code is given (read_orders, Level 1 protected customer data, no customer fields).
+- The coupon link can apply the code automatically on the brand's store. Buyers can ask for one optional reminder email before the code expires.
+- Brands see orders and codes used for their own offers. Shoperks is still free.
+
+Two test stores are used: Store A shows offers, Store B publishes them.
+Store A: https://shoperks-dtpxf0et.myshopify.com  (storefront password: utwewm)  admin: <staff login>
+Store B: https://<advertiser dev store>.myshopify.com  (storefront password: <code>)  admin: <staff login>
+Test card on both stores (Bogus Gateway): card number 1, any future expiry, any 3-digit CVV, any name.
+
+A. Showing offers (Store A)
+1. Open Store A admin > Apps > Shoperks. Home shows setup complete and "Offers on".
+2. Settings > Checkout > Customize > Thank you: the "Shoperks" app block is already placed. (If it is missing, Add app block > Shoperks > Save.)
+3. Open the Store A storefront, enter the password, add any product to the cart and check out with card 1.
+4. On the order confirmation page you will see the rewards banner. Click "View my rewards".
+5. The Shoperks rewards page (www.shoperks.in) lists offers from other brands, including the Store B offer, each with "Use within 21+ days". If you see "Confirming your order with the store...", wait a few seconds; it confirms the order with Store A first.
+6. Pick the Store B offer, enter any email you control, tick the required consent box. The reminder box is optional and unticked. Click Claim.
+7. Your single-use code is shown with "Use by <date>", a Copy button and "Shop now".
+
+B. Using the code (Store B)
+8. Click "Shop now". You land on the Store B storefront (password above) with the code already applied to the cart. Add a product and check out with card 1. The discount is shown at checkout.
+   (If the code is not applied for any reason, paste it at checkout with the Copy button.)
+9. Try the same code again on a second order: Shopify refuses it (single use).
+
+C. What the merchants see
+10. Store B admin > Apps > Shoperks > My offers > the offer: within about 10 minutes, "Codes used: 1" and "Orders from Shoperks: 1". Only totals; no buyer emails and no Store A name are shown (host stores appear by category only).
+11. Store A admin > Apps > Shoperks > Home: the claim appears as verified.
+
+D. Turning things off
+12. Store A > Shoperks > Settings: switch offers off and place another order: no banner. Switch back on.
+13. Store B > Shoperks > Settings: "Use my own offers' results" is an optional consent, off unless ticked; publishing works either way.
+14. Store B > offer form: "Coupon lift test" is on by default for new offers (about 1 in 20 views show the brand without a coupon, to measure the coupon's effect). It is off on this review offer so every test order can claim.
+
+Scopes
+- read_orders: confirm a reward comes from a real order before a single-use code is issued, and count orders on a brand's store that used a Shoperks code or link. Fields limited with include_fields; the landing page is reduced to our reference number before storage.
+- write_discounts (optional): create and remove Shoperks' own single-use codes for offers the merchant publishes.
+Privacy: GDPR webhooks (customers/data_request, customers/redact, shop/redact) are HMAC-verified. Buyer emails are typed by the buyer on www.shoperks.in after consent and are never shared with any store.
+Pricing: free. No charges, no billing screens.
+Contact: shoperks.tech@gmail.com
+```
+
+## 3. Likely reviewer questions (prepared answers)
+- **"Are partner offers on the Thank You page advertising (5.6.3)?"** The banner has no Shoperks branding, the merchant controls it fully (on/off, block brands and categories, approval mode) and the copy is framed as the store's thank-you reward. This version adds no new banner content (only an internal environment key).
+- **"Why do you email buyers?"** Only buyers who ticked a separate reminder box; one email per coupon; merchant consent in the Merchant Terms section 6 (API Terms 6.2.6); one-click unsubscribe.
+- **"Do you use order data for ML?"** No. Ranking is a fixed, hand-written formula. A brand's own results are used only with that brand's opt-in consent.
+- **"Why does the link carry a parameter?"** It is a random reference per offer view so the brand's order can be matched to the Shoperks offer; it carries no personal data.
