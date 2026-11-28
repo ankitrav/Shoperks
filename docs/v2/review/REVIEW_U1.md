@@ -139,3 +139,88 @@ Shopify follow-up (`docs/v2/TESTING.md`). M6, H2 and H3 are not code: the deploy
 `docs/v2/ROLLOUT_U1.md`, with H2 and H3 listed there as pre-submission blockers. The review tests moved to
 `supabase/functions/api/test/review_u1.db.test.mjs` (run by `scripts/test-all.sh`); all 14 pass. Details of each fix:
 `docs/v2/TESTING.md`, contract decisions 7 and 13 to 17.
+
+## Re-review (2026-11-28, independent reviewer)
+
+Scope: fixer commits `5780306` to `76e47c5` on `v2/integration`. Same guardrails as before. The only production
+access was one read-only `list_migrations` call on `uaokecumrzewyrtxzxov`.
+
+### New verdict: SHIP AFTER THE TWO NON-CODE BLOCKERS (H2, H3)
+
+The code fixes are real. Each one changes product code, not just a test. No new critical or high issue came from them.
+What still stops submission:
+- **H2** (WP0 checks on a real store). This now matters even more: with the strict opt-in rule, a wrong guess about
+  the metafield shape would hide the banner everywhere. That fails safe, but the product would do nothing.
+- **H3** (a real partner brand). Gating the banner does not cover "live shop, zero eligible offers". A real store
+  with only demo brands still shows the banner and links to an empty portal.
+
+Both are listed as blockers in `docs/v2/ROLLOUT_U1.md`. One medium residual is listed below (R1).
+
+### Verified test counts (my own end-to-end run, 09:29Z, logs `/tmp/shoperks-test-all.msjB`, exit 0, 0 skipped)
+
+| Suite | Before fixes | Now |
+|---|---|---|
+| backend | 93/93 | 111/111 |
+| api | 61/61 | 101/101 (includes the 14 review tests, now in the suite) |
+| extension | 14/14 | 19/19 |
+| ui | 39/39 screens, 19.5 KB | 39/39 screens, 19.5 KB |
+| e2e | 9/9 | 10/10 |
+
+### Were the review tests weakened?
+
+No. The 5 `BUG` tests (NULL brand category, NULL host category, currency disagreement, shop/redact v1 claims,
+cross-shop customers/redact) are unchanged and now pass. The `RISK` tests rewritten as `FIXED` assert the opposite
+of the old exposure, and assert it more strictly:
+- the code is absent from `/offers`, `/claim` returns a null code to another email, and `reveal` with another email returns 404;
+- the repeat buyer's allocation rows are checked exactly;
+- zero ingest rows and zero orphan impressions for unknown domains.
+
+Three tests stay `RISK` and still describe real exposures: fabricated orders, the `/px` preview spoof, and the v1
+second-claim 500 during the rollout window. One gap: the fabricated-order test passes no IP hash, so it never
+exercises the new limiter (see R1).
+
+### Finding by finding
+
+| # | Status | Evidence |
+|---|---|---|
+| H1 | Fixed | The extension is strictly opt-in (`configState` returns "on" only for `{"enabled":true}`; missing or unreadable means hidden). `fn_banner_state` defines live as installed, not redacted, has categories, and offers on. `/bootstrap` and `POST /onboarding/category` resync the metafield. Turning offers off writes the metafield first. Turning them on saves first, then writes, and reverts the save if the write fails. Both write orders fail toward hidden. The editor always renders a "Preview only" banner, and the icon still sends the preview ping. My trace found no path that shows the banner for a non-live shop, apart from the brief reinstall-after-redact window that `ROLLOUT_U1.md` already notes (the managed install opens the admin straight away, which rewrites the metafield to false). A live shop is hidden only when a metafield write failed, until the next admin open. That is safe. |
+| H2, H3 | Open (not code) | Pre-submission blockers in `ROLLOUT_U1.md`. |
+| M1 | Fixed | The trigger now uses `array_position(..., null)` plus `= any`, with a CHECK constraint on both tables. `hasValidCategories` runs before the overlap checks for brands and hosts. |
+| M2 | Fixed | `fn_offer_context` falls back to the shop currency. `fn_api_ingest` stores a currency even when no amount is given. The review test passes. |
+| M3 | Fixed | A trigger fills `host_shop_id` on every insert, including the v1 `fn_allocate_coupon` path. Old rows are backfilled. `fn_shop_redact` also matches by the store's orders, and does so before clearing the ingest payload. |
+| M4 | Fixed | A rejected refresh token now falls back to token exchange, once, under the lease. A GraphQL 401 triggers one forced exchange and a retry. The dead token is deleted. Tests cover it. |
+| M5 | Partly fixed | Code leak closed (see above). Volume limits added. Residual: see R1. |
+| M6 | Documented | Deploy order in `ROLLOUT_U1.md`. It matches my recommendation. |
+| L1 | Fixed | `customers/redact` is now limited to the requesting shop, and also matches `orders_to_redact` through their pids. |
+| L2 | Fixed | Privacy copy no longer says data requests are answered automatically. |
+| L3 | Fixed | `/px` and `/ingest` store nothing for unknown shops. The preview spoof is accepted as low risk. |
+| L4 | Fixed | New `already_have` status: the earlier order's code comes back, and this order stays unclaimed. |
+| L5 | Fixed, with a new low issue (R2) | Uninstall receipts dated before the shop's reinstall or last admin open are now ignored (see R2). |
+| L6, L7, L8, L10 | Fixed | Malformed `%` escape now returns 404. Daily metafield resync heals drift. No em dashes left in `rewards.html` or the admin screens. `supabase/config.toml` sets `verify_jwt = false`. |
+| L9 | Accepted | Tracked as a Built for Shopify follow-up. |
+
+### Migration 008 edited in place
+
+Safe. Production has only the three v1 migrations (`shoperks_core_schema`, `fn_allocate_coupon`,
+`fn_allocate_coupon_search_path`), so nothing from v2 has been applied. The edits use `drop function if exists` on
+the old signatures, and the grant list matches the new ones.
+
+My own probe on port 5439 (`/tmp/review_reapply.mjs`): v1 schema and seed, then 001 to 012, then 001 to 012 again.
+- The 47 function definitions and their ACLs come out identical (md5 of `pg_get_functiondef`).
+- No `fn_*` function is executable by `anon`.
+- Every table has RLS.
+
+Caveat: re-running a single early file on its own (for example 002, 008 or 010 without 012) brings back the
+pre-fix function bodies. Only re-apply the full ordered set.
+
+### New residual findings
+
+| # | Sev | Where | Scenario | Fix |
+|---|---|---|---|---|
+| R1 | Medium | `supabase/functions/api/lib/handlers.ts` `ipHashFrom` | The per-IP key uses the first `X-Forwarded-For` address. Proxies usually append the real IP after whatever the client sent, so an attacker who sends a different `X-Forwarded-For` on each request gets a fresh bucket each time. That makes the per-IP limits (20 claims, 120 ingests per hour) easy to bypass. The per-pid limits do not stop fabricated orders, because each fake order has its own pid. The limiter also fails open on DB errors (deliberate). Result: shared-code deals can still be drained with scripted claims until U2. Separately, Indian mobile carriers put many users behind shared IPs, so the per-IP caps may throttle real buyers at scale. | Key on `cf-connecting-ip` first (set by the edge and not client-controlled), or on the last hop the gateway appends. Verify on Supabase which header carries the real IP. Add a per-host daily claim cap tied to that host's impressions. |
+| R2 | Low | `supabase/migrations/20261128000008_v2_backend_rpc.sql` `fn_shop_uninstalled` | A real uninstall is ignored if any admin request updated `last_opened_at` after the uninstall time (for example the 5 s onboarding `/bootstrap` poll in flight), or because of clock skew between Shopify and the DB. The shop then stays marked installed and keeps its token until shop/redact 48 h later. The extension is gone, so buyers are not affected. | Compare against `last_opened_at - interval '2 minutes'`, or ignore only when the shop was reinstalled after the uninstall time. |
+| R3 | Low | `handleClaim` `reveal` | Without consent, anyone holding a pid can check whether a given email made that order's claim. This is rate-limited, but subject to R1. | Accept for U1, or answer 404 the same way for both cases and limit reveals per pid to a few. |
+| R4 | Low | `fn_api_px` | `/px` has no volume limit, so impressions can still be inflated for installed hosts with fake order ids (the same issue as L3 for installed shops). | Apply the same per-IP limit as `/ingest`. |
+
+The rollout order in `ROLLOUT_U1.md` is still valid. With H1 fixed, api v6 can ship right after the app deploy
+without emptying portals: banners stay hidden until each shop is live.
