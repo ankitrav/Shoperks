@@ -1,0 +1,15 @@
+{
+  "note": "Source list for scripts/consent-hash.mjs. One entry per (doc, version). Never edit a published text: add a new version. grants mirror t_legal_doc.grants (draft 014).",
+  "docs": [
+    { "doc": "host_terms", "version": "2026-12-01", "file": "texts/host_terms@2026-12-01.md",
+      "url": "https://www.shoperks.in/legal/host-terms-2026-12-01.html", "grants": { "customer_contact": true } },
+    { "doc": "advertiser_terms", "version": "2026-12-01", "file": "texts/advertiser_terms@2026-12-01.md",
+      "url": "https://www.shoperks.in/legal/advertiser-terms-2026-12-01.html", "grants": {} },
+    { "doc": "advertiser_learning_consent", "version": "2026-12-01", "file": "texts/advertiser_learning_consent@2026-12-01.txt",
+      "url": "https://www.shoperks.in/legal/advertiser-terms-2026-12-01.html#learning", "grants": { "advertiser_learning": true } },
+    { "doc": "buyer_claim_consent", "version": "2026-12-01", "file": "texts/buyer_claim_consent@2026-12-01.txt",
+      "url": "https://www.shoperks.in/rewards-privacy.html#claim-consent", "grants": {} },
+    { "doc": "buyer_reminder_consent", "version": "2026-12-01", "file": "texts/buyer_reminder_consent@2026-12-01.txt",
+      "url": "https://www.shoperks.in/rewards-privacy.html#reminder-consent", "grants": { "reminder_email": true } }
+  ]
+}
