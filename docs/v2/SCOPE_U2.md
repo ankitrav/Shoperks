@@ -17,7 +17,7 @@ Staging plan: `docs/v2/STAGING.md`.
 | Update 3 content | Billing (WP12) and payouts (WP13), both still blocked on pricing, plus buyer personalisation (legal review) and the advertiser "offer insights" page (needs volume). |
 | AI/ML rule | No model is trained or fitted on Shopify-derived data. Ranking is a fixed, hand-written formula (Section 1). The only data-adaptive term (an offer's own redemption rate) is used only for advertisers who gave written learning consent. |
 | Holdout | The requested "5% of orders see no offers" holdout cannot produce an advertiser report: a buyer who saw nothing can never be linked to an advertiser order (no cross-store identity, by design). Replaced by a **coupon lift test**: per opted-in offer, 5% of serves show the brand with a tracked link but no coupon; both arms are measured by the same landing-page token. If an order-level holdout is ever wanted, the banner is hidden by a rule the extension computes locally (Section 7). |
-| Validity | One Shopify discount per offer per serve week ("cohort"), so every buyer gets `validity_days` (14 to 30, default 14) to `validity_days + 7` days. Offers stop showing when fewer than 14 days are left. |
+| Validity | One Shopify discount per offer per serve week ("cohort"), so every buyer gets `validity_days` (14 to 30, default 21) to `validity_days + 7` days. Offers stop showing when fewer than 14 days are left. |
 | Unique codes | Issued only for host orders confirmed by the host's signed `orders/create` webhook, with a just-in-time Admin API lookup if the webhook is late. Closes review M5 (fabricated orders). |
 | Auto-apply | `https://{advertiser primary domain}/discount/{CODE}?redirect=%2F%3Fsp%3D{token}` when a daily probe shows the route works; otherwise plain link + copy code. Copy code is always shown. |
 | Email | Provider-agnostic sender with a mock; Resend recommended (free 3,000 per month, 100 per day). Separate, unticked reminder checkbox. Sent only for claims at hosts whose accepted terms grant customer contact (API Terms 6.2.6). |
@@ -108,7 +108,7 @@ Existing installs: adding a required scope means each merchant approves it on th
 Changes versus SCOPE 6.1 and UX 4.3, 4.4:
 - `POST /advertiser/enable` now requires `{acceptTerms:{version}, learningConsent:{version}|null}`. Terms acceptance is mandatory; learning consent is a separate, unticked checkbox (Section 6.1). Both stored in `t_legal_acceptance` with the Shopify staff user id from the ID token `sub`, timestamp and the document version (whose text hash is in `t_legal_doc`).
 - Reads `shop { primaryDomain { host } }` (no scope) into `t_shop_install.primary_domain`, then queues a discount link probe (5.1).
-- Offer form: no free "valid till" date. Fields: discount type and value, minimum spend (`redeemMinSubtotal`), title, total coupons, `validityDays` (14 to 30, default 14), end date (serving stops), optional code prefix, `liftTest` checkbox (default off, Section 7). The form shows discount guidance (4.3) and a plain sentence: "Every buyer gets at least {validityDays} days to use their code."
+- Offer form: no free "valid till" date. Fields: discount type and value, minimum spend (`redeemMinSubtotal`), title, total coupons, `validityDays` (14 to 30, default 21), end date (serving stops), optional code prefix, `liftTest` checkbox (default on, Section 7; the advertiser can untick it). The form shows discount guidance (4.3) and a plain sentence: "Every buyer gets at least {validityDays} days to use their code."
 - First offer of a brand is `pending_review`; Shoperks approves in SQL (SCOPE open question 4 still applies).
 - Advertisers without a Shoperks host role: the brand profile requires 1 to 3 categories (same taxonomy, same trigger).
 - `PUT /advertiser/brand` accepts `discountLinkForceCopy` (the advertiser can turn auto-apply off).
@@ -130,7 +130,7 @@ claim: fn_claim_offer_v2 voids stale codes of closed cohorts, then fn_claim_offe
 selection: for unique deals validTill := current cohort code_expires_at, availableCodes := codes left in it;
            no live cohort -> excluded ("no_codes")
 ```
-Buyer window: between `validity_days` and `validity_days + 7` days (default 14 to 21). Shopify cost: one extra discount per offer per week. Last cohort: `serve_until` = offer end date. Versioning rules of SCOPE 7.3 (value change = new version) still hold; each version has its own cohorts. Shared-code legacy deals keep their fixed `valid_till`.
+Buyer window: between `validity_days` and `validity_days + 7` days (default 21 to 28). Shopify cost: one extra discount per offer per week. Last cohort: `serve_until` = offer end date. Versioning rules of SCOPE 7.3 (value change = new version) still hold; each version has its own cohorts. Shared-code legacy deals keep their fixed `valid_till`.
 Acceptance adds: a claim in cohort 1 and a claim in cohort 2 get different codes with different expiries, each `>= now + validity_days`; after `serve_until`, unassigned cohort codes are void in the DB and deleted on the dev store; no claim ever receives a void code (concurrency test: 50 parallel claims across a cohort boundary).
 
 ### 3.5 WP10 Order webhooks, verified claims, redemption and token attribution (refresh of SCOPE 7.4)
@@ -297,7 +297,7 @@ https://{discount_link_host}/discount/{encodeURIComponent(CODE)}?redirect={encod
 - WhatsApp: out of scope.
 
 ### 5.3 Validity window
-- Advertiser picks `validityDays` 14 to 30 (default 14). Buyer window: `validityDays` to `validityDays + 7` days (cohorts, 3.4).
+- Advertiser picks `validityDays` 14 to 30 (default 21). Buyer window: `validityDays` to `validityDays + 7` days (cohorts, 3.4).
 - An offer is never shown with fewer than 14 days left (all offers, including legacy shared ones).
 - Shown clearly: portal offer card "Use within {validityDays}+ days"; after claim "Use by 15 Dec 2026 (17 days left)" in the buyer's locale with the date in words (no countdown timer: req 5.6.6 is about checkout, but we avoid timers everywhere); reminder email repeats it; advertiser form explains the rule in one sentence.
 
@@ -531,8 +531,8 @@ Migration file ownership prevents merge conflicts: 013 WP15, 014 WP8, 015 WP9, 0
 ---
 
 ## 13. Open questions for the founder (short)
-1. Default `validityDays` 14 (buyer gets 14 to 21 days) or 21 (21 to 28)? Spec uses 14.
-2. Lift test opt-in default off (spec) or on for every new offer?
+1. DECIDED by lead (2026-11-28): default `validityDays` 21 (buyer gets 21 to 28 days).
+2. DECIDED by lead (2026-11-28): lift test on by default for every new offer at 5 percent; advertisers can turn it off.
 3. OK to send reminder emails from `mail.shoperks.in` via Resend, and to pay for a lawyer review of L1 to L5 before U2 submission?
 4. Pricing (fee per redemption, host reward): still needed for Update 3 only.
 
