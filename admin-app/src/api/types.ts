@@ -51,8 +51,15 @@ export interface Bootstrap {
 
 export type BrandRule = 'allow' | 'block' | null;
 
-/** Reason codes the UI understands when visible=false. ASSUMPTION: exact strings. Unknown codes show "Not showing right now". */
-export type HiddenReason = 'blocked' | 'needs_ok' | 'category_blocked' | 'same_category' | 'no_category' | string;
+/**
+ * Reason codes when visible=false (server: hostBrandList in supabase/functions/api/lib/selection.ts, the same
+ * rules /offers uses). host_no_category: the store has not picked what it sells (no offers at all);
+ * currency_mismatch: the brand's offers are in another currency; no_live_offer: nothing claimable right now.
+ * Unknown codes show "Not showing right now".
+ */
+export type HiddenReason =
+  | 'blocked' | 'needs_ok' | 'category_blocked' | 'same_category' | 'no_category'
+  | 'host_no_category' | 'currency_mismatch' | 'no_live_offer' | string;
 
 export interface Brand {
   brandId: string;

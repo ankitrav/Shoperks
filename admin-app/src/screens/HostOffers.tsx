@@ -36,6 +36,10 @@ function status(reason: string | undefined, visible: boolean, rule: BrandRule): 
       return { tone: 'neutral', text: 'Hidden: a kind of shop you hid' };
     case 'no_category':
       return { tone: 'neutral', text: 'Hidden: shop type not set yet' };
+    case 'host_no_category':
+      return { tone: 'attention', text: 'Hidden until you pick what you sell' };
+    case 'no_live_offer':
+      return { tone: 'neutral', text: 'No offer running right now' };
     default:
       return { tone: 'neutral', text: 'Not showing right now' };
   }
