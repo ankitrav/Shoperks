@@ -137,19 +137,21 @@ test("GET/PUT /host/settings: defaults, partial update, validation, shopGid neve
     assert.equal(r.status, 400, JSON.stringify(bad));
     assert.equal(r.body.error, code);
   }
+  const writes = metafieldCalls.length;
   await call("PUT", "/host/settings", { maxOffers: 5, blockedCategories: [] });
-  assert.equal(metafieldCalls.length, 0, "no metafield write unless offersEnabled changes");
+  assert.equal(metafieldCalls.length, writes, "no metafield write unless offersEnabled is in the body");
 });
 
-test("PUT offersEnabled writes the $app:shoperks/config metafield exactly when it changes", async () => {
+test("PUT offersEnabled writes the $app:shoperks/config metafield (also when unchanged, review L7)", async () => {
+  metafieldCalls.length = 0;
   const off = await call("PUT", "/host/settings", { offersEnabled: false });
   assert.equal(off.body.offersEnabled, false);
   assert.deepEqual(metafieldCalls, [{ ownerId: "gid://shopify/Shop/1", namespace: "$app:shoperks", key: "config", type: "json", value: '{"enabled":false}' }]);
   await call("PUT", "/host/settings", { offersEnabled: false });
-  assert.equal(metafieldCalls.length, 1, "unchanged value: no write");
+  assert.equal(metafieldCalls.length, 2, "unchanged value is written again, so a past drift heals");
   assert.equal((await assertConsistent("offers off")).reason, "host_disabled");
   await call("PUT", "/host/settings", { offersEnabled: true });
-  assert.equal(metafieldCalls.at(-1)!.value, '{"enabled":true}');
+  assert.equal(metafieldCalls.at(-1)!.value, '{"enabled":true}', "category saved + offers on = live");
 });
 
 test("metafield failure: 502 and nothing saved (UI reverts its optimistic toggle)", async () => {
@@ -161,6 +163,20 @@ test("metafield failure: 502 and nothing saved (UI reverts its optimistic toggle
   const s = (await call("GET", "/host/settings")).body;
   assert.equal(s.offersEnabled, true);
   assert.equal(s.maxOffers, 5);
+});
+
+test("turning offers ON with a failing metafield: saved first, then reverted (502), banner never shows while off", async () => {
+  await call("PUT", "/host/settings", { offersEnabled: false });
+  metafieldFails = true;
+  const r = await call("PUT", "/host/settings", { offersEnabled: true, maxOffers: 3 });
+  metafieldFails = false;
+  assert.equal(r.status, 502);
+  const s = (await call("GET", "/host/settings")).body;
+  assert.equal(s.offersEnabled, false, "reverted");
+  assert.equal(s.maxOffers, 5, "the whole patch is reverted");
+  const back = await call("PUT", "/host/settings", { offersEnabled: true });
+  assert.equal(back.status, 200);
+  assert.equal(metafieldCalls.at(-1)!.value, '{"enabled":true}');
 });
 
 test("GET /host/brands: listable brands only, UI reason codes, consistent with /offers", async () => {

@@ -121,3 +121,45 @@ test("ciphertext is bound to its shop (row swap cannot decrypt)", async () => {
                     access_expires_at = now() + interval '1 hour' where shop_id = $2`, [shopId, s2]);
   await assert.rejects(service(new FakeShopify()).getAccessToken("second-shop.myshopify.com", s2));
 });
+
+// Review M4: a rejected refresh token must not lock the merchant out for 90 days.
+test("refresh rejected (invalid_grant) with an ID token: falls back to one token exchange", async () => {
+  const s5 = (await db.sessionUpsert("fifth-shop.myshopify.com")).shopId;
+  const fake = new FakeShopify();
+  const tok = await idToken({ dest: "https://fifth-shop.myshopify.com", iss: "https://fifth-shop.myshopify.com/admin" });
+  await service(fake).getAccessToken("fifth-shop.myshopify.com", s5, { idToken: tok });
+  await pool.query("update app_private.shop_token set access_expires_at = now() + interval '1 minute' where shop_id = $1", [s5]);
+  fake.failRefresh = true;
+  const t = await service(fake).getAccessToken("fifth-shop.myshopify.com", s5, { idToken: tok });
+  assert.equal(fake.calls.refresh, 1);
+  assert.equal(fake.calls.exchange, 2);
+  assert.equal(t.accessToken, "shpat_access_2");
+  // Background callers (no ID token) still surface the error instead of looping.
+  await pool.query("update app_private.shop_token set access_expires_at = now() + interval '1 minute' where shop_id = $1", [s5]);
+  await assert.rejects(service(fake).getAccessToken("fifth-shop.myshopify.com", s5),
+    (e: unknown) => e instanceof TokenUnavailableError && e.reason === "invalid_grant");
+});
+
+test("refresh rejected and exchange refused too: the dead token is deleted, lease released", async () => {
+  const s6 = (await db.sessionUpsert("sixth-shop.myshopify.com")).shopId;
+  const fake = new FakeShopify();
+  await service(fake).getAccessToken("sixth-shop.myshopify.com", s6, { idToken: "x" });
+  await pool.query("update app_private.shop_token set access_expires_at = now() + interval '1 minute' where shop_id = $1", [s6]);
+  fake.failRefresh = true;
+  fake.failExchange = true;
+  await assert.rejects(service(fake).getAccessToken("sixth-shop.myshopify.com", s6, { idToken: "x" }),
+    (e: unknown) => e instanceof TokenUnavailableError && e.reason === "invalid_subject_token");
+  assert.equal((await q<{ n: number }>(pool, "select count(*)::int n from app_private.shop_token where shop_id = $1", [s6]))[0].n, 0);
+  assert.equal((await q<{ n: number }>(pool, "select count(*)::int n from app_private.token_lease where shop_id = $1", [s6]))[0].n, 0);
+});
+
+test("forceExchange skips a fresh stored token (GraphQL said 401) and needs an ID token", async () => {
+  const s7 = (await db.sessionUpsert("seventh-shop.myshopify.com")).shopId;
+  const fake = new FakeShopify();
+  const first = await service(fake).getAccessToken("seventh-shop.myshopify.com", s7, { idToken: "x" });
+  const again = await service(fake).getAccessToken("seventh-shop.myshopify.com", s7, { idToken: "x", forceExchange: true });
+  assert.notEqual(again.accessToken, first.accessToken);
+  assert.equal(fake.calls.exchange, 2);
+  await assert.rejects(service(fake).getAccessToken("seventh-shop.myshopify.com", s7, { forceExchange: true }),
+    (e: unknown) => e instanceof TokenUnavailableError && e.reason === "no_id_token");
+});

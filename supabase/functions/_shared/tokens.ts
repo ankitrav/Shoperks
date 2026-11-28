@@ -42,6 +42,8 @@ const REFRESH_MARGIN_MS = 5 * 60 * 1000;
 const LEASE_SECONDS = 20;
 const WAIT_MS = 1000;
 const MAX_WAITS = 8;
+// Refresh answers that mean "this refresh token is dead" (not a transient error).
+const REFRESH_REJECTED = /^(invalid_grant|invalid_request|invalid_client|http_400|http_401|http_403)$/;
 
 interface TokenResponse {
   access_token: string;
@@ -144,6 +146,16 @@ export class TokenService {
     });
   }
 
+  /** Token exchange; if Shopify refuses it too, the dead stored token is deleted. Caller holds the lease. */
+  private async exchangeOrDrop(shop: string, shopId: number, idToken: string): Promise<TokenResponse> {
+    try {
+      return await this.exchangeRaw(shop, idToken);
+    } catch (e) {
+      if (e instanceof TokenUnavailableError) await this.d.db.deleteToken(shopId).catch(() => {});
+      throw e;
+    }
+  }
+
   /** Refresh with the stored refresh token. Caller must hold the lease. */
   private refreshRaw(shop: string, refreshToken: string): Promise<TokenResponse> {
     return this.post(shop, {
@@ -161,12 +173,17 @@ export class TokenService {
    *   changed, or refresh token expired); else refresh with the refresh token.
    * - background callers (no ID token) can only refresh.
    */
-  async getAccessToken(shop: string, shopId: number, opts: { idToken?: string; requiredScopes?: string; force?: boolean } = {}):
-    Promise<AccessToken> {
+  async getAccessToken(
+    shop: string, shopId: number,
+    opts: { idToken?: string; requiredScopes?: string; force?: boolean; forceExchange?: boolean } = {},
+  ): Promise<AccessToken> {
+    // forceExchange (needs an ID token): the stored access token was rejected (GraphQL 401), so skip
+    // the stored and refreshed tokens and exchange the ID token for a new one.
+    if (opts.forceExchange && !opts.idToken) throw new TokenUnavailableError("no_id_token");
     const required = opts.requiredScopes ?? "";
     for (let attempt = 0; attempt <= MAX_WAITS; attempt++) {
       const current = await this.d.db.getToken(shopId);
-      if (!opts.force && this.fresh(current, required)) {
+      if (!opts.force && !opts.forceExchange && this.fresh(current, required)) {
         const { access } = await this.decrypt(current!);
         return { accessToken: access, scopes: current!.scopes, expiresAt: current!.accessExpiresAt };
       }
@@ -179,18 +196,27 @@ export class TokenService {
       try {
         // Re-read under the lease: another holder may have just stored a fresh token.
         const t = await this.d.db.getToken(shopId, false);
-        if (!opts.force && this.fresh(t, required)) {
+        if (!opts.force && !opts.forceExchange && this.fresh(t, required)) {
           const { access } = await this.decrypt(t!);
           return { accessToken: access, scopes: t!.scopes, expiresAt: t!.accessExpiresAt };
         }
         const refreshUsable = t && t.refreshExpiresAt.getTime() - this.d.now() > REFRESH_MARGIN_MS;
         const scopesChanged = t ? missingScopes(t.scopes, required).length > 0 : true;
         let r: TokenResponse;
-        if (opts.idToken && (!t || !refreshUsable || scopesChanged)) {
+        if (opts.idToken && opts.forceExchange) {
+          r = await this.exchangeOrDrop(shop, shopId, opts.idToken);
+        } else if (opts.idToken && (!t || !refreshUsable || scopesChanged)) {
           r = await this.exchangeRaw(shop, opts.idToken);
         } else if (t && refreshUsable) {
           const { refresh } = await this.decrypt(t);
-          r = await this.refreshRaw(shop, refresh);
+          try {
+            r = await this.refreshRaw(shop, refresh);
+          } catch (e) {
+            // Refresh token rejected (revoked, or a reinstall issued new tokens elsewhere). With an ID
+            // token in hand, fall back to token exchange once instead of failing for up to 90 days (M4).
+            if (!opts.idToken || !(e instanceof TokenUnavailableError) || !REFRESH_REJECTED.test(e.reason)) throw e;
+            r = await this.exchangeOrDrop(shop, shopId, opts.idToken);
+          }
         } else {
           throw new TokenUnavailableError(t ? "refresh_token_expired" : "no_token");
         }

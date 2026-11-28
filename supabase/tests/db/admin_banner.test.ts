@@ -1,0 +1,158 @@
+// Review H1, L6, L7, M4: the Thank You banner is strictly opt-in. The admin writes the
+// $app:shoperks/config metafield {"enabled":true} only while the shop is live (category saved, offers
+// on, installed) and {"enabled":false} otherwise; /bootstrap re-syncs it. Real local DB, fake Shopify.
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import pg from "pg";
+import { BackendDb } from "../../functions/_shared/db.ts";
+import { TokenService } from "../../functions/_shared/tokens.ts";
+import { type AdminDeps, handleAdmin } from "../../functions/admin/handler.ts";
+import { FAKE_API_KEY, FAKE_SECRET, FakeShopify, idToken, testKey } from "../lib/fixtures.ts";
+import { newPool, pgRpc, q, resetDb } from "../lib/pg.ts";
+
+let pool: pg.Pool;
+let db: BackendDb;
+let fake: FakeShopify;
+let deps: AdminDeps;
+let writes: string[] = [];
+let failWrites = false;
+let n = 0;
+let shop = "";
+
+before(async () => {
+  await resetDb({ seed: false });
+  pool = newPool(10);
+  db = new BackendDb(pgRpc(pool));
+});
+after(async () => { await pool?.end(); });
+
+beforeEach(async () => {
+  shop = `banner-${++n}.myshopify.com`;
+  writes = [];
+  failWrites = false;
+  fake = new FakeShopify();
+  const fetch = async (url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (url.includes("/graphql.json") && String(body.query).includes("metafieldsSet")) {
+      const token = new Headers(init?.headers).get("X-Shopify-Access-Token") ?? "";
+      if (fake.revoked.has(token)) return new Response("{}", { status: 401 });
+      if (!failWrites) writes.push(...body.variables.metafields.map((m: { value: string }) => m.value));
+      return Response.json({ data: { metafieldsSet: { metafields: [], userErrors: failWrites ? [{ message: "nope" }] : [] } } });
+    }
+    return fake.fetch(url, init);
+  };
+  const svc = new TokenService({ db, key: await testKey(), clientId: FAKE_API_KEY, clientSecret: FAKE_SECRET, fetch });
+  deps = { db, tokens: async () => svc, apiKey: FAKE_API_KEY, apiSecret: FAKE_SECRET, fetch };
+});
+
+async function call(method: string, path: string, body?: unknown) {
+  const tok = await idToken({ dest: `https://${shop}`, iss: `https://${shop}/admin` });
+  const r = await handleAdmin(new Request(`http://x/functions/v1/admin${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${tok}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), deps);
+  return { status: r.status, body: await r.json() };
+}
+const OFF = '{"enabled":false}';
+const ON = '{"enabled":true}';
+const shopId = async () => Number((await q<{ id: string }>(pool, "select id from t_shop_install where shop_domain = $1", [shop]))[0].id);
+
+test("fresh install: first /bootstrap writes enabled:false (no category), the second writes nothing", async () => {
+  assert.equal((await call("GET", "/bootstrap")).status, 200);
+  assert.deepEqual(writes, [OFF]);
+  await call("GET", "/bootstrap");
+  assert.deepEqual(writes, [OFF], "already in sync: no Shopify call on every poll");
+});
+
+test("saving the first category turns the banner on; Skip (no category) keeps it hidden", async () => {
+  await call("GET", "/bootstrap");
+  await call("POST", "/onboarding/complete");               // "Skip for now" then finish: still no category
+  await call("GET", "/bootstrap");
+  assert.deepEqual(writes, [OFF]);
+  const r = await call("POST", "/onboarding/category", { categories: ["beauty_skincare"] });
+  assert.deepEqual(r.body, { ok: true, step: 3 });
+  assert.deepEqual(writes, [OFF, ON]);
+});
+
+test("existing v1 install (row with no categories, never synced): hidden on first admin open", async () => {
+  await pool.query("insert into t_shop_install (shop_domain, currency) values ($1, 'INR')", [shop]);
+  await call("GET", "/bootstrap");
+  assert.deepEqual(writes, [OFF]);
+});
+
+test("live shop that was never synced (or synced long ago, or reinstalled) is re-synced on /bootstrap", async () => {
+  await pool.query("insert into t_shop_install (shop_domain, currency, categories) values ($1, 'INR', '{gifts}')", [shop]);
+  await call("GET", "/bootstrap");
+  assert.deepEqual(writes, [ON]);
+  await pool.query("update t_shop_install set banner_synced_at = now() - interval '2 days' where shop_domain = $1", [shop]);
+  await call("GET", "/bootstrap");
+  assert.deepEqual(writes, [ON, ON], "daily heal");
+  // Uninstall then reinstall: the metafield may be gone, so write again.
+  await db.shopUninstalled(shop);
+  await call("GET", "/bootstrap");
+  assert.deepEqual(writes, [ON, ON, ON]);
+});
+
+test("offers switched on with no category writes enabled:false; with a category, enabled:true", async () => {
+  await call("GET", "/bootstrap");
+  await call("PUT", "/host/settings", { offersEnabled: false });
+  await call("PUT", "/host/settings", { offersEnabled: true });
+  assert.deepEqual(writes, [OFF, OFF, OFF], "no category: never on");
+  await call("POST", "/onboarding/category", { categories: ["gifts"] });
+  assert.equal(writes.at(-1), ON);
+  await call("PUT", "/host/settings", { offersEnabled: false });
+  assert.equal(writes.at(-1), OFF);
+  await call("POST", "/onboarding/category", { categories: ["pets"] });
+  assert.equal(writes.at(-1), OFF, "changing categories while off keeps it off");
+});
+
+test("category saved but the metafield write fails: 200, banner stays hidden, next /bootstrap fixes it", async () => {
+  await call("GET", "/bootstrap");
+  failWrites = true;
+  const r = await call("POST", "/onboarding/category", { categories: ["gifts"] });
+  assert.equal(r.status, 200);
+  failWrites = false;
+  assert.deepEqual(writes, [OFF]);
+  await call("GET", "/bootstrap");
+  assert.deepEqual(writes, [OFF, ON]);
+});
+
+test("L7: metafield written but the settings save failed: /bootstrap sees the drift and rewrites", async () => {
+  await call("GET", "/bootstrap");
+  await call("POST", "/onboarding/category", { categories: ["gifts"] });
+  // Simulate: the metafield says on, the DB never recorded offers off/on consistently.
+  await pool.query("update t_shop_install set banner_synced = false where shop_domain = $1", [shop]);
+  await call("GET", "/bootstrap");
+  assert.equal(writes.at(-1), ON);
+  assert.equal((await q<{ b: boolean }>(pool, "select banner_synced b from t_shop_install where shop_domain = $1", [shop]))[0].b, true);
+});
+
+test("M4: GraphQL 401 (stored token revoked) triggers one token exchange and the write succeeds", async () => {
+  await call("GET", "/bootstrap");                           // stores shpat_access_1
+  await call("POST", "/onboarding/category", { categories: ["gifts"] });
+  fake.revoked.add("shpat_access_1");
+  const r = await call("PUT", "/host/settings", { offersEnabled: false });
+  assert.equal(r.status, 200);
+  assert.equal(writes.at(-1), OFF);
+  assert.equal(fake.calls.exchange, 2);
+  assert.equal((await q<{ n: number }>(pool, "select count(*)::int n from app_private.shop_token where shop_id = $1", [await shopId()]))[0].n, 1);
+});
+
+test("L6: a malformed %-escape in a path parameter is a 404, not an uncaught exception", async () => {
+  await call("GET", "/bootstrap");
+  const r = await call("PUT", "/host/brands/%E0%A4%A", { rule: "block" });
+  assert.equal(r.status, 404);
+  assert.equal(r.body.error, "not_found");
+});
+
+test("L5: a late app/uninstalled triggered before the latest admin open is ignored", async () => {
+  await call("GET", "/bootstrap");
+  const old = new Date(Date.now() - 3600_000).toISOString();
+  assert.equal(await db.shopUninstalled(shop, old), null);
+  const s = await q<{ u: boolean }>(pool, "select uninstalled_at is not null u from t_shop_install where shop_domain = $1", [shop]);
+  assert.equal(s[0].u, false);
+  assert.equal((await q<{ n: number }>(pool, "select count(*)::int n from app_private.shop_token where shop_id = $1", [await shopId()]))[0].n, 1);
+  // A real one (after the last open) still works.
+  assert.equal(await db.shopUninstalled(shop, new Date(Date.now() + 1000).toISOString()), await shopId());
+});

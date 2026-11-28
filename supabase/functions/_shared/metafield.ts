@@ -1,8 +1,8 @@
 // Shop-level settings metafield read by the Thank You extension (no network access there).
 // Contract agreed with builder B: namespace "$app:shoperks", key "config", type json,
-// value {"enabled": boolean}. A missing metafield means "on".
-// For WP4 PUT /host/settings: call setConfigMetafield(ctx.graphql, shopGid, offersEnabled) when
-// offersEnabled changes.
+// value {"enabled": boolean}. Strictly opt-in (review H1): the banner shows only for {"enabled": true};
+// a missing or unreadable metafield means hidden. admin/host.ts writes true only while the shop is live
+// (category saved, offers on) and re-syncs it on /bootstrap (writeBanner, syncBanner).
 
 export const CONFIG_METAFIELD = { namespace: "$app:shoperks", key: "config", type: "json" } as const;
 

@@ -10,10 +10,10 @@
 import type { BackendDb } from "../_shared/db.ts";
 import { errorJson, json, logError, subPath } from "../_shared/http.ts";
 import { bearerToken, IdTokenError, verifyIdToken } from "../_shared/idtoken.ts";
-import { SHOP_PROFILE_QUERY, shopifyGraphql } from "../_shared/shopify.ts";
+import { SHOP_PROFILE_QUERY, ShopifyGraphqlError, shopifyGraphql } from "../_shared/shopify.ts";
 import type { FetchFn, TokenService } from "../_shared/tokens.ts";
 import { missingScopes } from "../_shared/tokens.ts";
-import { hostRoutes } from "./host.ts";
+import { hostRoutes, syncBanner } from "./host.ts";
 
 export interface AdminDeps {
   db: BackendDb;
@@ -35,7 +35,7 @@ export interface AdminContext {
   session: { shopId: number; reinstalled: boolean; hasProfile: boolean };
   deps: AdminDeps;
   /** Lazily obtains (exchanging or refreshing if needed) an access token for Admin API calls. */
-  accessToken: () => Promise<string>;
+  accessToken: (forceExchange?: boolean) => Promise<string>;
   // deno-lint-ignore no-explicit-any
   graphql: <T = any>(query: string, variables?: Record<string, unknown>) => Promise<T>;
   body: () => Promise<Record<string, unknown>>;
@@ -69,6 +69,9 @@ export async function bootstrapRoute(ctx: AdminContext): Promise<Response> {
       logError("bootstrap shop profile failed", e, { shopId: ctx.shopId });
     }
   }
+  // Banner opt-in metafield (review H1, L7): re-synced on every first open, after a reinstall, when the
+  // live state changed outside the admin, or once a day. Best effort; never blocks the dashboard.
+  await syncBanner(ctx);
   const data = await db.adminBootstrap(ctx.shopId);
   const granted = String(data.grantedScopes ?? "");
   const { token: _token, grantedScopes: _g, ...rest } = data;
@@ -97,7 +100,13 @@ function match(method: string, path: string, table: Record<string, Route>): { ro
     const names: string[] = [];
     const re = new RegExp("^" + pattern.replace(/:([a-zA-Z]+)/g, (_s, n) => { names.push(n); return "([^/]+)"; }) + "$");
     const hit = re.exec(path);
-    if (hit) return { route, params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(hit[i + 1])])) };
+    if (hit) {
+      try {
+        return { route, params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(hit[i + 1])])) };
+      } catch {
+        return null; // malformed %-escape: 404, not an uncaught exception (review L6)
+      }
+    }
   }
   return null;
 }
@@ -141,10 +150,10 @@ export async function handleAdmin(req: Request, deps: AdminDeps, table: Record<s
   try {
     const session = await deps.db.sessionUpsert(verified.shop);
     let cached: string | null = null;
-    const accessToken = async () => {
-      if (cached) return cached;
+    const accessToken = async (forceExchange = false) => {
+      if (cached && !forceExchange) return cached;
       const t = await (await deps.tokens()).getAccessToken(verified.shop, session.shopId, {
-        idToken: verified.raw, requiredScopes: deps.requiredScopes ?? "",
+        idToken: verified.raw, requiredScopes: deps.requiredScopes ?? "", forceExchange,
       });
       cached = t.accessToken;
       return cached;
@@ -152,8 +161,16 @@ export async function handleAdmin(req: Request, deps: AdminDeps, table: Record<s
     const ctx: AdminContext = {
       req, url, shop: verified.shop, shopId: session.shopId, idToken: verified.raw, deps, session,
       accessToken,
-      graphql: async (query, variables = {}) =>
-        shopifyGraphql(verified.shop, await accessToken(), query, variables, { fetch: deps.fetch }),
+      graphql: async (query, variables = {}) => {
+        try {
+          return await shopifyGraphql(verified.shop, await accessToken(), query, variables, { fetch: deps.fetch });
+        } catch (e) {
+          // Stored token revoked (reinstall with a lost uninstall webhook, or revoked by Shopify): get a
+          // new one by token exchange with this request's ID token, once, and retry (review M4).
+          if (!(e instanceof ShopifyGraphqlError) || e.status !== 401) throw e;
+          return await shopifyGraphql(verified.shop, await accessToken(true), query, variables, { fetch: deps.fetch });
+        }
+      },
       body: async () => {
         const raw = await req.text();
         if (raw.length > MAX_BODY) throw new Error("body_too_large");

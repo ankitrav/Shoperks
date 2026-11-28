@@ -75,6 +75,47 @@ async function shopGid(ctx: AdminContext, stored: unknown): Promise<string> {
   return d.shop.id;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Banner on/off (review H1). The Thank You banner is strictly opt-in: it renders only when the
+// $app:shoperks/config metafield says {"enabled":true}. That is written only while the shop is live
+// (category saved, offers on, installed), and {"enabled":false} otherwise. A missing metafield (every
+// v1 install until its merchant opens the new admin) means hidden.
+// ---------------------------------------------------------------------------------------------
+export interface BannerState {
+  live: boolean;
+  hasCategories: boolean;
+  offersEnabled: boolean;
+  shopGid: string | null;
+  needsSync: boolean;
+}
+
+export async function bannerState(ctx: AdminContext): Promise<BannerState> {
+  return (await rpcJson(ctx, "fn_banner_state", { p_shop_id: ctx.shopId })) as unknown as BannerState;
+}
+
+/** Writes the metafield (throws on failure) and records what was written. */
+export async function writeBanner(ctx: AdminContext, enabled: boolean, gid: string | null): Promise<void> {
+  await setConfigMetafield(ctx.graphql, await shopGid(ctx, gid), enabled);
+  await ctx.deps.db.rpc("fn_banner_synced", { p_shop_id: ctx.shopId, p_enabled: enabled });
+}
+
+/**
+ * Best effort: makes the metafield match the shop's live state when it may differ (state changed, never
+ * written, reinstall, or older than a day). Used by /bootstrap and onboarding; never throws.
+ * Returns the live state.
+ */
+export async function syncBanner(ctx: AdminContext, force = false): Promise<boolean | null> {
+  try {
+    const st = await bannerState(ctx);
+    if (!st) return null;
+    if (force || st.needsSync) await writeBanner(ctx, st.live, st.shopGid);
+    return st.live;
+  } catch (e) {
+    logError("banner metafield sync failed", e, { shopId: ctx.shopId });
+    return null;
+  }
+}
+
 async function loadBrands(ctx: AdminContext) {
   const c = (await rpcJson(ctx, "fn_host_brand_context", { p_shop_id: ctx.shopId })) as unknown as HostBrandContext;
   return hostBrandList(c);
@@ -96,6 +137,9 @@ export const hostRoutes: Record<string, Route> = {
     }
     const r = await rpcJson(ctx, "fn_onboarding_set_categories", { p_shop_id: ctx.shopId, p_categories: cats });
     if (r.error) return errorJson(String(r.error), 400);
+    // First category saved (and offers on): the shop goes live, so the banner may now show. If the write
+    // fails the banner stays hidden (safe) and the next /bootstrap (polled every 5 s in onboarding) retries.
+    await syncBanner(ctx);
     return json({ ok: true, step: r.step });
   },
 
@@ -114,12 +158,22 @@ export const hostRoutes: Record<string, Route> = {
     const v = validateSettingsPatch(body);
     if ("error" in v) return errorJson(v.error, 400);
     const current = await rpcJson(ctx, "fn_host_settings_get", { p_shop_id: ctx.shopId });
+    if (!("offersEnabled" in v.patch)) {
+      const r = await rpcJson(ctx, "fn_host_settings_put", { p_shop_id: ctx.shopId, p_patch: v.patch });
+      if (r.error) return errorJson(String(r.error), 400);
+      return json(publicSettings(r));
+    }
     // On/off reaches the banner only through the $app:shoperks/config metafield (the extension has no
-    // network access). Write it BEFORE saving, so a failed write leaves both sides unchanged and the UI
-    // reverts its optimistic toggle.
-    if ("offersEnabled" in v.patch && v.patch.offersEnabled !== current.offersEnabled) {
+    // network access). The order of the two writes keeps the safe side: the banner may be hidden while
+    // offers are on, never shown while offers are off.
+    //   off: metafield {"enabled":false} FIRST; if that fails, 502 and nothing is saved.
+    //   on:  save FIRST, then {"enabled": live} (false while there is no category); if the metafield
+    //        fails, the patch is reverted and the answer is 502, so the UI reverts its optimistic toggle.
+    // The metafield is written even when the value looks unchanged, so a past drift heals (review L7).
+    const turnOn = v.patch.offersEnabled === true;
+    if (!turnOn) {
       try {
-        await setConfigMetafield(ctx.graphql, await shopGid(ctx, current.shopGid), v.patch.offersEnabled as boolean);
+        await writeBanner(ctx, false, current.shopGid as string | null);
       } catch (e) {
         logError("metafield write failed", e, { shopId: ctx.shopId });
         return errorJson("metafield_failed", 502);
@@ -127,6 +181,18 @@ export const hostRoutes: Record<string, Route> = {
     }
     const r = await rpcJson(ctx, "fn_host_settings_put", { p_shop_id: ctx.shopId, p_patch: v.patch });
     if (r.error) return errorJson(String(r.error), 400);
+    if (turnOn) {
+      const st = await bannerState(ctx);
+      try {
+        await writeBanner(ctx, st.live, st.shopGid ?? (current.shopGid as string | null));
+      } catch (e) {
+        logError("metafield write failed", e, { shopId: ctx.shopId });
+        const revert: Json = {};
+        for (const k of Object.keys(v.patch)) revert[k] = current[k];
+        await rpcJson(ctx, "fn_host_settings_put", { p_shop_id: ctx.shopId, p_patch: revert });
+        return errorJson("metafield_failed", 502);
+      }
+    }
     return json(publicSettings(r));
   },
 

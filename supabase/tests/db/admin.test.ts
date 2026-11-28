@@ -55,7 +55,7 @@ test("first /bootstrap: creates shop, exchanges token, stores profile, returns c
   assert.equal(r.status, 200);
   const b = await r.json();
   assert.equal(fake.calls.exchange, 1);
-  assert.equal(fake.calls.graphql, 1);
+  assert.equal(fake.calls.graphql, 2, "shop profile + banner metafield {enabled:false} (no category yet, review H1)");
   assert.deepEqual(b.shop, { domain: SHOP, name: "Test Shop", currency: "INR", timezone: "Asia/Kolkata", categories: [] });
   assert.equal(b.health, "not_added");
   assert.deepEqual(b.roles, { host: true, advertiser: false });
