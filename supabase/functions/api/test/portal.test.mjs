@@ -118,5 +118,5 @@ test('claim answered 429: a plain "wait and try again" message', async () => {
 });
 
 test('buyer-facing copy has no em dashes (review L8)', () => {
-  assert.doesNotMatch(HTML, /—/);
+  assert.doesNotMatch(HTML, /\u2014/);
 });

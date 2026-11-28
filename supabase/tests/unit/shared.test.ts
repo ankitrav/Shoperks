@@ -129,5 +129,5 @@ test("supabase/config.toml turns verify_jwt off for every function that authenti
   for (const fn of ["api", "gdpr", "webhooks", "admin", "jobs"]) {
     assert.match(toml, new RegExp(`\\[functions\\.${fn}\\]\\s*\\nverify_jwt = false`), fn);
   }
-  assert.doesNotMatch(toml, /—/);
+  assert.doesNotMatch(toml, /\u2014/);
 });
