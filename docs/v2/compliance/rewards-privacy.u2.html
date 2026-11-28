@@ -1,0 +1,76 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shoperks | Privacy Policy</title><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:720px;margin:0 auto;padding:32px 20px;line-height:1.7;color:#111827}h1{font-size:24px}h2{font-size:18px;margin-top:24px}p,li{font-size:14px;color:#374151}table{border-collapse:collapse;font-size:14px}td,th{border:1px solid #e5e7eb;padding:6px 8px;text-align:left;vertical-align:top}</style></head><body>
+<!--
+  DRAFT for Shoperks v2 Update 2 (WP23). Not published. Replaces portal-site/rewards-privacy.html (the U1 draft)
+  when Update 2 is released, after legal review (docs/v2/compliance/LEGAL_REVIEW.md). Diff and reasons:
+  docs/v2/compliance/PRIVACY_DIFF.md. The anchors #claim-consent and #reminder-consent are the URLs stored
+  in t_legal_doc for the buyer consent texts; keep them.
+-->
+<h1>Shoperks Privacy Policy</h1>
+<p>Effective: [date of the Update 2 release] · SHOPERKS PRIVATE LIMITED (CIN U62011DL2025PTC451768), New Delhi, India. Website: https://www.shoperks.in</p>
+
+<h2>Who this covers</h2>
+<p>Shoppers who open the Shoperks rewards page after buying from a participating store, and merchants who install the Shoperks app on Shopify, either to show offers on their store or to publish their own offers.</p>
+<p>For the email you give us on the rewards page, Shoperks decides why and how it is used (in India's Digital Personal Data Protection Act 2023, Shoperks is the "data fiduciary"). For data that comes from a merchant's Shopify store, we use it only to provide the app to that merchant, as agreed in our Merchant Terms.</p>
+
+<h2>What we collect</h2>
+<ul>
+<li><b>From the thank-you banner on a store's order confirmation page:</b> the store's domain and the order number when the banner is shown, and the order total and currency when you open the rewards page. The banner does not collect anything you type, and we never receive your name, email, phone, address or payment details from Shopify.</li>
+<li><b>From you on the rewards page, only after you tick the consent box:</b> your email (and your name, if you choose to give it), used only to give you the coupon you picked, to show it to you again if you come back, and to stop the same coupon being claimed twice. We keep a one-way hash of your email for that check.</li>
+<li id="reminder-consent"><b>If you also tick "Email me one reminder":</b> we use the same email to send you one reminder before that coupon expires. One email per coupon, never more. Nothing else is sent to you, and the reminder never names the store you bought from.</li>
+<li><b>Order checks with the store you bought from:</b> before we give you a single-use code, we ask that store, through Shopify, to confirm the order exists. We receive the order id, time, total, currency and payment status. This stops fake claims.</li>
+<li><b>Shop links and reference numbers:</b> each offer shown to you gets a random reference number. When you follow the link to the brand's store, the link carries that number and may apply your code automatically. When that brand's store tells us about an order, we keep only the reference number from the page you landed on, not the full address. The number contains no personal information; it lets the brand see how many orders came from Shoperks.</li>
+<li><b>Some offers are part of a short test:</b> about 1 in 20 times a brand's offer is shown, you may see the brand with a link but without a coupon. This lets the brand measure how much its coupon helps. It does not use any information about you.</li>
+<li><b>From merchants who install the app:</b> the shop's domain, name, currency, time zone and primary web address, the categories and settings the merchant chooses, and the Shopify staff user id of the person who accepts our terms (not their name or email). Shopify gives the app an access token for the shop; we store it encrypted and use it only to run the app.</li>
+<li><b>From brands that publish offers:</b> details of orders on their own store needed to count results: order id, time, total, currency, payment status, cancellations, refunds and discount codes used. No buyer names, emails, phone numbers or addresses.</li>
+<li><b>Usage counts:</b> how many times the banner was shown, the rewards page was opened, offers were shown, coupons were claimed and used, and reminders were sent, so merchants and brands can see results.</li>
+</ul>
+
+<h2>What we do not do</h2>
+<ul>
+<li>We never sell personal data.</li>
+<li>We never share your email with partner brands or with the store you bought from. Brands see only totals for their own offers, never which store showed their offer and never who claimed it.</li>
+<li>We don't build a profile of you, we don't track you across the web, and we use no advertising cookies.</li>
+<li>We don't use data from Shopify stores to train or improve any machine learning or artificial intelligence system.</li>
+</ul>
+
+<h2>Service providers</h2>
+<p>They process data only on our instructions and only to run Shoperks.</p>
+<table>
+<tr><th>Provider</th><th>What it does</th><th>Where</th></tr>
+<tr><td>Supabase</td><td>Database and servers</td><td>Mumbai, India</td></tr>
+<tr><td>Vercel</td><td>Hosts the www.shoperks.in website</td><td>Global network</td></tr>
+<tr><td>Resend</td><td>Sends reminder emails (receives your email address, the coupon details and the email text)</td><td>Outside India [region to be confirmed]</td></tr>
+<tr><td>Shopify</td><td>Runs the stores and passes order information to the app</td><td>As described in Shopify's own privacy policy</td></tr>
+</table>
+
+<h2>How long we keep data</h2>
+<ul>
+<li>Coupon-claim contact details (your email, your name if given, and the email hash) are deleted automatically 12 months after the claim. We keep the claim itself without contact details so totals stay correct.</li>
+<li>Records of reminder emails (when one was due, sent or skipped) are deleted 13 months after the claim. They hold no email address of their own.</li>
+<li>If you unsubscribe or ask us to delete your data, we keep only a one-way hash of your email on a "do not email" list, so we never send you a reminder again.</li>
+<li>Technical records of Shopify notifications are deleted after 30 days. Order details sent by the banner are cleared after 90 days. Order records used to confirm claims and count results (order id, time, totals, codes, no buyer details) are kept while the store uses Shoperks and deleted when it uninstalls, as described below. Detailed usage events are deleted after 25 months; only daily totals are kept after that.</li>
+<li>When a merchant uninstalls the app, the shop's access token is deleted immediately and Shoperks stops showing offers on that store. About 48 hours later Shopify asks us to delete the shop's data, and we delete its settings, brand and category choices and stored order details, and remove contact details of claims made from that store. In every case this is done within 30 days of uninstall.</li>
+</ul>
+
+<h2 id="claim-consent">Your choices and rights</h2>
+<ul>
+<li>Giving your email is optional. Without it you can't claim a coupon, but nothing else changes.</li>
+<li>The reminder box is separate and is never ticked for you. You can stop reminders with the unsubscribe link in the email, or by writing to us.</li>
+<li>You can withdraw your consent, and ask us to show, correct or delete your data, at any time by writing to shoperks.tech@gmail.com. We reply within 30 days. Withdrawing consent does not affect what we did before.</li>
+<li>Deletion requests that Shopify sends us (customer redact and shop redact) are carried out automatically. Data requests that Shopify sends us (customer data request) are answered within 30 days.</li>
+<li>You can name someone to use these rights for you if you die or cannot act, by writing to us.</li>
+<li>If you are not happy with our answer, you can complain to the Data Protection Board of India.</li>
+</ul>
+
+<h2>Security</h2>
+<p>All connections use HTTPS. Data is encrypted at rest, and shop access tokens are additionally encrypted by the application with a key kept outside the database. Database tables are not reachable from the public internet; only Shoperks servers can read them. If a breach affects your data, we will tell you and the Data Protection Board as the law requires.</p>
+
+<h2>Children</h2>
+<p>The rewards page is meant for adults. If you are under 18, please do not enter your email.</p>
+
+<h2>Changes</h2>
+<p>We will post any change here with a new effective date. If a change affects what you agreed to, we will ask you again before we use your data in the new way.</p>
+
+<h2>Contact and grievances</h2>
+<p>Grievance contact: [name of the person responsible], SHOPERKS PRIVATE LIMITED, [registered address], New Delhi, India. Email: shoperks.tech@gmail.com.</p>
+</body></html>

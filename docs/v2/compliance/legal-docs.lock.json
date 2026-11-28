@@ -1,0 +1,62 @@
+{
+  "generatedBy": "scripts/consent-hash.mjs",
+  "canonicalForm": "utf8, no BOM, LF, rtrim lines, trim blank lines, NFC",
+  "docs": [
+    {
+      "doc": "host_terms",
+      "version": "2026-12-01",
+      "sha256": "e550f07108fb29f8d42879766e4bc736c8632f13671bfb207296475ba5520010",
+      "url": "https://www.shoperks.in/legal/host-terms-2026-12-01.html",
+      "grants": {
+        "customer_contact": true
+      },
+      "file": "texts/host_terms@2026-12-01.md",
+      "chars": 6929,
+      "published": false
+    },
+    {
+      "doc": "advertiser_terms",
+      "version": "2026-12-01",
+      "sha256": "107aed37307d6b0b954a2414800295c11165d835268a083109eba3c927bec5f5",
+      "url": "https://www.shoperks.in/legal/advertiser-terms-2026-12-01.html",
+      "grants": {},
+      "file": "texts/advertiser_terms@2026-12-01.md",
+      "chars": 7347,
+      "published": false
+    },
+    {
+      "doc": "advertiser_learning_consent",
+      "version": "2026-12-01",
+      "sha256": "ecbc13faef4396e4dba4c6da57d468394737840f028901249f3c70eca75f8bb0",
+      "url": "https://www.shoperks.in/legal/advertiser-terms-2026-12-01.html#learning",
+      "grants": {
+        "advertiser_learning": true
+      },
+      "file": "texts/advertiser_learning_consent@2026-12-01.txt",
+      "chars": 215,
+      "published": false
+    },
+    {
+      "doc": "buyer_claim_consent",
+      "version": "2026-12-01",
+      "sha256": "16054c946dd0730db200304b07a5e054efa2ea7f36a1cb285cd97333cd42da8f",
+      "url": "https://www.shoperks.in/rewards-privacy.html#claim-consent",
+      "grants": {},
+      "file": "texts/buyer_claim_consent@2026-12-01.txt",
+      "chars": 214,
+      "published": false
+    },
+    {
+      "doc": "buyer_reminder_consent",
+      "version": "2026-12-01",
+      "sha256": "6366cf1c2634087807a46136cfb958d408b50a51b491a19d2990aefc26e85d9c",
+      "url": "https://www.shoperks.in/rewards-privacy.html#reminder-consent",
+      "grants": {
+        "reminder_email": true
+      },
+      "file": "texts/buyer_reminder_consent@2026-12-01.txt",
+      "chars": 110,
+      "published": false
+    }
+  ]
+}
