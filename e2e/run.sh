@@ -4,7 +4,7 @@
 #  2. Builds the production SPA (admin-app -> portal-site/app).
 #  3. Starts e2e/server.ts (admin + api handlers on Node, real migrations, seeded fixtures) on :4180.
 #  4. Drives the SPA with Playwright (e2e/flows.mjs) with a fake App Bridge session token.
-# Screenshots: docs/v2/e2e/screenshots/. Env: E2E_PGPORT, E2E_PORT, PLAYWRIGHT_PATH, CHROME_PATH.
+# Screenshots: docs/v2/e2e/screenshots/ (or E2E_SHOTS_DIR). Env: E2E_PGPORT, E2E_PORT, PLAYWRIGHT_PATH, CHROME_PATH.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$PWD"

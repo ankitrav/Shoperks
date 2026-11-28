@@ -1,7 +1,7 @@
 // Headless check of every screen in mock mode at 1280px and 390px.
 // Fails on console errors, page errors, horizontal scroll, unnamed controls, storage use or CLS >= 0.1.
 // Usage: node build.mjs --mock && node check.mjs   (needs Playwright + Chrome/Chromium)
-// Env: PLAYWRIGHT_PATH (module path), CHROME_PATH (browser binary). Screenshots -> ../docs/v2/ui/screenshots/
+// Env: PLAYWRIGHT_PATH (module path), CHROME_PATH (browser binary), CHECK_SHOTS_DIR (default ../docs/v2/ui/screenshots/)
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const PORT = 4173;
 const BASE = `http://127.0.0.1:${PORT}`;
-const shots = join(here, '../docs/v2/ui/screenshots');
+const shots = process.env.CHECK_SHOTS_DIR || join(here, '../docs/v2/ui/screenshots'); // test-all.sh points this at a temp dir
 mkdirSync(shots, { recursive: true });
 
 const server = spawn(process.execPath, [join(here, 'serve.mjs'), 'dist-mock'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'pipe' });

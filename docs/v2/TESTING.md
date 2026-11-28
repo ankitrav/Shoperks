@@ -1,0 +1,113 @@
+# Shoperks v2 testing (Update 1, integration)
+
+Everything here is local. No command talks to Supabase (project `uaokecumrzewyrtxzxov`), Shopify, Vercel or the dev store.
+
+## One command
+
+```bash
+scripts/test-all.sh                 # every suite, then a summary
+SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, e2e
+UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
+```
+
+Last run (2026-11-28):
+
+```
+  backend    PASS  93/93
+  api        PASS  61/61
+  extension  PASS  14/14
+  ui         PASS  39/39 screens, typecheck ok, JS 19.5 KB gzip
+  e2e        PASS  9/9 flows
+ALL SUITES PASSED
+```
+
+Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-16-cron`, Playwright with Chromium
+(`PLAYWRIGHT_PATH`, `CHROME_PATH`). Missing `node_modules` are installed with `npm ci`. Logs go to `/tmp/shoperks-test-all.*`.
+
+| Suite | What runs | Database |
+|---|---|---|
+| backend | `supabase/tests/run.sh`: unit (ID token, HMAC, crypto, shared) and DB tests (migrations, v1 smoke, claim concurrency, tokens, webhooks/jobs, admin bootstrap, **admin host endpoints**, retention/gdpr). See `TESTING_backend-core.md`. | PG16 + pg_cron, `127.0.0.1:5437/shoperks_test`, started if needed |
+| api | `supabase/functions/api/test`: selection and metrics units, SCOPE 7.1 cases 1 to 16, px/ingest/track/claim, rollup. Now built from the FINAL `supabase/migrations/` (no `DRAFT_PATCHES`), RPCs as `service_role`. | same server, same DB (files run serially, each rebuilds it) |
+| extension | `shopify-app/test`: Thank You banner render, metafield on/off, gift icon, preview ping, slim px | none |
+| ui | admin-app `tsc`, production build (fails over 60 KB gzip), mock build, headless check of 19 screens at 1280 and 390 px (console errors, overflow, labels, storage, CLS) | none (mock API) |
+| e2e | `e2e/run.sh`, below | own PG16 + pg_cron, `127.0.0.1:5438/shoperks_e2e` |
+
+## End to end harness (`e2e/`)
+
+`e2e/run.sh` starts Postgres on 5438 (data `/tmp/pg-e2e`), builds the production SPA, starts `e2e/server.ts` on :4180 and
+runs `e2e/flows.mjs` with Playwright.
+
+- `server.ts` rebuilds the DB (v1 schema + every migration), seeds 5 partner brands with one INR deal each, and serves:
+  `/app/*` (production build from `portal-site/app`), `/api/admin/*` (the real `admin` handler on Node), `/api/px|ingest|offers|track|claim`
+  (the real `api` handlers), `/__e2e/token` (fake Shopify ID token signed with a test secret), `/__e2e/state` (what fake Shopify saw:
+  token exchanges, metafield writes), `/__e2e/rollup` (runs the pg_cron rollup job once).
+- The App Bridge script URL is intercepted and replaced by a stub that only provides `shopify.idToken()`.
+
+Flows (each checks `/offers` for a fresh test order after the UI change):
+
+1. Fresh install lands on the category step; `/offers` answers `host_no_category`.
+2. Pick Skincare: offers start; same-category (Beta) and uncategorised (Delta) hidden.
+3. Banner step: a preview px ping (`/api/px?shop&preview=1`, what the extension does in the checkout editor) turns the step green
+   through the 5 s `/bootstrap` poll; Continue completes onboarding (step 3, health `waiting`).
+4. Offers page: brand list badges come from the server reason codes.
+5. Offers off: metafield `$app:shoperks`/`config` = `{"enabled":false}` written; `/offers` answers `host_disabled`.
+6. Offers on again: metafield `{"enabled":true}`; offers back.
+7. Block Gamma Gifts: gone from `/offers`; `/host/brands` reason `blocked`.
+8. Allow same-category shops (save bar): Beta Botanicals shows, always last.
+9. Home after a real order (impression, portal view, claim, rollup): live banner, numbers, top partner offer.
+
+Screenshots: `docs/v2/e2e/screenshots/`.
+
+## Admin endpoint contract decisions (integration)
+
+Implemented in `supabase/functions/admin/host.ts` (routes) and migration `20261128000011_v2_admin_host_controls.sql` (RPCs).
+Where the UI client (`admin-app/src/api`) and SCOPE 6.1 differ, the UI shape is used unless it breaks a SCOPE rule.
+
+1. **One rule set.** `/host/brands` `visible` and `reason` come from `hostBrandList()` in `api/lib/selection.ts`, which calls the
+   same `brandRuleReason()` and `evaluateDeal()` as `/offers`. The candidate query moved into SQL `fn_host_context(host_id)`, used by
+   both `fn_offer_context(pid)` (output unchanged) and `fn_host_brand_context(shop_id)`. A DB test and a unit test assert
+   "brands visible in the dashboard == brands `/offers` returns" across every host control.
+2. **What `visible` means:** a buyer order on this store (shop currency, amount unknown) would be offered this brand, before ranking
+   and `maxOffers`. The master on/off is host level and not folded into rows (the UI shows the switch; folding it in would make every
+   row "Not showing" right after the merchant turns offers back on). A host with no categories gets `visible:false`,
+   `reason:"host_no_category"` on every row, exactly like `/offers`.
+3. **Reason codes:** UI codes `blocked`, `needs_ok`, `category_blocked`, `same_category`, `no_category`, plus `host_no_category`,
+   `currency_mismatch`, `no_live_offer` (UI updated with copy for the first and last; the rest show "Not showing right now").
+   Host rule reasons win over supply reasons, so a blocked brand always reads "Blocked".
+4. **Which brands are listed:** approved, active brands with a live deal, plus brands that already have a rule for this host (so a
+   blocked brand whose deals ended can still be unblocked). Never listed: the host's own brand, brands of uninstalled advertisers,
+   pending/rejected brands, demo brands on real stores. `PUT /host/brands/:id` answers 404 for unlisted brands (no probing).
+5. **`brandId` is a string** (UI type), the DB id as text. `PUT` returns `{brandId, rule, visible}` plus `reason` when hidden.
+   `rule:null` deletes the rule (Unblock).
+6. **Allow vs same category:** an `allow` rule does not override the competitor rule; same-category brands need
+   `allowSameCategory` (SCOPE 7.1, and what the UI's local preview does).
+7. **`PUT /host/settings`:** partial body, unknown keys 400 `invalid_field`, `maxOffers` 1 to 5, returns full `HostSettings`
+   (no `shopGid`). When `offersEnabled` changes the metafield is written FIRST; if that fails the answer is 502 `metafield_failed`
+   and nothing is saved, so the banner (metafield) and `/offers` (DB) cannot drift and the UI reverts its optimistic toggle.
+   `blockedCategories` replaces the whole list.
+8. **Onboarding:** `POST /onboarding/category` takes 1 to 3 known codes (400 `invalid_categories`), also used by Settings; the stored
+   step only moves forward. Response `step` uses the same derivation as `/bootstrap` (1 no category, 2 category saved, 3 finished), so
+   `POST /onboarding/complete` without a category returns `step:1` (lead decision: no category, no offers). The banner step is not
+   stored: `/bootstrap.onboarding.blockSeen` comes from the preview ping.
+9. **`/categories`:** `[{code,label}]` in taxonomy order, `Cache-Control: private, max-age=86400`.
+10. **`/metrics`:** builder B's `getMetrics` unchanged (brand rows carry `label`). Update 1 serves `role=host` only;
+    `role=advertiser` answers 403 `advertiser_not_enabled` until the advertiser role ships (U2). `bootstrap.summary30d` stays on
+    builder A's single-RPC sum (same rate rules).
+11. `selection.ts` `DEFAULT_SETTINGS.maxOffers` is 5, matching the `t_host_settings` default and the UI range.
+12. The admin function imports `../api/lib/selection.ts` and `../api/lib/metrics.ts` directly (Supabase bundles relative imports);
+    moving them to `_shared/` is optional.
+
+## Pending: needs a real store (dev store, not done here)
+
+- App Bridge in the admin iframe: real ID tokens, `s-app-nav`, toasts with Undo, 401 re-auth retry.
+- Real token exchange and refresh (`expiring=1`), `shop { plan { partnerDevelopment } }`.
+- `metafieldsSet` on `$app:shoperks`/`config` with scopes `""` (WP0 spike 1), and the Thank You extension hiding the banner on the
+  next load when `enabled=false`.
+- The checkout editor preview really firing `/px?preview=1` (and before or after Save), `extension.editor` detection, editor deep link params.
+- `orderConfirmation.order.id` equals the webhook order id (WP0 spike 2).
+- `app/uninstalled` and `app/scopes_update` deliveries signed with the real secret.
+- Lighthouse inside the admin (LCP, CLS, INP at p75), Chrome incognito; `frame-ancestors` accepted by Shopify's embedded checks;
+  Polaris web components swap if required for Built for Shopify.
+- pg_net job calls and Vault secret on Supabase; `get_advisors` on a Supabase branch.
+- `https://www.shoperks.in/gift-icon.png` and the Vercel rewrite in the shoperks-website repo (deploy step, not done).
+- Deno runtime of the edge function entry files (`index.ts`): logic is tested under Node and type-checked with `tsc --strict`; no Deno here.

@@ -18,7 +18,7 @@ read on 2026-11-28 with read-only introspection), `sql/02_v1_seed.sql` (prod-sha
 file in `supabase/migrations/` in order. Edge-function logic runs in Node against that DB through an Rpc that
 behaves like supabase-js `rpc()` as `service_role`.
 
-Last run: **81 tests, 81 pass**.
+Last run: **93 tests, 93 pass** (adds `db/admin_host.test.ts`, 12). All suites: `scripts/test-all.sh`, see `TESTING.md`.
 
 | File | Covers |
 |---|---|

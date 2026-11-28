@@ -11,7 +11,7 @@ const PW = process.env.PLAYWRIGHT_PATH || (existsSync('/opt/node-tools/node_modu
 const { chromium } = require(PW);
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:4180';
 const SHOP = 'e2e-glow-skin.myshopify.com';
-const SHOTS = join(here, '../docs/v2/e2e/screenshots');
+const SHOTS = process.env.E2E_SHOTS_DIR || join(here, '../docs/v2/e2e/screenshots');
 mkdirSync(SHOTS, { recursive: true });
 
 let orderSeq = 81000;
