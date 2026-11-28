@@ -1,6 +1,7 @@
 # Shoperks v2 testing (Update 1, integration)
 
 Everything here is local. No command talks to Supabase (project `uaokecumrzewyrtxzxov`), Shopify, Vercel or the dev store.
+The staging scripts are tested in dry-run mode only (`GUARD_DRY_RUN=1`); no Shopify, Supabase or Vercel CLI is executed.
 
 ## One command
 
@@ -10,12 +11,12 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-11-28, after the review fixes):
+Last run (2026-11-28, after WP15 staging plumbing):
 
 ```
-  backend    PASS  113/113
+  backend    PASS  123/123    (+10 WP15: migration 013, env resolution, staging metafield, misconfigured_env)
   api        PASS  105/105    (includes the 14 independent review tests)
-  extension  PASS  19/19
+  extension  PASS  43/43      (+10 endpoint table, +14 staging scripts and configs)
   ui         PASS  39/39 screens, typecheck ok, JS 19.5 KB gzip
   e2e        PASS  10/10 flows
 ALL SUITES PASSED
@@ -26,9 +27,9 @@ Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-
 
 | Suite | What runs | Database |
 |---|---|---|
-| backend | `supabase/tests/run.sh`: unit (ID token, HMAC, crypto, shared) and DB tests (migrations, v1 smoke, claim concurrency, tokens, webhooks/jobs, admin bootstrap, **admin host endpoints**, retention/gdpr). See `TESTING_backend-core.md`. | PG16 + pg_cron, `127.0.0.1:5437/shoperks_test`, started if needed |
+| backend | `supabase/tests/run.sh`: unit (ID token, HMAC, crypto, shared, **env resolution**) and DB tests (migrations, v1 smoke, claim concurrency, tokens, webhooks/jobs, admin bootstrap, **admin host endpoints**, retention/gdpr, **WP15**: `env_migration.test.ts` (no migration contains a prod identifier; 013 applies in order and re-applies twice; a stub `net.http_post` shows 007 and 013 jobs take the URL from Vault `functions_base` and send nothing without it), `admin_banner.test.ts` (staging writes `"env":"staging"`; misconfigured answers 500 `misconfigured_env` and writes nothing)). See `TESTING_backend-core.md`. | PG16 + pg_cron, `127.0.0.1:5437/shoperks_test`, started if needed |
 | api | `supabase/functions/api/test`: selection and metrics units, SCOPE 7.1 cases 1 to 16, px/ingest/track/claim, rollup, portal (jsdom), the independent review tests (`review_u1.db.test.mjs`, moved from `docs/v2/review/tests/`) and the review fix tests (`review_fixes.db.test.mjs`). Built from the FINAL `supabase/migrations/`, RPCs as `service_role`. | same server, same DB (files run serially, each rebuilds it) |
-| extension | `shopify-app/test`: Thank You banner render, strictly opt-in metafield, editor preview (marked, renders when not live), gift icon, preview ping, slim px | none |
+| extension | `shopify-app/test`: Thank You banner render, strictly opt-in metafield, editor preview (marked, renders when not live), gift icon, preview ping, slim px; **WP15** (`thankyou.test.mjs`): endpoint table keyed by the metafield `env` (no key = prod, `"staging"` = staging, anything else or an unfilled staging entry renders nothing, also in the editor; no metafield = plain icon and no ping in the editor); (`staging.test.mjs`): `guard-prod.sh` (every prod identifier refused, `SHOPERKS_I_MEAN_PROD=1`, shopify `--config` and dev-app checks, supabase target ref, vercel project id and folder scan, missing `.env.staging`), `staging-fill.sh` on copies, `build-staging.sh` output has zero prod refs or client ids and staging endpoints (and `portal-site/` untouched), `confirm-prod.mjs`, every npm Shopify script names `--config` and production only behind `:prod` + confirm-prod, both tomls never auto-update URLs | none (temp files only) |
 | ui | admin-app `tsc`, production build (fails over 60 KB gzip), mock build, headless check of 19 screens at 1280 and 390 px (console errors, overflow, labels, storage, CLS) | none (mock API) |
 | e2e | `e2e/run.sh`, below | own PG16 + pg_cron, `127.0.0.1:5438/shoperks_e2e` |
 
@@ -155,6 +156,7 @@ Update 1 (it does not block App Store review). Before applying for Built for Sho
 - `app/uninstalled` and `app/scopes_update` deliveries signed with the real secret.
 - Lighthouse inside the admin (LCP, CLS, INP at p75), Chrome incognito; `frame-ancestors` accepted by Shopify's embedded checks;
   Polaris web components swap if required for Built for Shopify.
-- pg_net job calls and Vault secret on Supabase; `get_advisors` on a Supabase branch.
+- pg_net job calls and Vault secrets (`jobs_secret`, `functions_base`) on Supabase; `get_advisors` on a Supabase branch.
+- Staging (WP16, `docs/v2/STAGING.md` 6): real `shopify app deploy --config shoperks-dev` registering the shared extension on the dev app only; the staging `SUPABASE_URL` resolving to `staging` (first `/bootstrap` writes `{"enabled":false,"env":"staging"}`); zero banner requests to production.
 - `https://www.shoperks.in/gift-icon.png` and the Vercel rewrite in the shoperks-website repo (deploy step, not done).
 - Deno runtime of the edge function entry files (`index.ts`): logic is tested under Node and type-checked with `tsc --strict`; no Deno here.

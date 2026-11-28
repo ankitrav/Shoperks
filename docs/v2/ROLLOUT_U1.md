@@ -33,6 +33,8 @@ Do:
 - `supabase secrets set --project-ref uaokecumrzewyrtxzxov SHOPIFY_API_SECRET=<current client secret> SHOPIFY_API_KEY=<client id> TOKEN_ENC_KEY=<base64 32 bytes> JOBS_SECRET=<random> IP_HASH_SALT=<random>`
   (`SHOPIFY_API_SECRET`: check in the Partner Dashboard that it was not rotated; CLAUDE.md blocker 2. `IP_HASH_SALT` is optional; without it the api uses `JOBS_SECRET`.)
 - Vault secret `jobs_secret` with the same value as `JOBS_SECRET` (SQL editor: `select vault.create_secret('<value>', 'jobs_secret');`).
+- Vault secret `functions_base` (WP15: migration 007 no longer contains the project ref; jobs read the URL at run time and send nothing without it): `select vault.create_secret('https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/', 'functions_base');`.
+- Do NOT set `SHOPERKS_ENV` on production (unset or `prod`; `staging` there makes every banner metafield write fail with `misconfigured_env`).
 
 Verify: `supabase secrets list` shows all five names. The live v1 gdpr still answers 401 to an unsigned POST and 200 to a correctly signed one (it uses `SHOPIFY_API_SECRET`).
 
@@ -80,7 +82,7 @@ Roll back: promote the previous production deployment in Vercel.
 
 ## 6. Shopify app deploy (embedded admin, webhooks, opt-in extension)
 
-Do: `cd shopify-app && npm run deploy` (Node 22.8+, CLAUDE.md lesson 4). This releases the embedded admin URL, the `app/uninstalled` and `app/scopes_update` subscriptions and the Thank You extension with the strictly opt-in banner (review H1).
+Do: `cd shopify-app && SHOPERKS_CONFIRM_PROD=shoperks-rewards npm run deploy:prod` (Node 22.8+, CLAUDE.md lesson 4; plain `npm run deploy` refuses since WP15). This releases the embedded admin URL, the `app/uninstalled` and `app/scopes_update` subscriptions and the Thank You extension with the strictly opt-in banner (review H1).
 
 Expected effect: **every existing install stops showing the banner** (no `$app:shoperks/config` metafield yet). That is intended: until the merchant opens the new admin and saves a category, the portal would be empty (`host_no_category`). The first admin open writes `{"enabled":false}`; saving the first category writes `{"enabled":true}`.
 

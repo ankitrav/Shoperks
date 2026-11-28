@@ -98,7 +98,9 @@ Full runbook: `docs/SHOPIFY_SUBMISSION.md`. Architecture: `docs/ARCHITECTURE.md`
 
 ## Commands
 ```bash
-cd ~/shoperks/shopify-app && npm run dev        # local dev (needs Node 22)
-npm run deploy                                  # release new version (then RE-ADD the block!)
+cd ~/shoperks/shopify-app && npm run dev        # local dev on the STAGING app "Shoperks Dev" (needs Node 22, .env.staging)
+npm run deploy:staging                          # release to Shoperks Dev (then RE-ADD the block on the staging store!)
+SHOPERKS_CONFIRM_PROD=shoperks-rewards npm run deploy:prod   # LIVE app only (then RE-ADD the block!)
+# plain `npm run deploy` refuses. Staging setup: docs/v2/STAGING.md; every staging command via scripts/guard-prod.sh
 git push ankitrav main                          # remote 'ankitrav' = github.com/ankitrav/Shoperks
 ```

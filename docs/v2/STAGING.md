@@ -1,6 +1,6 @@
 # Shoperks staging: a second app, two dev stores, a staging backend
 
-Status: plan, written 2026-11-28 with `docs/v2/SCOPE_U2.md`. **Nothing here has been created or run.**
+Status: written 2026-11-28 with `docs/v2/SCOPE_U2.md`. WP15 (section 4, the code side) is implemented on `v2/integration`. Created so far: the "Shoperks Dev" app (client id `638b85987e4955599379b57b398ed873`, Dev Dashboard app id 453141069825) and store A `shoperks-staging.myshopify.com`. **Nothing has been deployed or run against any store or project.**
 Goal: test Update 1 (the H2 checks) and Update 2 on real Shopify stores without touching anything that is live or in review.
 
 ## 1. What must never be touched by testing
@@ -12,16 +12,16 @@ Goal: test Update 1 (the H2 checks) and Update 2 on real Shopify stores without 
 | Reviewer's dev store | `shoperks-dtpxf0et.myshopify.com` (visitor code `utwewm`) | App Review uses it; keep it exactly as submitted. |
 | Production Vercel project | shoperks-website on `www.shoperks.in` | Serves the live portal. |
 
-Hazard to fix first: the production toml has `automatically_update_urls_on_dev = true` and `npm run dev` runs `shopify app dev` on the default config, which is the app under review. **Nobody runs `npm run dev` or `npm run deploy` until WP15 changes those scripts** (section 4.7).
+Hazard (fixed in WP15): the production toml had `automatically_update_urls_on_dev = true` and `npm run dev` ran `shopify app dev` on the default config, the app under review. Now both tomls say `false`, `npm run dev` targets `--config shoperks-dev` through the guard, and plain `npm run deploy` refuses (section 4.7). Run the Shopify scripts only from a checkout that has these changes.
 
 ## 2. What to create (one time, by the founder)
 
 | # | Create | Name / value | Notes |
 |---|---|---|---|
-| 1 | Dev store A (host) | `sp-stg-host` (Partner Dashboard, Stores, Add store, development store) | Bogus Gateway (card `1` approves, CLAUDE.md lesson 7). Theme with the Online Store. Note its visitor password. |
+| 1 | Dev store A (host) | `shoperks-staging` (created) (Partner Dashboard, Stores, Add store, development store) | Bogus Gateway (card `1` approves, CLAUDE.md lesson 7). Theme with the Online Store. Note its visitor password. |
 | 2 | Dev store B (advertiser) | `sp-stg-adv` | Same. Add a custom domain only if one is spare (to test auto-apply on a custom domain); otherwise the myshopify domain is fine. |
-| 3 | Test app | "Shoperks Dev" (Dev Dashboard, create app). Copy its client id and client secret. | Separate app, separate secret. Request protected customer data Level 1 on this app too (dev stores can be used for testing; WP16 item U2-2 confirms delivery). |
-| 4 | App config file | `shopify-app/shopify.app.shoperks-dev.toml` from `docs/v2/staging/shopify.app.shoperks-dev.toml.example` | Fill `client_id` and the staging ref. Two profiles: U1 (scopes `""`) and U2. |
+| 3 | Test app | "Shoperks Dev" (created: client id `638b85987e4955599379b57b398ed873`). Copy its client secret into the staging Supabase secrets only. | Separate app, separate secret. Request protected customer data Level 1 on this app too (dev stores can be used for testing; WP16 item U2-2 confirms delivery). |
+| 4 | App config file | `shopify-app/shopify.app.shoperks-dev.toml` (committed in WP15, client id filled, profile U1 active) | The staging ref is filled by `scripts/staging-fill.sh` (below). Profile U2: see the comments in the file. |
 | 5 | Staging Supabase project | `shoperks-staging`, region ap-south-1 (Mumbai), free tier is fine | Free tier pauses after about a week idle (CLAUDE.md lesson 5): restore before a test session and wait 2 minutes. Note its ref (call it `STG`). |
 | 6 | Staging Vercel project | `shoperks-staging` (default domain `shoperks-staging.vercel.app`) | Deploys only the output of `scripts/build-staging.sh` (section 4.4). Not connected to the shoperks-website repo, so pushes never deploy it. Note its project id. |
 | 7 | Email (U2) | Resend account; API key restricted to "sending access"; domain `mail.shoperks.in` verified (SPF, DKIM) when ready | Until the domain is verified, staging uses `EMAIL_PROVIDER=mock`. |
@@ -42,16 +42,36 @@ supabase secrets set --project-ref STG \
   EMAIL_ALLOWLIST=<your own test addresses, comma separated> \
   RESEND_API_KEY=<optional, staging key>
 ```
-Vault (SQL editor on the staging project, before migrations 013+):
+### Local settings file `.env.staging` (git-ignored)
+Copy `.env.staging.example` to `.env.staging` at the repo root and fill it in. No secrets: refs and ids only.
+Read by `scripts/guard-prod.sh`, `scripts/build-staging.sh` and `scripts/staging-fill.sh` (`SHOPERKS_STAGING_ENV` overrides the path).
+
+| Key | Value |
+|---|---|
+| `STAGING_SUPABASE_REF` | ref of item 5 (20 lowercase letters). Placeholder until the project exists: every staging script refuses while it is empty. |
+| `STAGING_SHOPIFY_API_KEY` | `638b85987e4955599379b57b398ed873` (prefilled) |
+| `STAGING_PORTAL_ORIGIN` | `https://shoperks-staging.vercel.app` unless Vercel assigns another domain |
+| `STAGING_VERCEL_PROJECT_ID`, `STAGING_VERCEL_ORG_ID` | item 6 (Vercel project settings) |
+| `STAGING_HOST_STORE` | `shoperks-staging.myshopify.com` (prefilled) |
+| `STAGING_ADV_STORE` | item 2, when created |
+| `PROD_VERCEL_PROJECT_ID` | optional: the shoperks-website project id, so the guard also refuses it by id |
+
+Then run `scripts/staging-fill.sh`: it writes the staging ref (and the portal origin if different) into the two tracked files that cannot read env vars, `shopify-app/shopify.app.shoperks-dev.toml` and `ENDPOINTS.staging` in `ThankYou.jsx`. Review and commit that diff (it contains no secret). Until then `npm run dev` / `deploy:staging` refuse and a staging metafield renders no banner.
+
+Vault (SQL editor on the staging project, before migration 007 and 013):
 ```
 select vault.create_secret('<same value as JOBS_SECRET>', 'jobs_secret');
 select vault.create_secret('https://STG.supabase.co/functions/v1/', 'functions_base');
 ```
 
 ## 3. Database on staging
-Apply, in order, on the **staging** project only: the v1 schema (from a schema-only dump of production, or `supabase/tests/sql/01_v1_schema.sql` if a dump is not wanted), then `supabase/migrations/` 001 to 012, then (for U2) `supabase/migrations_v2_draft_u2/` 013 to 019 once they are final.
+Apply, in order, on the **staging** project only: the v1 schema (from a schema-only dump of production, or `supabase/tests/sql/01_v1_schema.sql` if a dump is not wanted), then `supabase/migrations/` 001 to 013 (013 is final since WP15), then (for U2) `supabase/migrations_v2_draft_u2/` 014 to 019 once they are final. No migration contains a project ref any more: the job URLs come from the Vault secret `functions_base` at run time (007 and 013), and a job sends nothing while that secret is missing.
 Seed: two test brands linked to store B with categories that do not clash with store A, plus one legacy shared-code brand (to test U1 behaviour). Never copy production rows (they contain a buyer email).
-Command form, always with an explicit ref and through the guard (4.8): `scripts/guard-prod.sh supabase db push --project-ref STG`.
+Command form, always through the guard (4.8). `supabase db push` has no `--project-ref`; it uses the linked project or `--db-url`, and the guard checks either:
+```
+scripts/guard-prod.sh supabase link --project-ref STG
+scripts/guard-prod.sh supabase db push            # guard reads supabase/.temp/project-ref and refuses anything but STG
+```
 
 ## 4. Pointing builds at staging without changing production config (WP15)
 
@@ -64,6 +84,8 @@ Command form, always with an explicit ref and through the guard (4.8): `scripts/
 | Edge functions | env from Supabase secrets (`SUPABASE_URL` is set per project) | no code change; admin refuses metafield writes when misconfigured (4.5) |
 | pg_cron job URLs | prod ref in migration 007 | migration 013 reads `functions_base` from Vault at run time |
 | Shopify app config | one toml | second toml + scripts that always name the config (4.7) |
+
+Implemented in WP15 (files: `ThankYou.jsx`, `admin-app/build.mjs`, `supabase/functions/_shared/env.ts`, `_shared/metafield.ts`, `admin/*`, `scripts/build-staging.sh`, `scripts/staging-fill.sh`, `scripts/guard-prod.sh`, `scripts/confirm-prod.mjs`, `shopify-app/package.json`, both tomls, migrations 007 and 013). Tests: `docs/v2/TESTING.md`.
 
 ### 4.1 Extension: one bundle, endpoints from the metafield
 The extension cannot read environment variables, and a build-time switch risks shipping a staging build to production. Instead the bundle carries a fixed table and picks an entry from its own app-owned metafield (which only our app can write):
@@ -79,16 +101,17 @@ export const ENDPOINTS = {
 // no metafield / unreadable            -> buyers: nothing (U1 rule); editor: preview banner with the plain icon,
 //                                         NO px ping (so a fresh staging store never calls production)
 ```
+As built: the table also carries the plain `icon` per environment; an entry is used only when all its URLs are complete (`endpointsValid`: a 20-letter Supabase ref, https portal and icon), so the unfilled `STAGING_SUPABASE_REF` placeholder means "unknown env": nothing renders, also in the editor. Only a missing `env` key means prod (`"env":"prod"` is unknown). An unreadable metafield (not a JSON object) is treated like no metafield. In the no-metafield editor preview the portal link carries no shop or order.
 The same bundle is tested on staging and released to production. The only behaviour change for production: before the first admin open (no metafield yet) the editor preview shows the plain icon instead of pinging `/px?preview=1`. Production is unaffected in practice because managed install opens the admin first, which writes the metafield (ROLLOUT_U1 step 6).
 
 ### 4.2 Admin SPA
-`SHOPIFY_API_KEY=<dev client id> OUT_DIR=../dist-staging/app node admin-app/build.mjs`. Defaults (no env) produce exactly today's production build.
+`SHOPIFY_API_KEY=<dev client id> OUT_DIR=<dir> node admin-app/build.mjs` (`OUT_DIR` absolute or relative to `admin-app/`; the key must be 32 hex characters). Defaults (no env) produce exactly today's production build (checked: `portal-site/app` byte-identical).
 
 ### 4.3 Admin function writes the env key
-`admin` adds `env: "staging"` to the metafield JSON when `SHOPERKS_ENV=staging`. Guard: if `SUPABASE_URL` is not the production URL and `SHOPERKS_ENV` is not `staging`, every metafield write fails with 500 `misconfigured_env` (a staging backend can never write a production-looking config).
+`admin` adds `env: "staging"` to the metafield JSON when `SHOPERKS_ENV=staging`. As built (`_shared/env.ts`): prod = `SUPABASE_URL` host is `uaokecumrzewyrtxzxov.supabase.co` and `SHOPERKS_ENV` unset or `prod`; staging = `SHOPERKS_ENV=staging` on any other project with a `SHOPIFY_API_KEY` that is set and not the production client id; anything else (including `SHOPERKS_ENV=staging` on production) is misconfigured: every metafield write answers 500 `misconfigured_env` before any Shopify call (also on `/bootstrap` when a sync is due; on/off changes are reverted). Production values stay exactly `{"enabled":true|false}`. WP16 confirms the staging `SUPABASE_URL` is the plain project URL (the first `/bootstrap` on store A writes `{"enabled":false,"env":"staging"}`).
 
 ### 4.4 `scripts/build-staging.sh`
-Builds into `dist-staging/` (git-ignored): the SPA with the dev client id; `rewards.html`, `rewards-privacy.html`, `unsubscribe.html`, `gift-icon.png` copied from `portal-site/` with the API URL replaced by `https://STG.supabase.co/functions/v1/api`; a `vercel.json` whose `/api/admin/:path*` rewrite targets `https://STG.supabase.co/functions/v1/admin/:path*`. It ends by grepping the output: any occurrence of `uaokecumrzewyrtxzxov` or `f8fafa2631a520fdb037fa9649af2d95` fails the build.
+Builds into `dist-staging/` (git-ignored): the SPA with the dev client id; `rewards.html`, `rewards-privacy.html`, `unsubscribe.html`, `gift-icon.png` copied from `portal-site/` with the API URL replaced by `https://STG.supabase.co/functions/v1/api`; a `vercel.json` whose `/api/admin/:path*` rewrite targets `https://STG.supabase.co/functions/v1/admin/:path*`. It ends by grepping the output: any occurrence of `uaokecumrzewyrtxzxov` or `f8fafa2631a520fdb037fa9649af2d95` fails the build and deletes the output. As built: reads `.env.staging` (refuses an empty or production ref or client id), refuses to write into `portal-site/` or `admin-app/`, adds `X-Robots-Tag: noindex`, and copies `unsubscribe.html`, `gift-icon.png`, `logo-final.png` only if present (today `gift-icon.png` is not in this repo: add it to `portal-site/` or the staging plain icon 404s; the px redirect still uses the production icon, a static file).
 Deploy (founder): `VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<staging project id> scripts/guard-prod.sh vercel deploy dist-staging --prod`. The guard refuses the production project id.
 
 ### 4.5 Edge functions
@@ -98,23 +121,31 @@ Deploy with `scripts/guard-prod.sh supabase functions deploy api gdpr webhooks j
 Only the dev toml points at `STG`. Shopify sends dev app webhooks signed with the dev app's secret, which only the staging project has.
 
 ### 4.7 Shopify CLI scripts (`shopify-app/package.json`)
+As built:
 ```
-"dev":            "shopify app dev --config shoperks-dev",
-"deploy:staging": "shopify app deploy --config shoperks-dev",
+"dev":            "../scripts/guard-prod.sh shopify app dev --config shoperks-dev",
+"deploy":         "echo 'Refusing: use npm run deploy:staging ... or npm run deploy:prod ...' >&2 && exit 1",
+"deploy:staging": "../scripts/guard-prod.sh shopify app deploy --config shoperks-dev",
 "deploy:prod":    "node ../scripts/confirm-prod.mjs && shopify app deploy --config shoperks",
-"deploy":         "echo 'Use deploy:staging or deploy:prod' && exit 1"
+"info":           "../scripts/guard-prod.sh shopify app info --config shoperks-dev",
+"info:prod":      "shopify app info --config shoperks"
 ```
-`confirm-prod.mjs` asks the person to type the production app handle. CLAUDE.md "Commands" is updated in WP15. After every staging deploy, re-add the block on the staging store's Thank You page (CLAUDE.md lesson 2). WP16 confirms first that deploying the shared extension folder with `--config shoperks-dev` registers it on the dev app only.
+`confirm-prod.mjs` passes only with `SHOPERKS_CONFIRM_PROD=shoperks-rewards` (the production handle, read from the production toml, whose client id it also checks): `SHOPERKS_CONFIRM_PROD=shoperks-rewards npm run deploy:prod`. The dev toml sets `automatically_update_urls_on_dev = false` and `dev_store_url = "shoperks-staging.myshopify.com"`; the production toml now also has `automatically_update_urls_on_dev = false`. CLAUDE.md "Commands" is updated in WP15. After every staging deploy, re-add the block on the staging store's Thank You page (CLAUDE.md lesson 2). WP16 confirms first that deploying the shared extension folder with `--config shoperks-dev` registers it on the dev app only.
 
 ### 4.8 `scripts/guard-prod.sh`
 Wraps any command. Exits 1 if the command line or `VERCEL_PROJECT_ID` contains the production ref, the production client id, the production Vercel project id, or the reviewer store domain, unless `SHOPERKS_I_MEAN_PROD=1` is set by a person. Used by every staging instruction in this file.
+As built, it also allow-lists per CLI from `.env.staging` (and refuses all three CLIs without that file):
+- `shopify`: `--config` is required; the config's `client_id` must be `STAGING_SHOPIFY_API_KEY`, it must contain no production identifier and no placeholder; `--store` must be a staging store; for `dev`/`deploy` the toml's webhooks and `ENDPOINTS.staging` must use `STAGING_SUPABASE_REF` and URL auto-update must be off.
+- `supabase`: anything not purely local (`start`, `status`, `functions serve`, `migration new`, `db reset` without `--linked`, `--local`) must target `STAGING_SUPABASE_REF` via `--project-ref`, `--db-url`, or the linked `supabase/.temp/project-ref`.
+- `vercel`: `VERCEL_PROJECT_ID` must equal `STAGING_VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` must be set, and a folder argument must contain no production identifier.
+`GUARD_DRY_RUN=1` checks and prints instead of running (used by the tests).
 
 ## 5. Order of setup
 1. WP15 merged (env plumbing, scripts, guard, migration 013).
-2. Create items 1 to 6 of section 2; fill the dev toml (profile U1) and the `STG` placeholders (extension table, build script).
+2. Create items 2, 5, 6 of section 2 (1 and 3 exist); fill `.env.staging`; run `scripts/staging-fill.sh` and commit the diff; `scripts/build-staging.sh`.
 3. Staging DB (section 3) with 001 to 012 and 013; secrets and Vault.
-4. Deploy functions to `STG`; build and deploy `dist-staging/` to the staging Vercel project.
-5. `npm run deploy:staging`; install "Shoperks Dev" on store A; add the block on the Thank You page.
+4. `scripts/guard-prod.sh supabase functions deploy api gdpr webhooks jobs admin --project-ref STG`; `VERCEL_ORG_ID=... VERCEL_PROJECT_ID=... scripts/guard-prod.sh vercel deploy dist-staging --prod`.
+5. `cd shopify-app && npm run deploy:staging` (Node 22.8+); install "Shoperks Dev" on store A; add the block on the Thank You page.
 6. Run 6.1 and 6.2 (U1). Record in `docs/v2/SPIKES.md`.
 7. Switch the dev toml to profile U2, apply 014 to 019 on `STG`, deploy U2 functions and build, install on store B too, run 6.3 and 6.4.
 
