@@ -114,3 +114,20 @@ test("config metafield: $app:shoperks / config / json {enabled}", async () => {
   await assert.rejects(setConfigMetafield(async () => ({ metafieldsSet: { userErrors: [{ message: "bad" }] } }), "gid://shopify/Shop/1", true), /bad/);
   await assert.rejects(setConfigMetafield(async () => ({}), "not-a-gid", true), /invalid shop gid/);
 });
+
+test("gdpr orders_to_redact pid encoding matches the api's publicId (review L1)", async () => {
+  const { shopifyOrderPid } = await import("../../functions/gdpr/handler.ts");
+  const { publicId } = await import("../../functions/api/lib/handlers.ts");
+  for (const [o, s] of [["7325187703064", "a-b.myshopify.com"], ["1", "x.myshopify.com"], ["99999999999", "zz9.myshopify.com"]]) {
+    assert.equal(shopifyOrderPid(o, s), publicId("shopify", o, s));
+  }
+});
+
+test("supabase/config.toml turns verify_jwt off for every function that authenticates itself (review L10)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const toml = readFileSync(new URL("../../config.toml", import.meta.url), "utf8");
+  for (const fn of ["api", "gdpr", "webhooks", "admin", "jobs"]) {
+    assert.match(toml, new RegExp(`\\[functions\\.${fn}\\]\\s*\\nverify_jwt = false`), fn);
+  }
+  assert.doesNotMatch(toml, /—/);
+});

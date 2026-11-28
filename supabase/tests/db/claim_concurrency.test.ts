@@ -54,12 +54,14 @@ test("50 parallel claims on a pool of 10: exactly 10 ok, 40 sold_out, no duplica
   assert.equal((linked[0] as { n: number }).n, 10);
 });
 
-test("same order claimed concurrently for two deals: one wins, the other gets already_claimed with the same code", async () => {
+test("same order claimed concurrently for two deals: one wins, the other gets already_claimed WITHOUT the code", async () => {
   const shared = (await q<{ id: number }>(pool, `insert into t_partner_deal (brand_id, code, title) values (3, 'TRAILX', 'Shared 2') returning id`))[0].id;
   const [a, b] = await Promise.all([claim(1, "pid-race", "hash-r1"), claim(shared, "pid-race", "hash-r2")]);
   const statuses = [a.status, b.status].sort();
   assert.deepEqual(statuses, ["already_claimed", "ok"]);
-  assert.equal(a.code, b.code);
+  // review M5: the loser is another contact, so it learns the order is taken but not the code
+  const loser = a.status === "ok" ? b : a;
+  assert.equal(loser.code, null);
   const n = await q(pool, "select count(*)::int n from t_coupon_allocation where order_public_id = 'pid-race'");
   assert.equal((n[0] as { n: number }).n, 1);
 });
@@ -72,10 +74,20 @@ test("idempotent: same order + same deal returns the same code", async () => {
   assert.equal(a.code, "GLOW200");
 });
 
-test("same contact + deal from another order returns the existing code (no second allocation)", async () => {
+test("same contact + deal from another order: already_have with the existing code (no second allocation)", async () => {
   const a = await claim(1, "pid-contact-1", "hash-same");
   const b = await claim(1, "pid-contact-2", "hash-same");
-  assert.equal(b.status, "ok");
+  assert.equal(b.status, "already_have"); // review L4: order 2 is not recorded as claimed
+  assert.equal(b.code, a.code);
+  const n = await q(pool, "select count(*)::int n from t_coupon_allocation where contact_hash = 'hash-same'");
+  assert.equal((n[0] as { n: number }).n, 1);
+});
+
+test("same order, same contact, another deal: already_claimed WITH their code", async () => {
+  const shared = (await q<{ id: number }>(pool, `insert into t_partner_deal (brand_id, code, title) values (3, 'TRAILY', 'Shared 3') returning id`))[0].id;
+  const a = await claim(1, "pid-own", "hash-own");
+  const b = await claim(shared, "pid-own", "hash-own");
+  assert.equal(b.status, "already_claimed");
   assert.equal(b.code, a.code);
 });
 

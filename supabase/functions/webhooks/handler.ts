@@ -32,9 +32,11 @@ export async function handleWebhook(req: Request, deps: WebhookDeps): Promise<Re
     if (parsed && typeof parsed === "object") body = parsed;
   } catch { /* keep empty */ }
 
+  const triggeredAt = parseTime(req.headers.get("x-shopify-triggered-at"));
+
   let state: "process" | "duplicate" | "in_progress";
   try {
-    state = await deps.db.webhookReceive(webhookId, shop, topic, body);
+    state = await deps.db.webhookReceive(webhookId, shop, topic, body, 30, triggeredAt);
   } catch (e) {
     logError("webhook receipt failed", e, { topic });
     return errorJson("receipt_failed", 500); // Shopify retries
@@ -45,7 +47,7 @@ export async function handleWebhook(req: Request, deps: WebhookDeps): Promise<Re
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([
-      processWebhook(deps.db, topic, shop, body),
+      processWebhook(deps.db, topic, shop, body, triggeredAt),
       new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("budget_exceeded")), budget); }),
     ]);
     await deps.db.webhookFinish(webhookId, result);
@@ -57,4 +59,11 @@ export async function handleWebhook(req: Request, deps: WebhookDeps): Promise<Re
     if (timer) clearTimeout(timer);
   }
   return json({ ok: true });
+}
+
+/** ISO time from a header, or null when absent or unparsable. */
+export function parseTime(v: string | null): string | null {
+  if (!v) return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }

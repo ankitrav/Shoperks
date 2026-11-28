@@ -19,7 +19,7 @@ const V1_TABLES = ["t_coupon_allocation", "t_event_log", "t_gdpr_request", "t_or
 
 test("each migration applies cleanly in order on the v1 schema", async () => {
   const files = migrationFiles();
-  assert.equal(files.length, 10); // 001..008, 010, 011
+  assert.equal(files.length, 11); // 001..008, 010, 011, 012
   for (const f of files) {
     await assert.doesNotReject(pool.query(readFileSync(join(MIGRATIONS_DIR, f), "utf8")), `apply ${f}`);
   }

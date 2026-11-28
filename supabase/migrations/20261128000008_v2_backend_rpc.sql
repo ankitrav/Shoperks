@@ -5,6 +5,9 @@
 -- (webhook dedupe, token lease, uninstall, shop redact). Every function here is executable only by
 -- service_role (edge functions); anon/authenticated get nothing.
 -- Ciphertext crosses the API as base64 text (no newlines) and is stored as bytea.
+-- Review fixes applied in place before any deploy (signature changes, so 012 could not redefine them
+-- without breaking re-apply): fn_customer_redact (L1: shop scoped, orders_to_redact pids),
+-- fn_shop_uninstalled + fn_webhook_receive + fn_webhook_retry_claim (L5: triggered_at).
 
 begin;
 
@@ -114,15 +117,20 @@ $$;
 
 -- app/uninstalled: delete the token, mark uninstalled (offers stop: fn_host_status = host_unknown),
 -- deactivate the shop's advertiser brand (its offers stop being served; assigned codes stay valid).
-create or replace function public.fn_shop_uninstalled(p_shop_domain text)
+drop function if exists public.fn_shop_uninstalled(text);
+create or replace function public.fn_shop_uninstalled(p_shop_domain text, p_triggered_at timestamptz default null)
 returns bigint language plpgsql security definer set search_path = app_private, public as $$
-declare v_id bigint;
+declare v_id bigint; v_since timestamptz;
 begin
+  select id, greatest(installed_at, last_opened_at) into v_id, v_since
+    from public.t_shop_install where shop_domain = lower(p_shop_domain) for update;
+  if v_id is null then return null; end if;
+  if p_triggered_at is not null and v_since is not null and p_triggered_at < v_since then
+    return null;
+  end if;
   update public.t_shop_install
      set uninstalled_at = coalesce(uninstalled_at, now()), updated_at = now()
-   where shop_domain = lower(p_shop_domain)
-  returning id into v_id;
-  if v_id is null then return null; end if;
+   where id = v_id;
   delete from app_private.shop_token where shop_id = v_id;
   delete from app_private.token_lease where shop_id = v_id;
   update public.t_partner_brand set is_active = false, updated_at = now() where shop_id = v_id and is_active;
@@ -205,16 +213,21 @@ returns jsonb language sql stable security definer set search_path = app_private
 $$;
 
 -- ---------------------------------------------------------------- webhooks
+-- triggered_at: X-Shopify-Triggered-At (review L5: stale app/uninstalled receipts are ignored).
+alter table public.t_webhook_receipt add column if not exists triggered_at timestamptz;
+
 -- Returns 'process' (caller holds a lease and must call fn_webhook_finish), 'duplicate'
 -- (already processed or ignored) or 'in_progress' (another worker holds the lease).
+drop function if exists public.fn_webhook_receive(text, text, text, jsonb, int);
 create or replace function public.fn_webhook_receive(p_webhook_id text, p_shop_domain text, p_topic text,
-                                                    p_body jsonb, p_lease_seconds int default 30)
+                                                    p_body jsonb, p_lease_seconds int default 30,
+                                                    p_triggered_at timestamptz default null)
 returns text language plpgsql security definer set search_path = public as $$
 declare v_status text; v_lock timestamptz;
 begin
-  insert into t_webhook_receipt (webhook_id, shop_domain, topic, body, locked_until)
+  insert into t_webhook_receipt (webhook_id, shop_domain, topic, body, locked_until, triggered_at)
   values (p_webhook_id, lower(p_shop_domain), p_topic, coalesce(p_body, '{}'::jsonb),
-          now() + make_interval(secs => p_lease_seconds))
+          now() + make_interval(secs => p_lease_seconds), p_triggered_at)
   on conflict (webhook_id) do nothing;
   if found then return 'process'; end if;
 
@@ -234,9 +247,10 @@ returns void language sql security definer set search_path = public as $$
 $$;
 
 -- Claims a batch of receipts that were never finished (crash) or failed, for jobs/webhook_retry.
+drop function if exists public.fn_webhook_retry_claim(int, int, int, int);
 create or replace function public.fn_webhook_retry_claim(p_limit int default 20, p_min_age_seconds int default 120,
                                                         p_max_attempts int default 10, p_lease_seconds int default 60)
-returns table(webhook_id text, shop_domain text, topic text, body jsonb, attempts smallint)
+returns table(webhook_id text, shop_domain text, topic text, body jsonb, attempts smallint, triggered_at timestamptz)
 language sql security definer set search_path = public as $$
   update t_webhook_receipt r
      set locked_until = now() + make_interval(secs => p_lease_seconds)
@@ -249,27 +263,44 @@ language sql security definer set search_path = public as $$
             order by x.received_at
             limit p_limit
             for update skip locked)
-  returning r.webhook_id, r.shop_domain, r.topic, r.body, r.attempts;
+  returning r.webhook_id, r.shop_domain, r.topic, r.body, r.attempts, coalesce(r.triggered_at, r.received_at);
 $$;
 
 -- ---------------------------------------------------------------- compliance (gdpr fn)
 -- customers/redact: remove the buyer's contact from every claim (email, name and the dedupe hash)
 -- and from legacy v1 order rows of the requesting shop's brand.
-create or replace function public.fn_customer_redact(p_shop_domain text, p_email text, p_contact_hash text)
+drop function if exists public.fn_customer_redact(text, text, text);
+create or replace function public.fn_customer_redact(p_shop_domain text, p_email text, p_contact_hash text,
+                                                     p_pids text[] default '{}')
 returns int language plpgsql security definer set search_path = public as $$
-declare n int := 0;
+declare
+  v_domain text := lower(coalesce(p_shop_domain, ''));
+  v_id bigint;
+  n int := 0;
 begin
-  if coalesce(p_email, '') = '' and coalesce(p_contact_hash, '') = '' then return 0; end if;
-  update t_coupon_allocation
+  if v_domain = '' then return 0; end if;
+  if coalesce(p_email, '') = '' and coalesce(p_contact_hash, '') = '' and coalesce(cardinality(p_pids), 0) = 0 then
+    return 0;
+  end if;
+  select id into v_id from t_shop_install where shop_domain = v_domain;
+
+  update t_coupon_allocation a
      set contact_email = null, contact_name = null, contact_hash = null
-   where (p_email <> '' and lower(contact_email) = lower(p_email))
-      or (p_contact_hash <> '' and contact_hash = p_contact_hash);
+   where (a.contact_email is not null or a.contact_name is not null or a.contact_hash is not null)
+     -- this shop's claims only
+     and ((v_id is not null and a.host_shop_id = v_id)
+          or a.order_public_id in (select l.public_id from t_order_ingest_log l where l.store_identifier = v_domain))
+     -- this buyer: by email, by hash, or by one of the orders in orders_to_redact
+     and ((coalesce(p_email, '') <> '' and lower(a.contact_email) = lower(p_email))
+          or (coalesce(p_contact_hash, '') <> '' and a.contact_hash = p_contact_hash)
+          or a.order_public_id = any (coalesce(p_pids, '{}')));
   get diagnostics n = row_count;
+
   if coalesce(p_email, '') <> '' then
     update t_partner_order o
        set email = null, phone = null, first_name = '', last_name = '', updated_at = now()
       from t_partner_brand b
-     where b.id = o.brand_id and b.store_type = 'shopify' and b.store_identifier = lower(p_shop_domain)
+     where b.id = o.brand_id and b.store_type = 'shopify' and b.store_identifier = v_domain
        and lower(o.email) = lower(p_email);
   end if;
   return n;
@@ -350,16 +381,16 @@ begin
     'public.fn_tokens_for_keepalive(int, int)',
     'public.fn_shop_session_upsert(text)',
     'public.fn_shop_profile_set(bigint, text, text, text, text, boolean)',
-    'public.fn_shop_uninstalled(text)',
+    'public.fn_shop_uninstalled(text, timestamptz)',
     'public.fn_shop_scopes_update(text, text)',
     'public.fn_host_status(text)',
     'public.fn_admin_bootstrap(bigint)',
-    'public.fn_webhook_receive(text, text, text, jsonb, int)',
+    'public.fn_webhook_receive(text, text, text, jsonb, int, timestamptz)',
     'public.fn_webhook_finish(text, text, text)',
     'public.fn_webhook_retry_claim(int, int, int, int)',
     'public.fn_gdpr_log(text, text, jsonb)',
     'public.fn_gdpr_processed(bigint)',
-    'public.fn_customer_redact(text, text, text)',
+    'public.fn_customer_redact(text, text, text, text[])',
     'public.fn_shop_redact(text)']
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f);

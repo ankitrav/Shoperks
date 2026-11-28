@@ -29,6 +29,7 @@ export interface WebhookRow {
   topic: string;
   body: Record<string, unknown>;
   attempts: number;
+  triggeredAt: string | null;
 }
 
 type Row = Record<string, unknown>;
@@ -104,8 +105,9 @@ export class BackendDb {
     });
   }
 
-  async shopUninstalled(shop: string): Promise<number | null> {
-    return num(await this.rpc("fn_shop_uninstalled", { p_shop_domain: shop }));
+  /** triggeredAt: when Shopify says it happened; a stale receipt (before a reinstall or admin open) is ignored (null). */
+  async shopUninstalled(shop: string, triggeredAt?: string | null): Promise<number | null> {
+    return num(await this.rpc("fn_shop_uninstalled", { p_shop_domain: shop, p_triggered_at: triggeredAt ?? null }));
   }
 
   async scopesUpdate(shop: string, scopes: string): Promise<number | null> {
@@ -123,10 +125,11 @@ export class BackendDb {
   }
 
   // ---- webhooks
-  async webhookReceive(id: string, shop: string, topic: string, body: unknown, leaseSeconds = 30):
+  async webhookReceive(id: string, shop: string, topic: string, body: unknown, leaseSeconds = 30, triggeredAt: string | null = null):
     Promise<"process" | "duplicate" | "in_progress"> {
     return await this.rpc("fn_webhook_receive", {
       p_webhook_id: id, p_shop_domain: shop, p_topic: topic, p_body: body, p_lease_seconds: leaseSeconds,
+      p_triggered_at: triggeredAt,
     }) as "process";
   }
 
@@ -141,6 +144,7 @@ export class BackendDb {
       topic: String(r.topic),
       body: (r.body ?? {}) as Record<string, unknown>,
       attempts: Number(r.attempts),
+      triggeredAt: r.triggered_at == null ? null : new Date(r.triggered_at as string).toISOString(),
     }));
   }
 
@@ -153,8 +157,11 @@ export class BackendDb {
     await this.rpc("fn_gdpr_processed", { p_id: id });
   }
 
-  async customerRedact(shop: string, email: string, contactHash: string): Promise<number> {
-    return Number(await this.rpc("fn_customer_redact", { p_shop_domain: shop, p_email: email, p_contact_hash: contactHash }));
+  /** Claims of this shop only (review L1); pids = portal order ids of orders_to_redact. */
+  async customerRedact(shop: string, email: string, contactHash: string, pids: string[] = []): Promise<number> {
+    return Number(await this.rpc("fn_customer_redact", {
+      p_shop_domain: shop, p_email: email, p_contact_hash: contactHash, p_pids: pids,
+    }));
   }
 
   async shopRedact(shop: string): Promise<Record<string, unknown>> {

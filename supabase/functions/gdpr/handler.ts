@@ -2,13 +2,19 @@
 // Auth: HMAC-SHA256 against SHOPIFY_API_SECRET (fail closed). Pure handler; index.ts wires deps.
 //
 // v2 (WP7) changes vs v1:
-// - customers/redact also nulls the contact hash (and matches claims by hash, not only by email).
+// - customers/redact also nulls the contact hash (and matches claims by hash, not only by email),
+//   only for claims made on the requesting shop, plus claims on the orders in orders_to_redact.
 // - shop/redact deletes the shop's tokens, settings, brand rules, category blocks, payout account,
 //   host orders and budget, scrubs buyer contacts of that store's claims (fn_shop_redact).
 
 import type { BackendDb } from "../_shared/db.ts";
 import { sha256Hex, verifyShopifyWebhook } from "../_shared/hmac.ts";
 import { errorJson, json, logError } from "../_shared/http.ts";
+
+/** Portal order id (same encoding as api/lib/handlers.ts publicId) for a Shopify order on this shop. */
+export function shopifyOrderPid(orderId: string, shop: string): string {
+  return btoa(`shopify:${orderId}:${shop}`).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
+}
 
 export interface GdprDeps {
   db: BackendDb;
@@ -47,8 +53,12 @@ export async function handleGdpr(req: Request, deps: GdprDeps): Promise<Response
     if (topic === "customers/redact") {
       const customer = (payload.customer ?? {}) as Record<string, unknown>;
       const email = String(customer.email ?? "").toLowerCase().trim();
-      if (email && shopDomain) {
-        await deps.db.customerRedact(shopDomain, email, await sha256Hex(email));
+      // orders_to_redact: also remove claims made on these orders with another email (review L1).
+      const orders = Array.isArray(payload.orders_to_redact) ? payload.orders_to_redact : [];
+      const pids = orders.map((o) => String(o ?? "").trim()).filter((o) => /^\d{1,20}$/.test(o)).slice(0, 500)
+        .map((o) => shopifyOrderPid(o, shopDomain));
+      if (shopDomain && (email || pids.length)) {
+        await deps.db.customerRedact(shopDomain, email, email ? await sha256Hex(email) : "", pids);
       }
     } else if (topic === "shop/redact") {
       if (shopDomain) await deps.db.shopRedact(shopDomain);

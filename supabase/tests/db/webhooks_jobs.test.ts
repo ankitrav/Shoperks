@@ -88,6 +88,16 @@ test("reopening the app after reinstall clears uninstalled_at", async () => {
   assert.equal((await db.hostStatus("never-installed.myshopify.com")).status, "host_unknown");
 });
 
+test("late app/uninstalled (X-Shopify-Triggered-At before the reinstall) is ignored (review L5)", async () => {
+  const res = await handleWebhook(await webhookRequest({
+    topic: "app/uninstalled", id: "wh-late-1", body: { id: 1 }, triggeredAt: new Date(Date.now() - 3600_000).toISOString(),
+  }), deps());
+  assert.equal(res.status, 200);
+  assert.deepEqual(await db.hostStatus(SHOP), { status: "ok", shopId }, "still installed");
+  const r = await q(pool, "select status, triggered_at is not null t from t_webhook_receipt where webhook_id = 'wh-late-1'");
+  assert.deepEqual(r, [{ status: "ignored", t: true }]);
+});
+
 test("processing failure: receipt kept as failed, 200 returned, retry job reprocesses it", async () => {
   const flaky = new BackendDb(async (fn, args) => {
     if (fn === "fn_shop_scopes_update") throw new Error("db hiccup");

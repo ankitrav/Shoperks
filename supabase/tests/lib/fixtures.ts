@@ -39,6 +39,7 @@ export async function idToken(over: Record<string, unknown> = {}, secret = FAKE_
 
 export async function webhookRequest(opts: {
   url?: string; body: unknown; topic: string; shop?: string; id?: string; secret?: string; badHmac?: boolean;
+  triggeredAt?: string;
 }): Promise<Request> {
   const raw = JSON.stringify(opts.body);
   let hmac = await hmacSha256Base64(opts.secret ?? FAKE_SECRET, raw);
@@ -51,6 +52,7 @@ export async function webhookRequest(opts: {
       "X-Shopify-Topic": opts.topic,
       "X-Shopify-Shop-Domain": opts.shop ?? SHOP,
       "X-Shopify-Webhook-Id": opts.id ?? crypto.randomUUID(),
+      ...(opts.triggeredAt ? { "X-Shopify-Triggered-At": opts.triggeredAt } : {}),
     },
     body: raw,
   });
@@ -71,6 +73,8 @@ export class FakeShopify {
   scope = "";
   delayMs = 0;
   failExchange = false;
+  failRefresh = false;                 // refresh answers 400 invalid_grant (revoked refresh token)
+  revoked = new Set<string>();         // access tokens GraphQL answers 401 for
   devStore = true;
   lastExchangeBody: Record<string, string> | null = null;
   issued: string[] = [];
@@ -79,8 +83,10 @@ export class FakeShopify {
     if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
     const body = JSON.parse(String(init?.body ?? "{}"));
     if (url.endsWith("/admin/oauth/access_token")) {
-      if (body.grant_type === "refresh_token") this.calls.refresh++;
-      else {
+      if (body.grant_type === "refresh_token") {
+        this.calls.refresh++;
+        if (this.failRefresh) return new Response('{"error":"invalid_grant"}', { status: 400 });
+      } else {
         this.calls.exchange++;
         this.lastExchangeBody = body;
         if (this.failExchange) return new Response('{"error":"invalid_subject_token"}', { status: 400 });
@@ -95,6 +101,8 @@ export class FakeShopify {
     }
     if (url.includes("/graphql.json")) {
       this.calls.graphql++;
+      const token = new Headers(init?.headers).get("X-Shopify-Access-Token") ?? "";
+      if (this.revoked.has(token)) return new Response('{"errors":"Invalid API key or access token"}', { status: 401 });
       return Response.json({
         data: { shop: { id: "gid://shopify/Shop/1", name: "Test Shop", currencyCode: "INR", ianaTimezone: "Asia/Kolkata", plan: { partnerDevelopment: this.devStore } } },
       });

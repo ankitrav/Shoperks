@@ -1,0 +1,27 @@
+# Supabase CLI config for project shoperks (ref uaokecumrzewyrtxzxov). Review L10.
+#
+# Every Shoperks edge function authenticates the caller itself, so the Supabase gateway must NOT
+# require a Supabase JWT in front of them. With these entries `supabase functions deploy <name>`
+# keeps verify_jwt off without anyone having to remember --no-verify-jwt:
+#   api       public buyer endpoints (Thank You beacon, portal); already public in prod
+#   gdpr      Shopify compliance webhooks, HMAC-verified (fails closed); already public in prod
+#   webhooks  Shopify app webhooks, HMAC-verified
+#   admin     embedded admin API, Shopify ID token verified in the function
+#   jobs      pg_cron jobs, x-jobs-secret compared in constant time
+# The legacy `portal` function (superseded by the static portal on shoperks.in) is not in this repo.
+project_id = "shoperks"
+
+[functions.api]
+verify_jwt = false
+
+[functions.gdpr]
+verify_jwt = false
+
+[functions.webhooks]
+verify_jwt = false
+
+[functions.admin]
+verify_jwt = false
+
+[functions.jobs]
+verify_jwt = false

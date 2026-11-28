@@ -37,7 +37,7 @@ export const JOBS: Record<string, Job> = {
     let processed = 0, ignored = 0, failed = 0;
     for (const w of batch) {
       try {
-        const r = await processWebhook(deps.db, w.topic, w.shopDomain, w.body);
+        const r = await processWebhook(deps.db, w.topic, w.shopDomain, w.body, w.triggeredAt);
         await deps.db.webhookFinish(w.webhookId, r);
         if (r === "processed") processed++; else ignored++;
       } catch (e) {

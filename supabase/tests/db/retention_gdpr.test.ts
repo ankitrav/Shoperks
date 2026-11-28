@@ -5,7 +5,7 @@ import pg from "pg";
 import { BackendDb } from "../../functions/_shared/db.ts";
 import { sha256Hex } from "../../functions/_shared/hmac.ts";
 import { TokenService } from "../../functions/_shared/tokens.ts";
-import { handleGdpr } from "../../functions/gdpr/handler.ts";
+import { handleGdpr, shopifyOrderPid } from "../../functions/gdpr/handler.ts";
 import { FAKE_SECRET, FakeShopify, idToken, testKey, webhookRequest } from "../lib/fixtures.ts";
 import { newPool, pgRpc, q, resetDb } from "../lib/pg.ts";
 
@@ -81,21 +81,32 @@ test("gdpr: bad HMAC 401 and nothing logged; missing secret 401", async () => {
   assert.equal((await q(pool, "select * from t_gdpr_request where topic = 'shop/redact'")).length, 0);
 });
 
-test("gdpr customers/redact nulls email, name and contact hash (matched by email or hash)", async () => {
+test("gdpr customers/redact nulls email, name and contact hash (matched by email or hash), this shop only", async () => {
   const email = "buyer@ex.com";
   const hash = await sha256Hex(email);
+  const shop = "host-one.myshopify.com";
+  const other = "host-two.myshopify.com";
+  const pidOrder = shopifyOrderPid("77", shop);
+  // Claims link to a shop through host_shop_id or the ingest log (review L1: never another shop's claims).
+  await pool.query(`insert into t_order_ingest_log (public_id, store_type, order_identifier, store_identifier, payload) values
+      ('p-r1', 'shopify', '1', $1, '{}'), ('p-r2', 'shopify', '2', $1, '{}'), ('p-other', 'shopify', '3', $1, '{}'),
+      ($3, 'shopify', '77', $1, '{}'), ('p-shop2', 'shopify', '4', $2, '{}')`, [shop, other, pidOrder]);
   await pool.query(`insert into t_coupon_allocation (deal_id, order_public_id, contact_hash, contact_email, contact_name, consent_given) values
-      (1, 'p-r1', $1, $2, 'Buyer', true), (3, 'p-r2', $1, null, null, true), (1, 'p-other', 'other-hash', 'other@ex.com', 'Other', true)`, [hash, email]);
+      (1, 'p-r1', $1, $2, 'Buyer', true), (3, 'p-r2', $1, null, null, true), (1, 'p-other', 'other-hash', 'other@ex.com', 'Other', true),
+      (3, $3, 'alias-hash', 'alias@ex.com', 'Alias', true), (2, 'p-shop2', $1, $2, 'Buyer', true)`, [hash, email, pidOrder]);
   const r = await handleGdpr(await webhookRequest({
-    url: "http://x/gdpr", topic: "customers/redact", shop: "host-one.myshopify.com",
-    body: { shop_domain: "host-one.myshopify.com", customer: { id: 1, email: "Buyer@Ex.com " }, orders_to_redact: [] },
+    url: "http://x/gdpr", topic: "customers/redact", shop,
+    body: { shop_domain: shop, customer: { id: 1, email: "Buyer@Ex.com " }, orders_to_redact: [77, "x"] },
   }), { db, secret: FAKE_SECRET });
   assert.equal(r.status, 200);
-  assert.deepEqual(await q(pool, "select order_public_id, contact_email, contact_name, contact_hash from t_coupon_allocation where order_public_id in ('p-r1','p-r2','p-other') order by 1"), [
+  assert.deepEqual(await q(pool, `select order_public_id, contact_email, contact_name, contact_hash from t_coupon_allocation
+                                  where order_public_id in ('p-r1','p-r2','p-other','p-shop2', $1) order by 1`, [pidOrder]), [
+    { order_public_id: pidOrder, contact_email: null, contact_name: null, contact_hash: null },          // orders_to_redact
     { order_public_id: "p-other", contact_email: "other@ex.com", contact_name: "Other", contact_hash: "other-hash" },
     { order_public_id: "p-r1", contact_email: null, contact_name: null, contact_hash: null },
     { order_public_id: "p-r2", contact_email: null, contact_name: null, contact_hash: null },
-  ]);
+    { order_public_id: "p-shop2", contact_email: email, contact_name: "Buyer", contact_hash: hash },     // other shop kept
+  ].sort((a, b) => (a.order_public_id < b.order_public_id ? -1 : 1)));
   const log = await q<{ processed: boolean }>(pool, "select processed_at is not null processed from t_gdpr_request where topic = 'customers/redact' order by id desc limit 1");
   assert.equal(log[0].processed, true);
 });
