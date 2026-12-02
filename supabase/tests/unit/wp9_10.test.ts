@@ -229,3 +229,22 @@ test("JIT lookup: finds the host's order by id with the recorded order shape; un
   assert.equal(await lookupHostOrder(c, "host.myshopify.com", "1 or 1=1"), null);
   assert.deepEqual(f.calls.map((x) => x.variables.id), ["gid://shopify/Order/5550001", "gid://shopify/Order/5550002"]);
 });
+
+test("tomls: U2 order webhook profile (topics + include_fields of SCOPE_U2 3.2) present in both, inactive while v1 is in review", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join, dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "shopify-app");
+  for (const f of ["shopify.app.shoperks.toml", "shopify.app.shoperks-dev.toml"]) {
+    const t = readFileSync(join(root, f), "utf8");
+    assert.match(t, /^scopes = ""$/m, `${f}: U1 scopes still active`);
+    assert.doesNotMatch(t, /^\s*topics = \[ "orders\//m, `${f}: order topics not active yet`);
+    const block = t.split("\n").filter((l) => /^\s*#/.test(l)).map((l) => l.replace(/^\s*#\s?/, "")).join("\n");
+    assert.match(block, /topics = \[ "orders\/create", "orders\/paid", "orders\/cancelled" \]/);
+    assert.match(block, /topics = \[ "refunds\/create" \]/);
+    for (const fld of ["admin_graphql_api_id", "current_total_price", "financial_status", "cancelled_at", "discount_codes", "landing_site", "transactions"]) {
+      assert.ok(block.includes(`"${fld}"`), `${f}: include_fields has ${fld}`);
+    }
+    assert.ok(!/"(email|customer|shipping_address|billing_address|phone|referring_site)"/.test(block), `${f}: no PII fields`);
+  }
+});
