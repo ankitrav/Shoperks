@@ -155,3 +155,31 @@ assertion in the suite. I checked this by test name and by reading the key DB te
 - 11.3 (lift) must not start until M2 is fixed.
 - Every flag rollback (11.2 to 11.5) is a single row update and was checked in code to take effect on the next
   request (no cache).
+
+## Fix status (fixer, 2026-12-02, branch `v2/integration`)
+
+The 19 review tests now live in the api suite as `supabase/functions/api/test/review_u2.db.test.mjs` (run by
+`scripts/test-all.sh`); all pass, none is `todo`. The two H1 tests assert the chosen fix (a held revision) instead of
+"review_status leaves approved". New tests: `review_u2_fixes.db.test.mjs`, `review_u2_fixes.test.mjs` (api),
+`code_pool.test.ts` (L2 job step), `env_migration.test.ts` (L9), `admin_advertiser.test.ts` (H1 through the admin API).
+Code: migration `20261128000022_u2_review_fixes.sql` plus the files named below.
+
+| # | Status | Fix |
+|---|---|---|
+| H1 | Fixed | `t_brand_revision`: after approval, name, line, logo, website and category changes of a brand and title, description and image changes of a live or paused offer are held; the live row keeps the approved values until `fn_review_revision` (founder, SQL editor, same model as `fn_advertiser_review`; queue `fn_review_queue`). While a category change waits, competitor rules (blocked category, same category, tier) use the union of live and pending categories (`competitorCategories`, `fn_brand_competitor_categories`), in `/offers` and `/host/brands`. The website must be the shop's myshopify domain or its verified primary domain (with or without `www.`), checked in SQL (`fn_brand_website_ok`, error `website_not_own_domain`). New offers of an approved brand still go live (SCOPE_U2) and are post-moderated (`new_offer_copy`, `fn_review_offer`). Admin UI shows held changes. ROLLOUT_U2 11.1. |
+| H2 | Gate (not code-fixable) | Hard gate in ROLLOUT_U2 R2/11.1 and STAGING 6.3: U2-1 to U2-8 must pass before any advertiser goes live. Fail-safe in code: a pid mismatch never verifies (pid derived in SQL, L4); the JIT lookup refuses an order older than 30 days or whose total does not match the portal amount in the same currency, and logs `host_order_mismatch` with a reason code only (`verify.ts`). The suggested e2e assertion with a recorded real `orderConfirmation` id needs U2-1 evidence first. |
+| M1 | Fixed | `fn_claim_offer` (what api v6 calls) refuses unique codes unless `fn_host_order_state` = verified and refuses stored link serves; the old body is `fn_claim_offer_core`. ROLLOUT_U2 8 explains why a rollback is now safe and what to pause for clean data. |
+| M2 | Fixed | `orderArms()` (`selection.ts`): a lone offer is never in the test; when every offer of an order is in the test, the best-ranked one is a coupon and stored `lift_excluded`. Inclusion never depends on a lift bucket (the FNV buckets of two deals of one pid turned out to be correlated, so "exclude when the others are links" would have biased the arms). Excluded serves count in neither arm (`fn_lift_counts`). |
+| M3 | Fixed | `fn_host_order_state`: cancelled, voided, fully refunded or over 30 days -> no code (`order_cancelled`, api answers 409 `not_available`, final). A claim whose host order is cancelled later keeps its code (Advertiser Terms 2.3) and gets `t_coupon_allocation.host_order_cancelled_at` (trigger on `t_host_order`), for Update 3 host earnings. |
+| M4 | Fixed | `fn_shop_redact`: offers end, unassigned codes void, Shopify code and discount ids dropped, cohorts closed, import jobs stopped, attributed orders and redemptions keep amounts but lose the order id, revisions deleted, refunds and reconcile state deleted, `primary_domain`, `advertiser_enabled_at` and `discount_link_host` cleared, legal acceptances kept as evidence with `accepted_by = '0'` and revoked. `fn_customer_redact`: the orders in `orders_to_redact` (decoded from the pids of that shop) lose host order and refunds, advertiser order ids, serve tokens and reminder provider ids. |
+| M5 | Fixed | `<meta name="referrer" content="no-referrer">` on `rewards.html` and both privacy pages, `rel="noopener noreferrer"` on every outbound link, `Referrer-Policy: no-referrer` headers in `vercel.json`. |
+| M6 | Not code | Mitigation written in ROLLOUT_U2 0.1 and blocker R8 (wording, merchant control, screencast, fallback review answer, no submission while the U1 5.6.3 outcome is unknown). Product behaviour unchanged. |
+| L1 | Fixed | Unsubscribe token = AES-256-GCM of the hash with a random IV plus an HMAC over it (keys derived from `UNSUB_SECRET`). |
+| L2 | Fixed | A "taken" code of a retried job stays `pending_import` (`owner_check:`) until the job looks it up (`codeDiscountNodeByCode`) and `fn_code_owner_set` makes it available only on the cohort's own discount. |
+| L3 | Fixed | Revenue summed per serve before squaring; differences use a 99% interval and the report says it updates continuously. |
+| L4 | Fixed | `fn_order_apply` derives the pid from (sending shop, order id) (`fn_public_id`); a different payload pid is reported as `pidMismatch` and ignored. |
+| L5 | Docs | Added to LEGAL_REVIEW L1 (b) and TARGETING 7; ROLLOUT_U2 11.4 waits for it. |
+| L6 | Partly | A host-category bucket needs 3 stores over a fixed trailing 90-day window of all the brand's offers AND 3 in the asked rows. Differencing adjacent ranges can still narrow a bucket in principle; no row ever names a store. |
+| L7 | Fixed | `fn_advertiser_state` search_path ends with `pg_temp`. |
+| L8 | Fixed | Legacy `portal-site/rewards/` files deleted; a test scans every portal page for U+2014. |
+| L9 | Fixed | 013 seeds every U2 behaviour flag off (013 was never applied anywhere); the manual flag step is gone from ROLLOUT_U2 4; e2e turns the flags on as after step 11. |

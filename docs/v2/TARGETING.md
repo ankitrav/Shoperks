@@ -191,6 +191,13 @@ Code: `redeemTerm()` in `supabase/functions/api/lib/selection.ts` (constants `RE
 claims: 4}`). Consent: `fn_host_context_u2` (migration 019) reads `fn_legal_active` for each brand's own shop on every
 request. Nothing about the term is stored, cached or written back; there is no job that updates anything.
 
+### Whose data the denominator is (review U2 L5)
+`c` (claims of this offer) counts buyer actions on OTHER merchants' Thank You pages, not only the consenting advertiser's
+own data. The advertiser's consent does not obviously cover those host-derived counts. This is listed for the lawyer
+with the U1 claim-rate term (LEGAL_REVIEW L1, item (b)); until answered the flag `advertiser_learning` stays off
+(ROLLOUT_U2 11.4 runs only after L1 and L5). If the answer is no, the fallback is a denominator from the advertiser's own
+data only (for example redemptions per serve-token click on its own store).
+
 ### What it is not
 - Not a trained, fitted or tuned model. The two constants (1 and 4) are written by hand and are the same for everyone;
   their ratio equals the neutral value so "no data" and "no consent" rank the same. No parameter is ever estimated
@@ -237,6 +244,11 @@ no model, nothing learned, nothing pooled). Flag `lift_test` (default off); per 
   is in the test and `bucket < lift_control_bp`, else `coupon`. Decided at the order's first serve of that offer and
   stored in `t_offer_serve.arm`; later requests always reuse the stored arm (also after the share or the flag changes).
   Per offer, not per order: the buyer still has the other offers.
+- Never nothing to claim (review U2 M2, `orderArms()` in `selection.ts`): an order with one offer is never in the test;
+  when every offer of an order is in the test, the best-ranked one is shown as a coupon and stored with
+  `t_offer_serve.lift_excluded = true`. Whether a serve is in the test depends only on the offers' test settings and
+  ranks, never on a lift bucket, so among included serves the arm is the offer's own assignment and the control share
+  is unchanged. Excluded serves count in neither arm (`fn_lift_counts`, migration 022).
 - Link arm: same card position, "Visit {brand}" with the brand website plus `sp=<serve token>`, no claim form; `/claim`
   answers 409 `not_available` (handler, `isDealClaimable` and SQL), even before `/offers` stored the arm.
 - Outcome: confirmed advertiser orders whose landing URL carried that serve's token within `lift.window_days` (30)
@@ -245,4 +257,6 @@ no model, nothing learned, nothing pooled). Flag `lift_test` (default off); per 
   `api/lib/lift.ts`: Wilson interval per arm, Newcombe hybrid score interval for the difference in order rate (shown
   as orders per 1,000 views), Welch interval for revenue per view, relative lift only with 10+ link-arm orders.
   "Not enough data yet" (and no comparison at all) below the `lift` minimums; "No clear difference yet" while the
-  interval includes 0. Shown on the offer page (`admin-app/src/ui/LiftReport.tsx`).
+  interval includes 0. Revenue is summed per serve before squaring (one serve token can bring several orders; review
+  U2 L3). The two differences use a 99% interval (z = 2.576), not 95%, because the report updates continuously and can
+  be read at any time; the report says so in its limits. Shown on the offer page (`admin-app/src/ui/LiftReport.tsx`).

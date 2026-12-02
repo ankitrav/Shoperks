@@ -11,17 +11,20 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-12-02, branch `v2/integration` after wave 3 of Update 2: WP11 and WP20/21 merged;
-ports via env: PGPORT=5480 E2E_PGPORT=5481 CHECK_PORT=4280 E2E_PORT=4281):
+Last run (2026-12-03, branch `v2/integration` after the Update 2 review fixes, migration 022;
+ports via env: PGPORT=5500 E2E_PGPORT=5501 CHECK_PORT=4300 E2E_PORT=4301):
 
 ```
-  backend    PASS  226/226    (migrations.test.ts now requires 013..021)
-  api        PASS  260/260    (+34 WP20/21: lift, lift_learning.db, targeting cases 28/29; +7 metrics_lift_consistency.db)
+  backend    PASS  227/227    (+1: code pool owner check of "taken" codes, review U2 L2; flag seeds all off, L9)
+  api        PASS  307/307    (+19 review_u2.db (the reviewer's attack tests, moved from docs/v2/review/tests, none todo);
+                               +20 review_u2_fixes.db; +8 review_u2_fixes (pure))
   extension  PASS  43/43
-  ui         PASS  117/117 screens, typecheck ok, JS 32.1 KB gzip   (+6: lift report on the results page x 2 viewports)
-  e2e        PASS  18/18 flows   (10 Update 1 + 8 Update 2; flow 18 also checks the lift report)
+  ui         PASS  117/117 screens, typecheck ok, JS 32.4 KB gzip
+  e2e        PASS  18/18 flows   (the e2e server turns the U2 flags on, as after ROLLOUT_U2 step 11)
 ALL SUITES PASSED
 ```
+Review fixes: `docs/v2/review/REVIEW_U2.md` "Fix status". Tests that exercise allocation mechanics without a verified host
+order call `fn_claim_offer_core`; `fn_claim_offer` itself now refuses unique codes for unverified orders (review U2 M1).
 Wave 3 details: `CHANGES_wp11.md`, `CHANGES_wp20-21.md`, `CHANGES_u2_integration.md` section 6. Rollout: `ROLLOUT_U2.md`.
 `admin-app/check.mjs` takes `CHECK_PORT` (default 4173) so parallel worktrees do not clash.
 

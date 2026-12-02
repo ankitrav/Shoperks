@@ -147,7 +147,7 @@ As built, it also allow-lists per CLI from `.env.staging` (and refuses all three
 4. `scripts/guard-prod.sh supabase functions deploy api gdpr webhooks jobs admin --project-ref STG`; `VERCEL_ORG_ID=... VERCEL_PROJECT_ID=... scripts/guard-prod.sh vercel deploy dist-staging --prod`.
 5. `cd shopify-app && npm run deploy:staging` (Node 22.8+); install "Shoperks Dev" on store A; add the block on the Thank You page.
 6. Run 6.1 and 6.2 (U1). Record in `docs/v2/SPIKES.md`.
-7. Switch the dev toml to profile U2, apply 014 to 021 on `STG`, deploy U2 functions and build, install on store B too, run 6.3 and 6.4. Follow the order of `ROLLOUT_U2.md` (its section 1 is this rehearsal).
+7. Switch the dev toml to profile U2, apply 014 to 022 on `STG`, deploy U2 functions and build, install on store B too, run 6.3 and 6.4. Follow the order of `ROLLOUT_U2.md` (its section 1 is this rehearsal).
 
 ## 6. Checklists (record yes/no and evidence in `docs/v2/SPIKES.md`)
 
@@ -168,7 +168,10 @@ Plus (from SCOPE WP0 and TESTING "Pending"): `shopify.scopes.request` for an opt
 - The env key: the staging metafield value is `{"enabled":true,"env":"staging"}`; every network request from the banner goes to `STG` or `shoperks-staging.vercel.app` (browser devtools, Network tab). Zero requests to `uaokecumrzewyrtxzxov`.
 
 ### 6.3 Update 2 platform spikes (SCOPE_U2 section 14)
-- U2-1: Thank You order id (from the banner's portal link `order=`) equals `orders/create` `id` for the same order on store A.
+**Hard gate (review U2 H2, ROLLOUT_U2 R2):** U2-1 to U2-8 must all pass here, with the evidence in `docs/v2/SPIKES.md`,
+before any advertiser goes live in production (ROLLOUT_U2 11.1). They are facts about real stores that no local test can
+prove. During the spikes the api logs must show no `host_order_mismatch` line (the code's fail-safe when the ids differ).
+- U2-1: Thank You order id (from the banner's portal link `order=`) equals `orders/create` `id` for the same order on store A. Record both raw values side by side; then claim a unique-code offer on that order and confirm it is verified by the webhook (no JIT lookup) and gets a code.
 - U2-2: orders webhooks with `include_fields` arrive on the dev stores (before any PCD review); `landing_site` present; after visiting `/discount/CODE?redirect=%2F%3Fsp%3D<token>` and ordering in the same session, `landing_site` contains the token (directly or inside `redirect`). If not, check GraphQL `customerJourneySummary.firstVisit.landingPage`.
 - U2-3: on store B, the auto-apply link applies a single-use code created by the app, lands on `/?sp=<token>`, and checkout shows the discount; also on a custom domain if available.
 - U2-4: the discount link probe returns `auto` for store B and `copy` for a URL that answers 404 (any non-Shopify https host).
@@ -187,6 +190,16 @@ Verified claims and redemptions
 - Fabricated pid (base64 of `shopify:999999:sp-stg-host.myshopify.com`): `/claim` on a unique-code offer answers `order_unverified` every time.
 - Use the code on store B with Bogus Gateway: one `t_redemption` confirmed, tied to the claim and host; event `redemption` logged.
 - Cancel the store B order: redemption reversed. Full refund: reversed. Partial refund: not reversed.
+- Cancel a store A order before claiming: the claim answers `not_available` (no code). Cancel one after claiming: the code
+  still works and the claim has `host_order_cancelled_at` set (review U2 M3).
+Review fixes (migration 022)
+- Approved brand on store B changes its categories: the live categories stay, `fn_review_queue()` lists the change, and on
+  a store A in either category the brand is hidden until `fn_review_revision` applies it (review U2 H1).
+- Brand website set to a site that is not store B's own domain: refused with "Use your own store address" (H1).
+- Lift test on with only one offer for an order: the buyer always gets a claimable coupon; `t_offer_serve.lift_excluded`
+  is true for that serve (M2).
+- Portal: devtools shows `Referrer-Policy: no-referrer` on `/rewards.html`; following "Shop now" to store B sends no
+  Referer (M5).
 - Disable the webhook temporarily (or delete the receipt): `reconcile_orders` picks the order up within the hour.
 Targeting
 - Store A category Clothing; brands on store B in Shoes and Kitchen: Shoes ranks first on every order.
