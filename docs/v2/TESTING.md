@@ -33,6 +33,19 @@ Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-
 | ui | admin-app `tsc`, production build (fails over 60 KB gzip), mock build, headless check of 19 screens at 1280 and 390 px (console errors, overflow, labels, storage, CLS) | none (mock API) |
 | e2e | `e2e/run.sh`, below | own PG16 + pg_cron, `127.0.0.1:5438/shoperks_e2e` |
 
+## Update 2, WP18 + WP19 (portal v2, reminder emails)
+
+Run on 2026-11-28 in the wp18-19 worktree (Postgres on 5444: `PGPORT=5444 PGDIR=/tmp/pg-wp18`, e2e with `E2E_PGPORT=5444`):
+```
+  backend    PASS  137/137    (+14 unit: links, probe, unsubscribe tokens, senders, reminder template)
+  api        PASS  148/148    (+13 claim v2, +15 reminders/unsubscribe/link probe job, +15 portal v2 jsdom)
+  extension  PASS  43/43
+  ui         PASS  57/57 screens (+18 portal-check: rewards.html and unsubscribe.html at 1280 and 390 px)
+  e2e        PASS  10/10 flows
+```
+Until WP8, WP9, WP10 finalize 014 to 016, the test DB applies those drafts in their place (`supabase/tests/lib/pg.ts`).
+Email tests use the mock sender or a fake fetch only. Details: `docs/v2/CHANGES_wp18-19.md`.
+
 ## End to end harness (`e2e/`)
 
 `e2e/run.sh` starts Postgres on 5438 (data `/tmp/pg-e2e`), builds the production SPA, starts `e2e/server.ts` on :4180 and
