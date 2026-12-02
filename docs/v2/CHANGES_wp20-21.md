@@ -22,6 +22,7 @@ Nothing deployed; no Shopify, email, Supabase or Vercel call.
 | `admin-app/src/api/advertiser/{types,http,mock}.ts` | shared (WP8 files) | `LiftReport`/`LiftArm` types, `AdvertiserApi.lift(id)`, HTTP client, mock fixtures (`?mock=adv`: offer 101 result, 103 not enough data, 102 not in the test). |
 | `admin-app/src/ui/LearningCard.tsx` | shared (WP8 file) | "What we use" disclosure under the switch. The consent words (`lib/legal.ts`) are unchanged. |
 | `admin-app/check.mjs` | shared | Screens `u2/69-offer-lift-result`, `u2/70-offer-lift-not-enough`. |
+| `supabase/tests/db/admin_advertiser.test.ts` | **shared** (WP8 test) | Function count for `fn_advertiser_%`/`fn_legal_%` is 19 (adds `fn_advertiser_lift`); same anon/service_role check. |
 | `portal-site/app/` | build output | Rebuilt from `admin-app`. |
 | `docs/v2/TARGETING.md` | shared (WP17 doc) | Formula line, `lift_test` flag, `lift` config rows, sections 7 (WP20) and 8 (WP21). |
 
