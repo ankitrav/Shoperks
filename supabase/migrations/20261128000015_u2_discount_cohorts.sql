@@ -454,7 +454,7 @@ begin
   end if;
   with r as (
     select upper(btrim(x ->> 'code')) code, nullif(x ->> 'gid', '') gid, nullif(x ->> 'error', '') err
-      from jsonb_array_elements(coalesce(p_results, '[]'::jsonb)) x
+      from jsonb_array_elements(case when jsonb_typeof(p_results) = 'array' then p_results else '[]'::jsonb end) x
   ), upd as (
     update t_issued_code ic
        set status = case when r.err is null or (v_job.attempts > 1 and r.err ~* 'unique|taken|already') then 'available' else 'failed' end,
@@ -492,6 +492,17 @@ begin
   return query select v_closed, v_void;
 end $$;
 
+-- The cohort's Shopify discount is gone (deleted by the merchant): retire the cohort so a new one opens on the
+-- next run; its unassigned codes are void (nothing to delete on Shopify).
+create or replace function public.fn_cohort_void(p_cohort_id bigint, p_reason text)
+returns void language plpgsql set search_path = public as $$
+begin
+  update t_discount_cohort set status = 'void', closed_at = now(), last_error = left(p_reason, 500)
+   where id = p_cohort_id and status in ('creating', 'live');
+  update t_issued_code set status = 'void', shopify_deleted_at = now()
+   where cohort_id = p_cohort_id and status in ('available', 'pending_import');
+end $$;
+
 -- Void codes still present on Shopify, grouped by cohort discount (max p_per_cohort ids each).
 -- Codes without a DiscountRedeemCode id are returned with gid null; the job looks them up first.
 create or replace function public.fn_void_codes_to_delete(p_per_cohort int default 250, p_limit int default 20)
@@ -516,7 +527,8 @@ $$;
 -- Fills in DiscountRedeemCode ids found by listing a discount's codes (recovery for codes with unknown id).
 create or replace function public.fn_code_gids_set(p_cohort_id bigint, p_pairs jsonb)
 returns int language sql set search_path = public as $$
-  with r as (select upper(btrim(x ->> 'code')) code, x ->> 'gid' gid from jsonb_array_elements(p_pairs) x),
+  with r as (select upper(btrim(x ->> 'code')) code, x ->> 'gid' gid
+               from jsonb_array_elements(case when jsonb_typeof(p_pairs) = 'array' then p_pairs else '[]'::jsonb end) x),
   u as (update t_issued_code ic set shopify_code_gid = r.gid from r
          where ic.cohort_id = p_cohort_id and ic.code_norm = r.code and ic.shopify_code_gid is null and r.gid is not null
         returning 1)
@@ -544,7 +556,7 @@ begin
     'fn_cohort_refill_plan(int,int)', 'fn_code_import_create(bigint,text[])', 'fn_code_import_started(bigint,text)',
     'fn_code_import_failed(bigint,text)', 'fn_code_imports_running(int)', 'fn_code_import_finish(bigint,jsonb)',
     'fn_cohort_tick()', 'fn_void_codes_to_delete(int,int)', 'fn_code_gids_set(bigint,jsonb)',
-    'fn_void_codes_deleted(bigint[])'] loop
+    'fn_void_codes_deleted(bigint[])', 'fn_cohort_void(bigint,text)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

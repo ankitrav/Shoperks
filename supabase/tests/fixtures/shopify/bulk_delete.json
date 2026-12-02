@@ -1,0 +1,10 @@
+{
+  "data": {
+    "discountCodeRedeemCodeBulkDelete": {
+      "job": { "id": "gid://shopify/Job/a2337b55-0b31-44d9-9027-f4fefc5317d5", "done": false },
+      "userErrors": []
+    }
+  },
+  "extensions": { "cost": { "requestedQueryCost": 10, "actualQueryCost": 10,
+    "throttleStatus": { "maximumAvailable": 1000.0, "currentlyAvailable": 990, "restoreRate": 50.0 } } }
+}

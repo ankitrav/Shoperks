@@ -1,0 +1,10 @@
+{
+  "data": {
+    "codeDiscountNodeByCode": {
+      "id": "gid://shopify/DiscountCodeNode/2429471",
+      "codeDiscount": { "codes": { "nodes": [ { "id": "gid://shopify/DiscountRedeemCode/18213617", "code": "MARKET20OFF" } ] } }
+    }
+  },
+  "extensions": { "cost": { "requestedQueryCost": 4, "actualQueryCost": 4,
+    "throttleStatus": { "maximumAvailable": 1000.0, "currentlyAvailable": 996, "restoreRate": 50.0 } } }
+}

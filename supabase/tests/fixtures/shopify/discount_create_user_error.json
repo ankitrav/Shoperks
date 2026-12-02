@@ -1,0 +1,10 @@
+{
+  "data": {
+    "discountCodeBasicCreate": {
+      "codeDiscountNode": null,
+      "userErrors": [ { "field": ["basicCodeDiscount", "code"], "code": "TAKEN", "message": "Code must be unique. Please try a different code." } ]
+    }
+  },
+  "extensions": { "cost": { "requestedQueryCost": 10, "actualQueryCost": 10,
+    "throttleStatus": { "maximumAvailable": 1000.0, "currentlyAvailable": 990, "restoreRate": 50.0 } } }
+}

@@ -1,0 +1,22 @@
+{
+  "data": {
+    "discountRedeemCodeBulkCreation": {
+      "id": "gid://shopify/DiscountRedeemCodeBulkCreation/989355205",
+      "done": true,
+      "codesCount": 3,
+      "importedCount": 2,
+      "failedCount": 1,
+      "codes": {
+        "nodes": [
+          { "code": "FOOBAR", "discountRedeemCode": { "id": "gid://shopify/DiscountRedeemCode/1", "code": "FOOBAR" }, "errors": [] },
+          { "code": "FOOBAZ", "discountRedeemCode": { "id": "gid://shopify/DiscountRedeemCode/2", "code": "FOOBAZ" }, "errors": [] },
+          { "code": "FOOBAR", "discountRedeemCode": null,
+            "errors": [ { "message": "must be unique. Please try a different code.", "field": ["code"], "code": null } ] }
+        ],
+        "pageInfo": { "hasNextPage": false, "endCursor": null }
+      }
+    }
+  },
+  "extensions": { "cost": { "requestedQueryCost": 105, "actualQueryCost": 8,
+    "throttleStatus": { "maximumAvailable": 1000.0, "currentlyAvailable": 992, "restoreRate": 50.0 } } }
+}

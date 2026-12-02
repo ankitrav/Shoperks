@@ -42,7 +42,7 @@ export async function runCodePoolRefill(deps: PoolDeps): Promise<Record<string, 
   const won = await deps.rpc("fn_job_lease", { p_name: "code_pool_refill", p_seconds: LEASE_SECONDS, p_holder: holder });
   if (won !== true) return { skipped: "lease_held" };
   const stats = { closed: 0, voided: 0, polled: 0, imported: 0, importFailed: 0, opened: 0, discountsCreated: 0,
-    recovered: 0, batches: 0, codesRequested: 0, deleted: 0, errors: 0, noClient: 0 };
+    recovered: 0, retired: 0, batches: 0, codesRequested: 0, deleted: 0, errors: 0, noClient: 0 };
   const clients = new Map<number, ShopifyClient | null>();
   const clientFor = async (shop: string, id: number) => {
     if (!clients.has(id)) {
@@ -118,7 +118,13 @@ export async function runCodePoolRefill(deps: PoolDeps): Promise<Record<string, 
             await recoverUnknownImport(deps, c, n(created.job_id), String(p.discount_gid), codes).catch(() => {});
           } else {
             await deps.rpc("fn_code_import_failed", { p_job_id: n(created.job_id), p_error: (e as Error)?.message ?? "error" });
-            fail("bulk_add", e, { cohortId: p.cohort_id });
+            if (/does not exist/i.test((e as Error)?.message ?? "")) {
+              // The merchant deleted the discount: retire the cohort; the next run opens a new one.
+              await deps.rpc("fn_cohort_void", { p_cohort_id: n(p.cohort_id), p_reason: (e as Error).message });
+              stats.retired++;
+            } else {
+              fail("bulk_add", e, { cohortId: p.cohort_id });
+            }
           }
           break;
         }

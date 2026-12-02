@@ -186,7 +186,7 @@ begin
   insert into t_order_refund (shop_id, refund_id, order_id, amount, created_at)
   select v_shop.id, (r ->> 'id')::bigint, v_oid, greatest(coalesce((r ->> 'amount')::numeric, 0), 0),
          coalesce((r ->> 'createdAt')::timestamptz, now())
-    from jsonb_array_elements(coalesce(p_order -> 'refunds', '[]'::jsonb)) r
+    from jsonb_array_elements(case when jsonb_typeof(p_order -> 'refunds') = 'array' then p_order -> 'refunds' else '[]'::jsonb end) r
    where coalesce(r ->> 'id', '') ~ '^[0-9]+$'
   on conflict (shop_id, refund_id) do nothing;
   select coalesce(sum(amount), 0) into v_refunded from t_order_refund where shop_id = v_shop.id and order_id = v_oid;
@@ -208,7 +208,8 @@ begin
   end if;
 
   -- (b) advertiser side: Shoperks codes issued by this shop
-  for v_dc in select x from jsonb_array_elements(coalesce(p_order -> 'discountCodes', '[]'::jsonb)) x loop
+  for v_dc in select x from jsonb_array_elements(case when jsonb_typeof(p_order -> 'discountCodes') = 'array'
+                                                     then p_order -> 'discountCodes' else '[]'::jsonb end) x loop
     select ic.*, a.host_shop_id a_host into v_code
       from t_issued_code ic left join t_coupon_allocation a on a.id = ic.allocation_id
      where ic.code_norm = upper(btrim(coalesce(v_dc ->> 'code', ''))) and ic.advertiser_shop_id = v_shop.id;

@@ -95,7 +95,9 @@ const str = (v: unknown) => (v === null || v === undefined || v === "" ? null : 
 
 /** Webhook order body (stored, scrubbed) -> fn_order_apply input. Null if it has no usable id. */
 export function normalizeWebhookOrder(shop: string, b: Body): NormalizedOrder | null {
-  const id = str(b.id);
+  // admin_graphql_api_id is a string, so it keeps every digit (JSON numbers above 2^53 do not).
+  const gidTail = typeof b.admin_graphql_api_id === "string" ? b.admin_graphql_api_id.match(/^gid:\/\/shopify\/Order\/(\d+)$/)?.[1] : null;
+  const id = gidTail ?? str(b.id);
   if (!id || !ID_RE.test(id)) return null;
   const ls = b.landing_site;
   return {

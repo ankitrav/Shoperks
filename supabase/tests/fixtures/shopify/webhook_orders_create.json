@@ -1,0 +1,16 @@
+{
+  "id": 6001234567890,
+  "admin_graphql_api_id": "gid://shopify/Order/6001234567890",
+  "created_at": "2026-11-28T10:00:00-05:00",
+  "currency": "INR",
+  "total_price": "1499.00",
+  "current_total_price": "1499.00",
+  "financial_status": "paid",
+  "cancelled_at": null,
+  "discount_codes": [ { "code": "GLOW-SP7K3M9QXR", "amount": "150.00", "type": "percentage" } ],
+  "landing_site": "/?utm_source=newsletter&fbclid=abc123&email=buyer%40example.com&sp=0123456789abcdef",
+  "referring_site": "https://www.example.com/blog/post?ref=buyer@example.com",
+  "email": "buyer@example.com",
+  "customer": { "id": 1, "email": "buyer@example.com", "first_name": "Jane" },
+  "shipping_address": { "address1": "1 Main St", "city": "Delhi" }
+}
