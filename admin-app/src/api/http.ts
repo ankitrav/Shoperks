@@ -4,7 +4,7 @@ import { AdminApi, ApiError, BrandFilter, BrandRule, HostSettings, MetricsQuery 
 
 const BASE = '/api/admin';
 
-async function req<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
+export async function req<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = await idToken();
   if (token) headers.Authorization = `Bearer ${token}`;

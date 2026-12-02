@@ -12,10 +12,14 @@ import { HostOffers } from './screens/HostOffers';
 import { Settings } from './screens/Settings';
 import { Privacy } from './screens/Privacy';
 import { Help } from './screens/Help';
+import { MyOffers } from './screens/MyOffers';
+import { OfferForm } from './screens/OfferForm';
+import { BrandForm } from './screens/BrandForm';
 
 const NAV: { route: Route; label: string }[] = [
   { route: '/', label: 'Home' },
   { route: '/offers', label: 'Offers on my store' },
+  { route: '/my-offers', label: 'My offers' },
   { route: '/settings', label: 'Settings' },
 ];
 
@@ -27,6 +31,7 @@ function AdminNav() {
         Home
       </s-link>
       <s-link href="/app/offers">Offers on my store</s-link>
+      <s-link href="/app/my-offers">My offers</s-link>
       <s-link href="/app/settings">Settings</s-link>
     </s-app-nav>
   );
@@ -97,7 +102,7 @@ export function App() {
   }, [categories]);
 
   useEffect(() => {
-    document.title = `Shoperks: ${route === '/onboarding' ? 'Setup' : NAV.find((n) => n.route === route)?.label || (route === '/privacy' ? 'What we share' : 'Help')}`;
+    document.title = `Shoperks: ${route === '/onboarding' ? 'Setup' : NAV.find((n) => n.route === route)?.label || (route === '/my-offers/offer' ? 'Offer' : route === '/my-offers/brand' ? 'Brand details' : route === '/privacy' ? 'What we share' : 'Help')}`;
   }, [route]);
 
   if (error && !boot) {
@@ -139,6 +144,9 @@ export function App() {
   const screen =
     route === '/onboarding' ? <Onboarding /> :
     route === '/offers' ? <HostOffers /> :
+    route === '/my-offers' ? <MyOffers /> :
+    route === '/my-offers/offer' ? <OfferForm /> :
+    route === '/my-offers/brand' ? <BrandForm /> :
     route === '/settings' ? <Settings /> :
     route === '/privacy' ? <Privacy /> :
     route === '/help' ? <Help /> :
