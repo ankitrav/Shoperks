@@ -183,3 +183,107 @@ Code: migration `20261128000022_u2_review_fixes.sql` plus the files named below.
 | L7 | Fixed | `fn_advertiser_state` search_path ends with `pg_temp`. |
 | L8 | Fixed | Legacy `portal-site/rewards/` files deleted; a test scans every portal page for U+2014. |
 | L9 | Fixed | 013 seeds every U2 behaviour flag off (013 was never applied anywhere); the manual flag step is gone from ROLLOUT_U2 4; e2e turns the flags on as after step 11. |
+
+## Re-review (independent reviewer, 2026-12-03, `5e3d902..d49bdc2`)
+
+Same guardrails and ports as the first review. Nothing was deployed or changed live.
+
+### Verdict: SHIP (gated)
+
+All of H1, M1 to M5, L1 to L4 and L7 to L9 are fixed in code, and each fix has a test. The tests were not weakened.
+The 7 former `todo` tests now pass on the real behaviour. The two adapted H1 tests assert a design that does close H1
+(see below). No critical, high or medium code item is left open. Two things still gate the release, as before:
+**H2**, the platform facts U2-1 to U2-8 on staging (ROLLOUT R2, now a hard gate), and **M6/R8**, positioning before
+submission. Neither can be checked in code.
+
+### Verified test counts
+
+`PGPORT=5490 E2E_PGPORT=5491 CHECK_PORT=4290 E2E_PORT=4291 scripts/test-all.sh`, 2026-12-02 18:37Z, logs
+`/tmp/shoperks-test-all.q56F`, exit 0. Nothing was skipped, cancelled or marked todo.
+
+| Suite | Result |
+|---|---|
+| backend | PASS 227/227 |
+| api | PASS 307/307 (includes the 19 reviewer tests, now `review_u2.db.test.mjs`) |
+| extension | PASS 43/43 |
+| ui | PASS 117/117 screens, typecheck ok, JS 32.4 KB gzip |
+| e2e | PASS 18/18 flows |
+
+These match TESTING.md. After the run I queried the test DB. No function in `public` or `app_private` can be executed by
+`anon` or `authenticated`, every `public` table has RLS on, and `service_role` holds execute on the new
+`fn_record_serves_v2(..., boolean[])`.
+
+### Finding by finding
+
+- **H1: closed.** I checked `022:288-500` and `selection.ts` (`competitorCategories`, `brandRuleReason`, `evaluateDeal`
+  tier, `hostBrandList`).
+  - After approval, name, tagline, logo, website and category changes are held in `t_brand_revision`, and the live row
+    keeps the approved values. The same applies to title, description and image changes of live or paused offers.
+    A version-replace carries the pending copy over and does not apply it.
+  - Union rule: while a category change waits, the blocked-category, same-category and tier checks use live plus
+    pending categories. A pending change can therefore only hide the brand more. Affinity (a boost) still reads only the
+    live categories, so a pending category cannot add a boost either. `/offers` and `/host/brands` share the code path.
+    When the founder approves a category change, the new categories become live by human decision. That is the intended
+    control, and ROLLOUT 11.1 tells the founder what to check.
+  - Website: `fn_brand_website_ok` accepts only https on the shop's myshopify domain or its Shopify primary domain (with
+    or without `www.`). It applies to new brands and to every change. No credentials or port are allowed.
+  - New offers from approved brands still go live before review. They cannot dodge competitor rules, because those rules
+    are brand-level and an offer carries no categories. Residual R1 (low): an advertiser can avoid the pre-moderation
+    of an offer edit by ending the offer and publishing a new one, whose copy is live until `fn_review_offer`. That only
+    affects copy (the portal does not render offer images), and the brand identity stays held. Fine for launch, as long as
+    the founder works `fn_review_queue()` daily, as ROLLOUT says.
+- **H2: fails safe.** The pid is now derived in SQL from (sending shop, id) (L4), so a webhook can only verify the pid
+  built from its own order id. If the Thank You id differs from the webhook id, no host order ever matches and no code is
+  issued. The test "a Thank You id that is not the webhook id never verifies" covers this. A JIT hit must also match the
+  pid, be at most 30 days old and, when the portal sent an amount in the same currency, match the total. The amount comes
+  from the URL and can be left out, so it only guards against honest mismatches. It is not a security control, and the
+  pid equality is what matters. Refusals log `host_order_mismatch` with a reason code only. It remains a hard gate.
+- **M1: closed.** `fn_claim_offer` (which v6 calls) now wraps `fn_claim_offer_core`. It refuses unique codes unless
+  `fn_host_order_state = 'verified'`, and it refuses stored link serves. ROLLOUT 8 rollback is correct.
+- **M2: closed.** In `orderArms`, a lone offer is never in the test. If every offer is in the test, the best-ranked one is
+  a coupon stored as `lift_excluded`. Exclusion does not depend on buckets, so the included arms stay randomised.
+  `fn_lift_counts` drops excluded serves from both arms. Residual R2 (low): a re-visit whose only remaining offer has a
+  stored `link` arm (the coupon offer sold out in between) has nothing to claim. This is rare and acceptable.
+- **M3: closed.** `fn_host_order_state` treats cancelled, voided, fully refunded or over 30 days as final
+  (`not_available`). This is checked in SQL, in the gate and in the v6 path. Later cancellations are marked by a trigger
+  and the claim keeps its code.
+- **M4: closed.** `fn_shop_redact` and `fn_customer_redact` now cover the U2 tables. Order ids are replaced by `-id`,
+  which keeps the unique keys intact. Legal acceptances are kept as evidence, revoked and with no staff id. That point
+  is for the lawyer, as noted.
+- **M5: closed.** `no-referrer` meta on all portal pages, `noopener noreferrer` on every outbound link, and headers in
+  `vercel.json` for both the `.html` and the clean paths.
+- **M6: documented.** ROLLOUT 0.1 and R8 cover wording, merchant control, the screencast, a fallback answer and "not
+  while the U1 5.6.3 outcome is unknown". This is adequate, but I could not verify the wording in the listing or admin.
+  R8 must be checked at submission.
+- **L1 to L4, L7, L8: closed.**
+  - L1: the token is AES-GCM with a random IV plus an HMAC that is checked before decrypting.
+  - L2: an owner check through `codeDiscountNodeByCode` runs before a "taken" code becomes available.
+  - L3: revenue is summed per serve, and the report uses a 99% interval and says it updates continuously.
+  - L4: the pid is derived in SQL.
+  - L7: `pg_temp` is last.
+  - L8: the legacy files are gone, and a test scans for U+2014.
+- **L5:** documented as a legal item, and 11.4 waits for it.
+- **L6: partly fixed, residual accepted (low).** Buckets now need 3 stores over a fixed trailing 90-day window and 3 in
+  the requested rows, so changing the range or offer no longer changes which buckets exist. Differencing adjacent ranges
+  can still give one day's total for a bucket, which may come from a single (unnamed) store. Attaching that number to a
+  store needs outside knowledge. `groupBy=day` for a network with one active host already reveals as much, and no
+  identifier is ever returned. Revisit with noise or a minimum-change rule once the network has real volume.
+- **L9: fixed in code, doc gap.** 013 now seeds every U2 flag off. But ROLLOUT 3 says "013 is already there from the U1
+  setup" on staging, and 013 uses `on conflict do nothing`. A staging project set up before `d6abefe` therefore still has
+  the flags ON. See R3.
+
+### New or residual items (all low, none blocking)
+
+| # | Where | Issue | Suggested fix |
+|---|---|---|---|
+| R1 | `022` offer create vs update | An offer edit can skip pre-moderation by ending the offer and publishing a new one (copy only). | Keep `fn_review_queue()` daily. Later, hold new-offer copy for brands that recently had a revision rejected. |
+| R2 | `selection.ts` `orderArms` | A stored link arm can leave a re-visit with no claimable offer when the other offer has gone. | Treat a stored link as a coupon for display when no other claimable offer remains (not counted in the lift), or accept. |
+| R3 | `STAGING.md:68`, `ROLLOUT_U2.md:57` | STAGING still lists 014 to 021 (not 022). An already-built staging project keeps 013's old ON flags. | Update the range to 022. Add "check `select key, enabled from t_feature_flag` = only `ranking_performance_terms` on" to the staging step. |
+| R4 | `022:229` | `drop function fn_record_serves_v2(4 args)`. Applied after api v7 is live, PostgREST may answer schema-cache errors on `/offers` until it reloads (CLAUDE.md lesson 5). The planned order (022 in step 4, before v7) avoids it. | Keep 022 in step 4. Never apply it on its own under a live v7 without `notify pgrst, 'reload schema'`. |
+| R5 | `fn_advertiser_brand_put` | A legacy approved brand whose website is off-domain gets `website_not_own_domain` if a client re-sends the unchanged website. | Skip the check when the value equals the live website, or have the SPA send only changed fields (it appears to; verify on staging). |
+
+### Remaining gates before an advertiser goes live
+
+1. R2 / H2: U2-1 to U2-8 pass on staging, with the raw ids side by side, and no `host_order_mismatch` lines.
+2. R8 / M6: the positioning checklist is done, and the U1 5.6.3 outcome is known before U2 is submitted.
+3. Founder review routine (`fn_review_queue()`) in place before 11.1.
