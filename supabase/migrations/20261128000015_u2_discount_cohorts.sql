@@ -563,6 +563,34 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------
+-- 4b. U2 integration: the advertiser offer JSON (014, WP8) gains the current cohort (SCOPE_U2 10.2:
+--     cohort:{no, expiresAt, available}); null while no cohort is live. Same body as 014 otherwise.
+-- ---------------------------------------------------------------------------------------------
+create or replace function public.fn_advertiser_offer_json(p_deal_id bigint)
+returns jsonb language sql stable set search_path = public as $$
+  select jsonb_build_object(
+    'id', d.id::text, 'version', d.version, 'status', d.status, 'title', d.title, 'description', d.description,
+    'image', d.image, 'discountType', d.discount_type, 'discountValue', d.discount_value, 'currency', d.currency,
+    'redeemMinSubtotal', d.redeem_min_subtotal, 'showMinHostOrder', d.min_order_amount,
+    'startsAt', d.start_time, 'endsAt', d.end_time, 'validityDays', d.validity_days,
+    'maxClaims', d.max_allocations, 'claimed', d.allocated_count, 'codePrefix', d.code_prefix,
+    'combinesWith', d.combines_with, 'liftTest', d.lift_test, 'createdAt', d.created_at,
+    'replacesId', (select p.id::text from t_partner_deal p where p.replaced_by_deal_id = d.id limit 1),
+    'replacedById', d.replaced_by_deal_id::text,
+    'pool', jsonb_build_object(
+       'available', (select count(*) from t_issued_code c where c.deal_id = d.id and c.status = 'available'),
+       'assigned',  (select count(*) from t_issued_code c where c.deal_id = d.id and c.status = 'assigned'),
+       'redeemed',  (select count(*) from t_issued_code c where c.deal_id = d.id and c.status = 'redeemed')),
+    'cohort', (select jsonb_build_object('no', c.cohort_no, 'expiresAt', c.code_expires_at,
+                                         'available', (select count(*) from t_issued_code ic
+                                                        where ic.cohort_id = c.id and ic.status = 'available'))
+                 from fn_current_cohort(d.id) c where c.id is not null))
+  from t_partner_deal d where d.id = p_deal_id;
+$$;
+revoke all on function public.fn_advertiser_offer_json(bigint) from public, anon, authenticated;
+grant execute on function public.fn_advertiser_offer_json(bigint) to service_role;
+
+-- ---------------------------------------------------------------------------------------------
 -- 5. Jobs (U2). code_pool_refill every 10 min; reconcile_orders hourly (WP10); discount_link_probe daily (WP18).
 --    No-op locally (no pg_net); URLs from Vault at run time (013).
 -- ---------------------------------------------------------------------------------------------

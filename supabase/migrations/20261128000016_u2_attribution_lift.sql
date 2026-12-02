@@ -24,6 +24,9 @@ alter table public.t_offer_serve
   add column if not exists arm       text not null default 'coupon' check (arm in ('coupon','link'));
 create unique index if not exists uq_serve_ref_token on public.t_offer_serve (ref_token) where ref_token is not null;
 
+-- U2 integration: 014 (WP8) already adds both columns with this exact definition, so these two lines are no-ops
+-- in the ordered set; they stay so this file documents what the lift test (WP21) reads. The DB default of
+-- lift_test is false; the advertiser API sends true when the form omits it (lead decision: on by default).
 alter table public.t_partner_deal
   add column if not exists lift_test       boolean not null default false,       -- advertiser opted this offer in
   add column if not exists lift_control_bp int not null default 500 check (lift_control_bp between 0 and 2000);  -- 500 = 5%
