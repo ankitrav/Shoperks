@@ -187,25 +187,105 @@ test('27. host without read_orders: unique deals hidden host_unverifiable, share
   assert.equal(reason(u, c), 'host_unverifiable');
 });
 
-test('28/29. redeem term hook (WP17 no-op): a brand score never depends on its redemption counts', () => {
+test('28. consent: B (no consent) ignores its redemptions90d; A (consent) uses its own (WP20)', () => {
   const t = targetingFrom(ctx([]));
-  for (const consent of [false, true]) {
-    const a = F({ brand: { learningConsent: consent }, stats: { claims90d: 100, redemptions90d: 0 } });
-    const b = { ...a, stats: { ...a.stats, redemptions90d: 50 } };
-    assert.equal(scoreDeal(a, ctx([a]), 'p', t).score, scoreDeal(b, ctx([b]), 'p', t).score, `consent=${consent}`);
-    assert.equal(redeemTerm(a, t), 0.25);
-  }
-  // the neutral value is founder-editable
-  assert.equal(redeemTerm(F(), targetingFrom({ config: { ranking: { redeem_neutral: 0.4 } } })), 0.4);
+  const a0 = F({ brand: { learningConsent: true }, stats: { claims90d: 100, redemptions90d: 0 } });
+  const a50 = { ...a0, stats: { ...a0.stats, redemptions90d: 50 } };
+  const b0 = K({ brand: { learningConsent: false }, stats: { claims90d: 100, redemptions90d: 0 } });
+  const b50 = { ...b0, stats: { ...b0.stats, redemptions90d: 50 } };
+  assert.equal(scoreDeal(b0, ctx([b0]), 'p', t).score, scoreDeal(b50, ctx([b50]), 'p', t).score);
+  assert.equal(redeemTerm(b50, t), 0.25);
+  assert.notEqual(scoreDeal(a0, ctx([a0]), 'p', t).score, scoreDeal(a50, ctx([a50]), 'p', t).score);
+  assert.equal(redeemTerm(a0, t), 1 / 104);
+  assert.equal(redeemTerm(a50, t), 51 / 104);
+  // the neutral value is founder-editable and is what non-consenting brands get
+  assert.equal(redeemTerm(b0, targetingFrom({ config: { ranking: { redeem_neutral: 0.4 } } })), 0.4);
 });
-test.todo('28 (WP20). consenting brand: changing its own redemptions90d changes its score');
+
+test('29. revoked consent (learningConsent false again): A scores exactly like the neutral term', () => {
+  const t = targetingFrom(ctx([]));
+  const on = F({ brand: { learningConsent: true }, stats: { claims90d: 40, redemptions90d: 30 } });
+  const revoked = { ...on, brand: { ...on.brand, learningConsent: false } };
+  const fresh = { ...on, brand: { ...on.brand, learningConsent: false }, stats: { ...on.stats, claims90d: 0, redemptions90d: 0 } };
+  assert.notEqual(scoreDeal(on, ctx([on]), 'p', t).score, scoreDeal(revoked, ctx([revoked]), 'p', t).score);
+  assert.equal(scoreDeal(revoked, ctx([revoked]), 'p', t).score, scoreDeal(fresh, ctx([fresh]), 'p', t).score);
+  assert.equal(scoreDeal(revoked, ctx([revoked]), 'p', t).factors.redeemTerm, 0.25);
+  // flag advertiser_learning off: everyone neutral, consent or not
+  const off = targetingFrom(ctx([], { flags: { advertiser_learning: false } }));
+  assert.equal(redeemTerm(on, off), 0.25);
+  // missing or non-boolean consent is "no consent" (fail closed)
+  for (const v of [undefined, null, 'true', 1]) assert.equal(redeemTerm({ ...on, brand: { ...on.brand, learningConsent: v } }, t), 0.25);
+});
+
+test('WP20: the redemption term is a smoothed rate in (0, 1]; prior mean equals the neutral value', () => {
+  const t = targetingFrom(ctx([]));
+  const term = (claims90d, redemptions90d) => redeemTerm(F({ brand: { learningConsent: true }, stats: { claims90d, redemptions90d } }), t);
+  assert.equal(term(0, 0), 0.25); // no results yet: same as a non-consenting brand, no penalty
+  assert.equal(term(10, 10), 11 / 14);
+  assert.equal(term(10, 99), 11 / 14); // redemptions above claims are clamped (bad data never exceeds 1)
+  assert.equal(term(-5, -1), 0.25); // negative or junk counts read as 0
+  assert.equal(term('20', '5'), 6 / 24);
+  for (const [c, r] of [[0, 0], [1, 1], [1000, 0], [1000, 1000], [3, 2]]) {
+    const v = term(c, r);
+    assert.ok(v > 0 && v <= 1, `${c}/${r} -> ${v}`);
+  }
+});
+
+test('WP20: no code path reads another brand\'s redemption counts to score a brand (spy context)', () => {
+  const reads = new Map(); // dealId -> Set(keys read)
+  const spy = (d) => {
+    reads.set(d.dealId, new Set());
+    const stats = new Proxy(d.stats, { get(o, k) { if (typeof k === 'string') reads.get(d.dealId).add(k); return o[k]; } });
+    return { ...d, stats };
+  };
+  const a = spy(F({ brand: { learningConsent: true }, stats: { claims90d: 50, redemptions90d: 20 } }));
+  const b = spy(K({ brand: { learningConsent: false }, stats: { claims90d: 80, redemptions90d: 70 } }));
+  const c = spy(cand(9, ['bags_luggage'], { brand: { learningConsent: true }, stats: { claims90d: 5, redemptions90d: 1 } }));
+  const t = targetingFrom(ctx([]));
+  // redeemTerm(x) touches only x's own stats object
+  for (const x of [a, b, c]) {
+    for (const s of reads.values()) s.clear();
+    redeemTerm(x, t);
+    for (const [id, s] of reads) if (id !== x.dealId) assert.equal(s.size, 0, `redeemTerm(${x.dealId}) read deal ${id}`);
+  }
+  // a full selection never reads the redemption counts of a non-consenting brand
+  for (const s of reads.values()) s.clear();
+  selectOffers(ctx([a, b, c]));
+  assert.ok(!reads.get(b.dealId).has('redemptions90d') && !reads.get(b.dealId).has('claims90d'), [...reads.get(b.dealId)].join());
+  assert.ok(reads.get(a.dealId).has('redemptions90d'));
+  // and a brand's score is a function of its own data only: changing B (or C) leaves A's score unchanged
+  const scoreA = (others) => rankOf(selectOffers(ctx([a, ...others])), a.dealId).score;
+  const base = scoreA([b, c]);
+  const b2 = { ...b, stats: { ...b.stats, redemptions90d: 0, claims90d: 9000 } };
+  const c2 = { ...c, stats: { ...c.stats, redemptions90d: 900, claims90d: 900 } };
+  assert.equal(scoreA([b2, c2]), base);
+  assert.equal(scoreA([]), base);
+});
+
+test('WP20: learning never overrides a hide (competitor rule, blocks, manual approval, price band)', () => {
+  const best = { learningConsent: true };
+  const stats = { claims90d: 1000, redemptions90d: 1000, serves30d: 1000, claims30d: 900 };
+  const s = S({ brand: best, stats });
+  assert.equal(reason(s, ctx([s])), 'same_category');
+  assert.deepEqual(ids(selectOffers(ctx([s]))), []);
+  const f = F({ brand: best, stats });
+  assert.equal(reason(f, ctx([f], { blocked: ['footwear'] })), 'blocked_category');
+  assert.equal(reason(f, ctx([f], { rules: { 1: 'block' } })), 'blocked_brand');
+  assert.equal(reason(f, ctx([f], { settings: { approvalMode: 'manual' } })), 'not_approved');
+  const pb = F({ brand: best, stats, redeemMinSubtotal: 5000 });
+  assert.equal(reason(pb, ctx([pb])), 'price_band');
+  // with same-category opt-in, the consenting top performer still ranks after every tier-0 offer
+  const k = K();
+  const sel = selectOffers(ctx([s, k], { settings: { allowSameCategory: true } }));
+  assert.deepEqual(ids(sel), [k.dealId, s.dealId]);
+});
 
 test('30. ranking_performance_terms off: claim and serve counts are ignored (tie before rotation)', () => {
   const hi = K({ stats: { serves30d: 5000, claims30d: 2500 } });
   const lo = cand(5, ['kitchen_dining'], { stats: { serves30d: 5000, claims30d: 1 } });
   const sel = selectOffers(ctx([hi, lo], { flags: { ranking_performance_terms: false } }));
   const a = rankOf(sel, hi.dealId), b = rankOf(sel, lo.dealId);
-  assert.equal(a.score / a.factors.rotation, b.score / b.factors.rotation);
+  assert.ok(Math.abs(a.score / a.factors.rotation - b.score / b.factors.rotation) < 1e-12); // tie up to float rounding
   const on = selectOffers(ctx([hi, lo]));
   assert.ok(rankOf(on, hi.dealId).score / rankOf(on, hi.dealId).factors.rotation >
             rankOf(on, lo.dealId).score / rankOf(on, lo.dealId).factors.rotation);
@@ -215,7 +295,7 @@ test('31. targeting_affinity off: F and K tie before rotation; targeting_price_b
   const f = F(), k = K();
   const sel = selectOffers(ctx([f, k], { flags: { targeting_affinity: false } }));
   const a = rankOf(sel, f.dealId), b = rankOf(sel, k.dealId);
-  assert.equal(a.score / a.factors.rotation, b.score / b.factors.rotation);
+  assert.ok(Math.abs(a.score / a.factors.rotation - b.score / b.factors.rotation) < 1e-12); // tie up to float rounding
   const seen = new Set(PIDS.map((pid) => ids(selectOffers(ctx([f, k], { pid, flags: { targeting_affinity: false } })))[0]));
   assert.deepEqual(seen, new Set([f.dealId, k.dealId]), 'rotation flips them across orders again');
   const g = F({ redeemMinSubtotal: 5000 });

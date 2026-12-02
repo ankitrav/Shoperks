@@ -11,7 +11,7 @@
 // and show not_enough_data / no_clear_difference / result in plain words. The page re-renders the slot with new
 // from/to when the merchant changes the dates.
 import type { Offer } from '../api/advertiser/types';
-import { Card } from './kit';
+import { LiftReport } from './LiftReport';
 
 export interface LiftReportSlotProps {
   offer: Offer;
@@ -20,16 +20,12 @@ export interface LiftReportSlotProps {
   currency: string | null;
 }
 
+// Body filled by WP21 (integration, WP24): the one lift report, for the page's date range.
 export function LiftReportSlot(props: LiftReportSlotProps) {
   if (!props.offer.liftTest) return null;
   return (
     <div id="lift-report" data-slot="lift-report">
-      <Card title="Coupon test">
-        <p>
-          Some buyers see your brand without a coupon, so we can show how many extra orders the coupon brings. Results show here once
-          enough buyers have seen your offer.
-        </p>
-      </Card>
+      <LiftReport offerId={props.offer.id} from={props.from} to={props.to} currency={props.currency} />
     </div>
   );
 }

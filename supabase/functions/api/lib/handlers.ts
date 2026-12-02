@@ -1,9 +1,9 @@
 // Shoperks public API logic (ingest, px, offers, track, claim). Framework-free:
 // every handler takes an `rpc` port and returns { status, body | redirect }.
 // index.ts wires `rpc` to supabase-js; tests wire it to a local Postgres.
-import { hash32, isDealClaimable, type OfferContext, publicClaimed, selectOffers, type SelectionResult, U1_SCORE } from "./selection.ts";
+import { hash32, isDealClaimable, type OfferContext, type OfferOut, publicClaimed, selectOffers, type SelectionResult, U1_SCORE } from "./selection.ts";
 import { jitFromLookup, type JitVerify, type OrderLookup, uniqueCodeGate } from "./verify.ts";
-import { shopLink } from "../../_shared/links.ts";
+import { shopLink, withSp } from "../../_shared/links.ts";
 import { verifyUnsubToken } from "../../_shared/unsub.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -230,6 +230,29 @@ export function logPriceBandHides(sel: Pick<SelectionResult, "excluded">, pid: s
   if (n > 0 && hash32(`pb:${pid}`) % 10 === 0) log(JSON.stringify({ event: "price_band_hides", n }));
 }
 
+interface ServeRow { deal_id: number | string; ref_token: string | null; arm: string | null }
+
+/**
+ * Lift test (SCOPE_U2 7.3): a "link" serve shows the brand with "Visit {brand}" and no claim form; its link is the
+ * brand website with the serve's sp token, so an order from it is attributed exactly like a coupon-arm order.
+ * "coupon" serves keep mode "coupon" and get no shopUrl here (their link with sp comes back with the claim).
+ */
+export function applyServeArms(offers: OfferOut[], rows: unknown): void {
+  const byDeal = new Map<string, ServeRow>();
+  for (const r of (Array.isArray(rows) ? rows : []) as ServeRow[]) byDeal.set(String(r.deal_id), r);
+  for (const o of offers) {
+    const r = byDeal.get(String(o.dealId));
+    const arm = r?.arm === "link" || r?.arm === "coupon" ? r.arm : o.mode;
+    if (arm === "link") {
+      o.mode = "link";
+      o.shopUrl = withSp(o.brand.website, r?.ref_token ?? null) ?? o.brand.website;
+    } else {
+      o.mode = "coupon";
+      delete o.shopUrl;
+    }
+  }
+}
+
 export async function handleOffers(rpc: Rpc, params: URLSearchParams): Promise<Result> {
   const pid = clip(params.get("pid"), MAX_PID).trim();
   if (!pid) return { status: 400, body: { error: "pid_required" } };
@@ -238,15 +261,16 @@ export async function handleOffers(rpc: Rpc, params: URLSearchParams): Promise<R
   const sel = selectOffers(ctx, U1_SCORE, limit);
   logPriceBandHides(sel, pid);
   if (sel.offers.length && sel.hostShopId) {
-    // U2 (WP10 schema, 016): each serve gets its ref_token (the sp landing token used for attribution and in the
-    // claim's shop link). Arms: null = every new serve is "coupon"; a stored arm never changes. WP21 passes the
-    // lift-test arms here and turns "link" serves into mode "link" + shopUrl.
-    await rpc("fn_record_serves_v2", {
+    // U2 (WP10 schema, 016; WP21 arms): each serve gets its ref_token (the sp landing token used for attribution)
+    // and its lift arm. New serves take the arm selectOffers assigned (stored arm first, else the deterministic
+    // hash); a stored arm never changes in SQL, and the arm SQL returns is the one the buyer sees.
+    const rows = await rpc("fn_record_serves_v2", {
       p_pid: pid,
       p_host_shop_id: sel.hostShopId,
       p_deal_ids: sel.offers.map((o) => o.dealId),
-      p_arms: null,
+      p_arms: sel.offers.map((o) => o.mode),
     });
+    applyServeArms(sel.offers, rows);
   }
   const body: Record<string, unknown> = { offers: sel.offers, pid };
   if (sel.reason) body.reason = sel.reason;

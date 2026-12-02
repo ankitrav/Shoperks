@@ -213,7 +213,7 @@ const SCREENS = [
   { name: 'u2/71-home-adv-loading', url: '/app/?mock=adv-slow', ready: async (p) => { await advView(p); await wait(600); } },
   { name: 'u2/72-home-adv-error', url: '/app/?mock=adv-error', ready: async (p) => { await advView(p); await text(p, "We couldn't load your numbers"); } },
   { name: 'u2/73-home-adv-empty', url: '/app/?mock=adv-new', ready: async (p) => { await advView(p); await text(p, 'Start by adding your brand details'); } },
-  { name: 'u2/74-offer-results', url: '/app/my-offers?mock=adv', ready: async (p) => { await openResults(p, '15% off at Pahadi Threads'); await text(p, 'Codes for this week: 412 left'); await text(p, 'Orders from Shoperks buyers'); await text(p, 'Coupon test'); } },
+  { name: 'u2/74-offer-results', url: '/app/my-offers?mock=adv', ready: async (p) => { await openResults(p, '15% off at Pahadi Threads'); await text(p, 'Codes for this week: 412 left'); await text(p, 'Orders from Shoperks buyers'); await text(p, 'What your coupon adds'); } },
   {
     name: 'u2/75-offer-results-nolift',
     url: '/app/my-offers?mock=adv',
@@ -225,6 +225,35 @@ const SCREENS = [
   },
   { name: 'u2/76-offer-results-error', url: '/app/my-offers?mock=adv-error', ready: async (p) => { await openResults(p, '15% off at Pahadi Threads'); await text(p, "We couldn't load your numbers"); } },
   { name: 'u2/77-offer-results-ended', url: '/app/my-offers?mock=adv', ready: async (p) => { await openResults(p, '12% off first order'); await text(p, 'This offer has ended'); } },
+  // ---- WP21 lift report, integrated into WP11's slot on the offer results page (one report, not on the edit form).
+  {
+    name: 'u2/78-offer-lift-result',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await openResults(p, '15% off at Pahadi Threads');
+      await text(p, 'Your coupon added about 17 orders per 1,000 views');
+      if ((await p.locator('#lift-report').count()) !== 1) throw new Error('expected exactly one lift report');
+    },
+  },
+  {
+    name: 'u2/79-offer-lift-not-enough',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await openResults(p, '10% off scarves');
+      await text(p, 'Not enough data yet');
+    },
+  },
+  {
+    name: 'u2/80-offer-edit-no-lift',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Edit 15% off at Pahadi Threads' }).click();
+      await text(p, 'Measure what your coupon adds');
+      await wait(300);
+      if (await p.locator('#lift-report').count()) throw new Error('lift report duplicated on the edit form');
+    },
+  },
 ];
 
 async function advView(p) {

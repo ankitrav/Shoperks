@@ -543,7 +543,7 @@ test("migration 014: defaults (validity 21, lift test off for legacy deals), val
     select p.oid::regprocedure::text sig, has_function_privilege('anon', p.oid, 'execute') anon,
            has_function_privilege('service_role', p.oid, 'execute') svc
       from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'fn_legal_%' or p.proname like 'fn_advertiser_%' or p.proname = 'fn_discount_guidance')`);
-  assert.equal(fns.length, 18);
+  assert.equal(fns.length, 19); // 18 from 014 + fn_advertiser_lift (021, WP21)
   for (const f of fns) {
     assert.equal(f.anon, false, f.sig);
     assert.equal(f.svc, true, f.sig);

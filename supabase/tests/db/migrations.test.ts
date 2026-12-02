@@ -22,12 +22,15 @@ const V1_TABLES = ["t_coupon_allocation", "t_event_log", "t_gdpr_request", "t_or
 test("each migration applies cleanly in order on the v1 schema", async () => {
   const files = migrationFiles();
   // 001..008, then 010 onwards with no gap (009 never existed). Checked by sequence number, not by file count,
-  // so a later migration (020, ...) does not break this test: U1 prefix fixed, then strictly +1 from 013.
+  // so a later migration (022, ...) does not break this test: U1 prefix fixed, then strictly +1 from 013.
   const seqs = files.map(migrationSeq);
   assert.deepEqual(seqs.slice(0, 11), [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]);
   assert.deepEqual(seqs.slice(11), Array.from({ length: seqs.length - 11 }, (_, i) => 13 + i), "no gap or duplicate after 012");
-  // Update 2 (013 to 019) is final: every U2 file is present, and no stale U2 draft shadows a final number.
-  for (let n = 13; n <= 19; n++) assert.ok(seqs.includes(n), `migration ${n} present`);
+  // Update 2 (013 to 021) is final: every U2 file is present, and no stale U2 draft shadows a final number.
+  // 020 is WP11 (advertiser analytics), 021 is WP21 (lift report; renumbered from 020 at the wave 3 merge).
+  for (let n = 13; n <= 21; n++) assert.ok(seqs.includes(n), `migration ${n} present`);
+  assert.match(files[seqs.indexOf(20)], /_u2_advertiser_analytics\.sql$/);
+  assert.match(files[seqs.indexOf(21)], /_u2_lift_report\.sql$/);
   const drafts = existsSync(U2_DRAFTS) ? readdirSync(U2_DRAFTS).filter((f) => f.endsWith(".sql")) : [];
   assert.deepEqual(drafts.filter((f) => seqs.includes(migrationSeq(f))), [], "stale U2 drafts with a final file");
   for (const f of files) {
