@@ -208,7 +208,36 @@ const SCREENS = [
   },
   { name: 'u2/67-home-terms', url: '/app/?mock=terms', ready: (p) => text(p, 'Updated terms') },
   { name: 'u2/68-settings-learning', url: '/app/settings?mock=adv', ready: (p) => text(p, 'On since') },
+  // ---- Update 2, WP11: advertiser numbers (Home view switch, offer results page with the WP21 lift slot)
+  { name: 'u2/70-home-adv', url: '/app/?mock=adv', ready: async (p) => { await advView(p); await text(p, 'Where your buyers came from'); await text(p, 'claims, '); await text(p, 'Skincare'); } },
+  { name: 'u2/71-home-adv-loading', url: '/app/?mock=adv-slow', ready: async (p) => { await advView(p); await wait(600); } },
+  { name: 'u2/72-home-adv-error', url: '/app/?mock=adv-error', ready: async (p) => { await advView(p); await text(p, "We couldn't load your numbers"); } },
+  { name: 'u2/73-home-adv-empty', url: '/app/?mock=adv-new', ready: async (p) => { await advView(p); await text(p, 'Start by adding your brand details'); } },
+  { name: 'u2/74-offer-results', url: '/app/my-offers?mock=adv', ready: async (p) => { await openResults(p, '15% off at Pahadi Threads'); await text(p, 'Codes for this week: 412 left'); await text(p, 'Orders from Shoperks buyers'); await text(p, 'Coupon test'); } },
+  {
+    name: 'u2/75-offer-results-nolift',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await openResults(p, '₹200 off shawls');
+      await text(p, 'Typical days to use the code');
+      if (await p.locator('[data-slot="lift-report"]').count()) throw new Error('lift slot shown for an offer not in the test');
+    },
+  },
+  { name: 'u2/76-offer-results-error', url: '/app/my-offers?mock=adv-error', ready: async (p) => { await openResults(p, '15% off at Pahadi Threads'); await text(p, "We couldn't load your numbers"); } },
+  { name: 'u2/77-offer-results-ended', url: '/app/my-offers?mock=adv', ready: async (p) => { await openResults(p, '12% off first order'); await text(p, 'This offer has ended'); } },
 ];
+
+async function advView(p) {
+  await text(p, 'My offers on other shops');
+  await p.getByRole('button', { name: 'My offers on other shops' }).click();
+  await text(p, 'Your offers on other shops');
+}
+
+async function openResults(p, title) {
+  await text(p, title);
+  await p.getByRole('button', { name: `Results for ${title}` }).click();
+  await text(p, 'How buyers get your code');
+}
 
 const VIEWPORTS = [
   { tag: 'desktop', width: 1280, height: 900 },

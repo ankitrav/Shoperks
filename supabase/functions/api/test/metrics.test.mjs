@@ -50,3 +50,26 @@ test('brand grouping drops the host-level key 0 from rows but keeps it in totals
   assert.equal(r.totals.claims, 6);
   assert.equal(r.totals.claimRate, 0.6);
 });
+
+// WP11 (Update 2)
+test('parse: dealId and host_category (advertiser only)', () => {
+  assert.deepEqual(parseMetricsQuery(q({ role: 'advertiser', groupBy: 'host_category', dealId: '12' }), '2026-11-28'),
+    { role: 'advertiser', from: '2026-10-30', to: '2026-11-28', groupBy: 'host_category', dealId: 12 });
+  assert.equal(parseMetricsQuery(q({ role: 'host', groupBy: 'host_category' })).error, 'invalid_group_by');
+  for (const d of ['0', '-1', '1.5', 'abc', '1234567890123456']) assert.equal(parseMetricsQuery(q({ dealId: d })).error, 'invalid_deal', d);
+});
+
+test('U2 rates and role nulls; "Other stores" always last', () => {
+  const r = shapeMetrics([
+    raw('_other', { label: 'Other stores', serves: 50, claims: 9 }),
+    raw('pets', { label: 'Pets', serves: 10, claims: 2, shop_clicks: 4, shop_clicks_auto: 3, reminders_sent: 2,
+                  redeemed_after_reminder: 1, expired_claims: 4, expired_unused: 1 }),
+  ], { role: 'advertiser', from: '2026-11-01', to: '2026-11-30', groupBy: 'host_category' },
+  [{ key: '', median_days: '3.5', n: 2 }]);
+  assert.deepEqual(r.rows.map((x) => x.key), ['pets', '_other']);
+  assert.deepEqual([r.rows[0].autoApplyShare, r.rows[0].redeemedAfterReminderRate, r.rows[0].expiredUnusedRate], [0.75, 0.5, 0.25]);
+  assert.equal(r.totals.daysToRedeem, 3.5);
+  assert.equal('shopClicksAuto' in r.totals, false);
+  const host = shapeMetrics([raw('2026-11-02', { reminders_sent: 5, shop_clicks: 2 })], { role: 'host', from: '2026-11-02', to: '2026-11-02', groupBy: 'day' });
+  assert.deepEqual([host.totals.shopClicks, host.totals.remindersSent, host.totals.daysToRedeem], [2, null, null]);
+});

@@ -4,6 +4,7 @@
 //   adv-new      on, no brand yet                             adv-scope    on, brand, discount permission missing
 //   adv-pending  on, brand waiting for review, first offer    terms        host terms not accepted yet (Home card)
 //   nolegal      texts not published yet (cannot turn on)     fail-save    saves fail
+//   adv-error    as adv, numbers fail to load (WP11)           adv-slow     as adv, every call takes 5 s (WP11)
 import { LEARNING_CONSENT } from '../../lib/legal';
 import { ApiError } from '../types';
 import type { AdvBrand, AdvState, AdvertiserApi, LegalDoc, LegalState, Offer, OfferInput } from './types';
@@ -12,12 +13,14 @@ const scenario = new URLSearchParams(location.search).get('mock') || 'default';
 const V = LEARNING_CONSENT.version;
 const DAY = 86_400_000;
 const iso = (days: number) => new Date(Date.now() + days * DAY).toISOString();
-const delay = (ms = scenario === 'slow' ? 5000 : 250) => new Promise((r) => setTimeout(r, ms));
+const delay = (ms = scenario === 'slow' || scenario === 'adv-slow' ? 5000 : 250) => new Promise((r) => setTimeout(r, ms));
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const on = (v: string | null = V): LegalState => ({ active: true, version: v, acceptedAt: iso(-12) });
 const off = (): LegalState => ({ active: false, version: null, acceptedAt: null });
 
-const enabled = ['adv', 'adv-new', 'adv-scope', 'adv-pending'].includes(scenario);
+// WP11: adv-error and adv-slow are the adv store with failing or slow numbers.
+export const ADV_DATA = ['adv', 'adv-error', 'adv-slow'].includes(scenario);
+const enabled = ADV_DATA || ['adv-new', 'adv-scope', 'adv-pending'].includes(scenario);
 
 const brand = (review: AdvBrand['reviewStatus']): AdvBrand => ({
   brandId: 'b_pahadi', name: 'Pahadi Threads', tagline: 'Handwoven in the hills', logo: '', website: 'https://pahadithreads.in',
@@ -35,7 +38,7 @@ function offer(id: string, o: Partial<Offer>): Offer {
   };
 }
 
-const OFFERS: Offer[] = scenario === 'adv' ? [
+const OFFERS: Offer[] = ADV_DATA ? [
   offer('101', { claimed: 88, pool: { available: 412, assigned: 67, redeemed: 21 }, cohort: { no: 2, expiresAt: iso(27), available: 412 } }),
   offer('102', { status: 'paused', title: '₹200 off shawls', discountType: 'fixed_amount', discountValue: 200, redeemMinSubtotal: 1499,
                  claimed: 40, maxClaims: 100, liftTest: false, pool: { available: 60, assigned: 31, redeemed: 9 } }),
@@ -46,8 +49,8 @@ const OFFERS: Offer[] = scenario === 'adv' ? [
 const state = {
   enabled,
   terms: enabled ? on() : off(),
-  learning: scenario === 'adv' ? on() : off(),
-  brand: scenario === 'adv' || scenario === 'adv-scope' ? brand('approved') : scenario === 'adv-pending' ? brand('pending') : null as AdvBrand | null,
+  learning: ADV_DATA ? on() : off(),
+  brand: ADV_DATA || scenario === 'adv-scope' ? brand('approved') : scenario === 'adv-pending' ? brand('pending') : null as AdvBrand | null,
   granted: enabled && scenario !== 'adv-scope' ? ['read_orders', 'write_discounts'] : ['read_orders'],
   hostTerms: scenario !== 'terms',
   offers: OFFERS,

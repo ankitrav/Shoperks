@@ -237,10 +237,18 @@ input:disabled,select:disabled{background:#f7f7f7}
 .offer-row:last-child{border-bottom:0}
 .offer-main{display:flex;flex-direction:column;min-width:0}
 .offer-num{font-size:13px}
-.offer-act{justify-self:end}
+.offer-act{justify-self:end;display:flex;gap:8px;flex-wrap:wrap}
 .offer-err{grid-column:1/-1}
 @media (min-width:768px){
-  .offer-row{grid-template-columns:minmax(0,1fr) 150px 120px 70px 100px}
+  .offer-row{grid-template-columns:minmax(0,1fr) 150px 120px 70px auto}
   .side{position:sticky;top:16px}
 }
 .side .preview-card{margin-bottom:16px}
+/* WP11 advertiser numbers */
+.viewswitch{display:inline-flex;gap:4px;background:#f1f1f1;border-radius:10px;padding:3px;margin-bottom:12px}
+.facts{margin:0;display:grid;grid-template-columns:1fr;gap:0}
+.facts>div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.facts>div:last-child{border-bottom:0}
+.facts dt{font-weight:550}.facts dd{margin:0;text-align:right;font-weight:650;white-space:nowrap}
+.facts .help{display:block;font-weight:400}
+@media (min-width:768px){.tiles-6{grid-template-columns:repeat(3,minmax(0,1fr))}}

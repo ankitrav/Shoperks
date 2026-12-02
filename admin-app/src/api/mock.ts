@@ -8,6 +8,7 @@
 import { addDays, rangeDays } from '../lib/dates';
 import { brandVisibility } from '../lib/visibility';
 import { mockAdvertiserBoot } from './advertiser/mock';
+import { mockAdvMetrics } from './advertiser/mockMetrics';
 import { BRANDS, CATEGORIES, DEFAULT_SETTINGS, SHOP, dailyMetrics } from './fixtures';
 import { AdminApi, ApiError, Bootstrap, Brand, BrandRule, HostSettings, Metrics, MetricsQuery, MetricsResponse } from './types';
 
@@ -112,7 +113,8 @@ export const mockApi: AdminApi = {
     return { brandId, rule, visible: b.visible };
   },
   async metrics(q: MetricsQuery): Promise<MetricsResponse> {
-    await delay();
+    await delay(scenario === 'adv-slow' ? 5000 : undefined);
+    if (q.role === 'advertiser') return mockAdvMetrics(q); // WP11
     if (scenario === 'error') throw new ApiError(500, 'internal');
     const totals = sumRange(q.from, q.to);
     if (q.groupBy === 'day') {

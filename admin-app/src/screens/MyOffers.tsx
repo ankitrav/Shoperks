@@ -17,6 +17,14 @@ export function openOffer(id: string | null) {
   navigate('/my-offers/offer');
 }
 
+// WP11: offer whose results page is open (same in-memory pattern: a reload of that page goes back to the list).
+let viewing: string | null = null;
+export const viewingOffer = () => viewing;
+export function openResults(id: string) {
+  viewing = id;
+  navigate('/my-offers/results');
+}
+
 export function money(n: number, currency: string | null): string {
   try {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currency || 'INR', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
@@ -250,6 +258,11 @@ export function MyOffers() {
                     {fmtNum(o.pool.redeemed)}
                   </span>
                   <span class="offer-act">
+                    {o.status !== 'pending_review' && (
+                      <Button onClick={() => openResults(o.id)}>
+                        Results<span class="sr-only"> for {o.title}</span>
+                      </Button>
+                    )}
                     {o.status !== 'ended' && (
                       <Button onClick={() => toggle(o)}>
                         {o.status === 'paused' ? 'Resume' : 'Pause'}

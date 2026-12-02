@@ -226,8 +226,7 @@ export const hostRoutes: Record<string, Route> = {
   },
 
   "GET /metrics": async (ctx) => {
-    // Update 1: host view only. The advertiser view arrives with the advertiser role in Update 2.
-    if ((ctx.url.searchParams.get("role") || "host") !== "host") return errorJson("advertiser_not_enabled", 403);
+    // role=advertiser (WP11): getMetrics answers 403 advertiser_not_enabled until Publish offers is on.
     const r = await getMetrics(ctx.deps.db.rpc, ctx.shopId, ctx.url.searchParams);
     return json(r.body, r.status);
   },
