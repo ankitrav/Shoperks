@@ -331,7 +331,7 @@ await flow('U2 reminder job queues exactly one mock email per claim and respects
   await getJson('/__e2e/flag?key=expiry_reminders&on=0');
 });
 
-await flow('U2 advertiser numbers (WP11): Home "My offers on other shops" and the offer results page, no host names', async () => {
+await flow('U2 advertiser numbers (WP11): Home "My offers on other shops" and the offer results page with the lift report (WP21), no host names', async () => {
   // The first buyer opened the brand's store from the portal (shop_click, auto-apply link).
   const t = await post('/api/track', { event: 'shop_click', pid: buyer.pid, dealId: glowDealId, metadata: { mode: 'auto' } });
   expectEq(t.status, 201, 'shop_click');
@@ -353,7 +353,10 @@ await flow('U2 advertiser numbers (WP11): Home "My offers on other shops" and th
   await page.getByRole('button', { name: 'Results for 15% off at Glow Skin Co' }).click();
   await see('Every buyer gets at least 21 days to use their code');
   await see('Codes for this week:');
-  await see('Coupon test');
+  // WP21 lift report in WP11's slot (real admin handler, GET /advertiser/offers/:id/lift with the page's dates).
+  await see('What your coupon adds');
+  await see('Not enough data yet');
+  expectEq(await page.locator('#lift-report').count(), 1, 'one lift report on the results page');
   await shot('24-u2-offer-results');
 });
 
