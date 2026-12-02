@@ -11,17 +11,18 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-12-02, branch `v2/integration` after wave 2 of Update 2: WP8, WP9/10, WP17, WP18/19 merged;
-ports via env: PGPORT=5450 E2E_PGPORT=5451 CHECK_PORT=4250 E2E_PORT=4251):
+Last run (2026-12-02, branch `v2/wp11`: wave 2 + WP11 advertiser analytics;
+ports via env: PGPORT=5460 E2E_PGPORT=5461 CHECK_PORT=4260 E2E_PORT=4261):
 
 ```
-  backend    PASS  224/224
-  api        PASS  202/202    (plus 1 todo: test 28 for WP20)
+  backend    PASS  226/226    (+2 admin_metrics_advertiser)
+  api        PASS  219/219    (+15 advertiser_metrics.db, +2 metrics unit)
   extension  PASS  43/43
-  ui         PASS  95/95 screens, typecheck ok, JS 28.0 KB gzip
-  e2e        PASS  17/17 flows   (10 Update 1 + 7 Update 2)
+  ui         PASS  111/111 screens, typecheck ok, JS 31.2 KB gzip   (+16: 8 WP11 screens x 2 viewports)
+  e2e        PASS  18/18 flows   (10 Update 1 + 8 Update 2)
 ALL SUITES PASSED
 ```
+WP11 details: `CHANGES_wp11.md`.
 `admin-app/check.mjs` takes `CHECK_PORT` (default 4173) so parallel worktrees do not clash.
 
 Update 2 coverage by builder (details in each `CHANGES_*.md`): WP8 `admin_advertiser.test.ts`, `unit/advertiser.test.ts`;
