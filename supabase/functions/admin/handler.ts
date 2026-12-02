@@ -16,6 +16,7 @@ import type { FetchFn, TokenService } from "../_shared/tokens.ts";
 import { missingScopes } from "../_shared/tokens.ts";
 import { hostRoutes, syncBanner } from "./host.ts";
 import { advertiserRoutes } from "./advertiser.ts";
+import { liftRoutes } from "./lift.ts";
 
 export interface AdminDeps {
   db: BackendDb;
@@ -98,6 +99,7 @@ export const routes: Record<string, Route> = {
   "GET /bootstrap": bootstrapRoute,
   ...hostRoutes,
   ...advertiserRoutes,
+  ...liftRoutes,
 };
 
 function match(method: string, path: string, table: Record<string, Route>): { route: Route; params: Record<string, string> } | null {
