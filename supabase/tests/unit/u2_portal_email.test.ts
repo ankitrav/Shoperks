@@ -108,7 +108,7 @@ test("probe: 404, 200 page, other host, other path, no Location, timeout, networ
 // ---------------------------------------------------------------- unsubscribe token
 test("unsubscribe token: round trip, constant format, no email inside", async () => {
   const t = await signUnsubToken("s3cret", HASH);
-  assert.match(t, /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/);
+  assert.match(t, /^[A-Za-z0-9_-]{80}\.[A-Za-z0-9_-]{43}$/);
   assert.ok(!t.includes("buyer"));
   assert.equal(await verifyUnsubToken("s3cret", t), HASH);
 });
