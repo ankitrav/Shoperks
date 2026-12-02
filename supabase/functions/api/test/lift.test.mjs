@@ -279,7 +279,7 @@ test('a clear result: "about N orders per 1,000 views (range A to B)"; relative 
   assert.ok(neg.diff.ordersPer1000 < 0);
   assert.match(neg.message, /^Buyers who got only your link ordered more often/);
   // the words never use an em dash
-  for (const x of [r, r9, neg, liftReport(arm(1, 0), arm(0, 0))]) assert.doesNotMatch(JSON.stringify(x), /—/);
+  for (const x of [r, r9, neg, liftReport(arm(1, 0), arm(0, 0))]) assert.doesNotMatch(JSON.stringify(x), /\u2014/);
 });
 
 test('fn_lift_counts rows are normalised (pg bigint and numeric arrive as strings; missing arm = zeros)', () => {
