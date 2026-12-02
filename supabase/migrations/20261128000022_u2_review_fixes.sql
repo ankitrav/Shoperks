@@ -226,9 +226,11 @@ end $$;
 alter table public.t_offer_serve
   add column if not exists lift_excluded boolean not null default false;
 
-drop function if exists public.fn_record_serves_v2(text, bigint, bigint[], text[]);
+-- Re-review R4: the 016 signature is kept (a wrapper, below) and the new one has no default, so neither call shape is
+-- ambiguous and no function a running api calls is dropped (no PostgREST schema-cache gap whenever 022 is applied).
+drop function if exists public.fn_record_serves_v2(text, bigint, bigint[], text[], boolean[]);
 create or replace function public.fn_record_serves_v2(p_pid text, p_host_shop_id bigint, p_deal_ids bigint[], p_arms text[],
-                                                      p_excluded boolean[] default null)
+                                                      p_excluded boolean[])
 returns table(deal_id bigint, ref_token text, arm text) language plpgsql set search_path = public as $$
 #variable_conflict use_column
 begin
@@ -251,6 +253,20 @@ begin
     select s.deal_id, s.ref_token, s.arm from t_offer_serve s
      where s.order_public_id = p_pid and s.deal_id = any (p_deal_ids);
 end $$;
+
+create or replace function public.fn_record_serves_v2(p_pid text, p_host_shop_id bigint, p_deal_ids bigint[], p_arms text[])
+returns table(deal_id bigint, ref_token text, arm text) language sql set search_path = public as $$
+  select * from public.fn_record_serves_v2(p_pid, p_host_shop_id, p_deal_ids, p_arms, null::boolean[]);
+$$;
+
+-- Re-review R2: a stored link serve whose order has nothing else left to claim (the other offer sold out or ended) is
+-- turned into an excluded coupon serve: the buyer can claim it, and it counts in neither lift arm.
+create or replace function public.fn_serve_release_link(p_pid text, p_deal_ids bigint[])
+returns int language sql set search_path = public as $$
+  with u as (update t_offer_serve set arm = 'coupon', lift_excluded = true
+              where order_public_id = p_pid and deal_id = any (p_deal_ids) and arm = 'link' returning 1)
+  select count(*)::int from u;
+$$;
 
 -- ------------------------------------------------------------------------------------------- L3 + M2. lift counts
 -- Per-arm counts for one deal over serves in [p_from, p_to] (UTC days). Serves excluded from the test (M2) are
@@ -425,7 +441,14 @@ begin
       return jsonb_build_object('error', 'invalid_categories');
     end if;
   end if;
-  if p_patch ? 'website' and not fn_brand_website_ok(p_shop_id, p_patch ->> 'website') then
+  -- Re-review R5: an unchanged website (live or already pending) is not re-checked, so a legacy brand whose stored
+  -- address is on another domain can still save other fields; a CHANGED website must be on the shop's own store.
+  if p_patch ? 'website'
+     and not exists (select 1 from t_partner_brand b where b.shop_id = p_shop_id and b.website = p_patch ->> 'website')
+     and not exists (select 1 from t_brand_revision r join t_partner_brand b on b.id = r.brand_id
+                      where b.shop_id = p_shop_id and r.deal_id is null and r.status = 'pending'
+                        and r.fields ->> 'website' = p_patch ->> 'website')
+     and not fn_brand_website_ok(p_shop_id, p_patch ->> 'website') then
     return jsonb_build_object('error', 'website_not_own_domain');
   end if;
 
@@ -630,7 +653,7 @@ language sql stable set search_path = public as $$
          jsonb_build_object('title', d.title, 'description', d.description, 'image', d.image), null::jsonb, d.created_at
     from t_partner_deal d join t_partner_brand b on b.id = d.brand_id
    where b.review_status = 'approved' and b.shop_id is not null and d.copy_reviewed_at is null
-     and d.status in ('live', 'paused') and d.replaced_by_deal_id is null
+     and d.status in ('live', 'paused', 'pending_review') and d.replaced_by_deal_id is null
    order by 8, 2;
 $$;
 
@@ -672,12 +695,14 @@ begin
   return jsonb_build_object('revisionId', r.id::text, 'approved', true);
 end $$;
 
--- New offer copy of an approved brand (post-moderation): ok marks it reviewed; not ok pauses the offer.
+-- New offer copy of an approved brand: ok marks it reviewed and puts an offer that waits for it live; not ok pauses it.
 create or replace function public.fn_review_offer(p_deal_id bigint, p_ok boolean)
 returns jsonb language plpgsql set search_path = public as $$
 begin
   if p_ok then
-    update t_partner_deal set copy_reviewed_at = now(), updated_at = now() where id = p_deal_id;
+    update t_partner_deal d set copy_reviewed_at = now(), updated_at = now(),
+           status = case when d.status = 'pending_review' and b.review_status = 'approved' then 'live' else d.status end
+      from t_partner_brand b where b.id = d.brand_id and d.id = p_deal_id;
   else
     update t_partner_deal set status = 'paused', updated_at = now()
      where id = p_deal_id and status in ('live', 'pending_review');
@@ -1391,6 +1416,77 @@ begin
   return jsonb_build_object('shopId', v_id, 'contactsRedacted', v_contacts);
 end $$;
 
+-- ------------------------------------------------------------------------------------------- re-review R1
+-- New offer of an approved brand: live at once only when its copy (title, description, image) is copy Shoperks already
+-- approved for this brand; any other copy waits as pending_review until fn_review_offer (or fn_advertiser_review), so
+-- ending an offer and publishing a reworded one cannot skip the review of an edit. Otherwise as in 014.
+create or replace function public.fn_advertiser_offer_create(p_shop_id bigint, p_offer jsonb)
+returns jsonb language plpgsql set search_path = public as $$
+declare g jsonb; v_id bigint; v_end timestamptz; v_days int; v_title text; v_desc text; v_image text; v_known boolean;
+begin
+  g := fn_advertiser_guard(p_shop_id);
+  if g ? 'error' then return g; end if;
+  if g ->> 'currency' is null then return jsonb_build_object('error', 'currency_unknown'); end if;
+  v_end := (p_offer ->> 'endsAt')::timestamptz;
+  v_days := coalesce((p_offer ->> 'validityDays')::int, 21);
+  if v_end <= now() + interval '1 day' then return jsonb_build_object('error', 'invalid_ends_at'); end if;
+  if p_offer ->> 'discountType' = 'percentage' and (p_offer ->> 'discountValue')::numeric not between 1 and 90 then
+    return jsonb_build_object('error', 'invalid_discount_value');
+  end if;
+  v_title := p_offer ->> 'title';
+  v_desc := coalesce(p_offer ->> 'description', '');
+  v_image := coalesce(p_offer ->> 'image', '');
+  v_known := g ->> 'reviewStatus' = 'approved' and exists (
+    select 1 from t_partner_deal d where d.brand_id = (g ->> 'brandId')::bigint and d.copy_reviewed_at is not null
+       and d.title = v_title and coalesce(d.description, '') = v_desc and coalesce(d.image, '') = v_image);
+  insert into t_partner_deal (brand_id, code, title, description, image, code_mode, status, is_active,
+                              discount_type, discount_value, currency, redeem_min_subtotal, min_order_amount,
+                              combines_with, code_prefix, start_time, end_time, valid_till, max_allocations,
+                              validity_days, lift_test, version, copy_reviewed_at)
+  values ((g ->> 'brandId')::bigint, null, v_title, v_desc, v_image, 'unique',
+          case when v_known then 'live' else 'pending_review' end, true,
+          p_offer ->> 'discountType', (p_offer ->> 'discountValue')::numeric, g ->> 'currency',
+          coalesce((p_offer ->> 'redeemMinSubtotal')::numeric, 0), coalesce((p_offer ->> 'showMinHostOrder')::bigint, 0),
+          coalesce(p_offer -> 'combinesWith', '{"orderDiscounts":false,"productDiscounts":false,"shippingDiscounts":true}'::jsonb),
+          nullif(p_offer ->> 'codePrefix', ''), now(), v_end, v_end + make_interval(days => v_days + 7),
+          (p_offer ->> 'maxClaims')::bigint, v_days, coalesce((p_offer ->> 'liftTest')::boolean, true), 1,
+          case when v_known then now() end)
+  returning id into v_id;
+  return fn_advertiser_offer_json(v_id);
+end $$;
+
+-- pause / resume / end (014). Resume goes live only for an approved brand AND reviewed copy; an offer whose copy waits
+-- for review goes back to pending_review (so pause + resume cannot skip the review either).
+create or replace function public.fn_advertiser_offer_action(p_shop_id bigint, p_deal_id bigint, p_action text)
+returns jsonb language plpgsql set search_path = public as $$
+declare g jsonb; d t_partner_deal; v_to text;
+begin
+  if p_action not in ('pause', 'resume', 'end') then return jsonb_build_object('error', 'invalid_action'); end if;
+  g := fn_advertiser_guard(p_shop_id);
+  if g ? 'error' and not (p_action in ('pause', 'end') and g ->> 'error' in ('terms_required', 'brand_not_allowed')) then
+    return g;
+  end if;
+  select d0.* into d from t_partner_deal d0 join t_partner_brand b on b.id = d0.brand_id
+   where d0.id = p_deal_id and b.shop_id = p_shop_id for update of d0;
+  if not found then return jsonb_build_object('error', 'offer_not_found'); end if;
+  if d.replaced_by_deal_id is not null then return jsonb_build_object('error', 'offer_replaced', 'replacedById', d.replaced_by_deal_id::text); end if;
+  v_to := case
+    when p_action = 'pause'  and d.status in ('live', 'pending_review') then 'paused'
+    when p_action = 'resume' and d.status = 'paused' then
+         case when g ->> 'reviewStatus' = 'approved' and d.copy_reviewed_at is not null then 'live' else 'pending_review' end
+    when p_action = 'end'    and d.status <> 'ended' then 'ended'
+  end;
+  if v_to is null then
+    if (p_action = 'pause' and d.status = 'paused') or (p_action = 'resume' and d.status in ('live', 'pending_review'))
+       or (p_action = 'end' and d.status = 'ended') then
+      return fn_advertiser_offer_json(d.id);
+    end if;
+    return jsonb_build_object('error', 'invalid_transition');
+  end if;
+  update t_partner_deal set status = v_to, updated_at = now() where id = d.id;
+  return fn_advertiser_offer_json(d.id);
+end $$;
+
 -- ------------------------------------------------------------------------------------------- L7
 alter function public.fn_advertiser_state(bigint) set search_path = app_private, public, pg_temp;
 
@@ -1402,7 +1498,8 @@ begin
     'fn_public_id(text,text,text)', 'fn_pid_order_id(text,text)', 'fn_host_order_state(text,bigint)',
     'fn_host_order_verified(text,bigint)', 'fn_claim_offer_core(bigint,text,bigint,text,text,text)',
     'fn_claim_offer(bigint,text,bigint,text,text,text)',
-    'fn_record_serves_v2(text,bigint,bigint[],text[],boolean[])', 'fn_lift_counts(bigint,date,date)',
+    'fn_record_serves_v2(text,bigint,bigint[],text[],boolean[])', 'fn_record_serves_v2(text,bigint,bigint[],text[])',
+    'fn_serve_release_link(text,bigint[])', 'fn_advertiser_offer_create(bigint,jsonb)', 'fn_advertiser_offer_action(bigint,bigint,text)', 'fn_lift_counts(bigint,date,date)',
     'fn_brand_website_ok(bigint,text)', 'fn_brand_competitor_categories(bigint)', 'fn_revision_json(bigint,bigint)',
     'fn_revision_merge(bigint,bigint,jsonb,jsonb)', 'fn_sorted_cats(jsonb)', 'fn_advertiser_brand_json(bigint)',
     'fn_advertiser_offer_json(bigint)', 'fn_advertiser_brand_put(bigint,jsonb)',
