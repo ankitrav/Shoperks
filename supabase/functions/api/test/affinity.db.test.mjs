@@ -3,7 +3,7 @@
 // hostBrandList, what GET /api/admin/host/brands runs). SCOPE_U2 4.5 fixtures: host H {fashion_apparel},
 // brands F {footwear} (seeded affinity 3), K {kitchen_dining} (no row), S {fashion_apparel}, all INR.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { handleClaim, handleIngest, handleOffers } from '../lib/handlers.ts';
@@ -161,7 +161,7 @@ describe('targeting through /offers (SCOPE_U2 4.5)', () => {
     await pool.query('update t_partner_deal set redeem_min_subtotal = 5000 where id = $1', [dF]);
     let pid = await order({ verified: 800 });
     assert.deepEqual(ids(await offers(pid)), [dK]);
-    const c = await handleClaim(rpc, { dealId: dF, pid, email: 'a@b.co', consent: true });
+    const c = await handleClaim(rpc, { dealId: dF, pid, email: 'a@b.co', consent: true, consentVersion: h.CONSENT_VERSION });
     assert.equal(c.status, 409);
     assert.equal(c.body.error, 'not_available');
     await pool.query('update t_partner_deal set redeem_min_subtotal = 3000 where id = $1', [dF]);
@@ -297,20 +297,13 @@ describe('32. /host/brands agrees with /offers (order with amount unknown)', () 
   });
 });
 
-// Migration 019 reads 014/015/016 objects at run time. This applies their DRAFTS (only the ones not yet
-// finalized into supabase/migrations/) on top of the test DB and checks the U2 values flow through.
-// Runs last: it changes the schema of this file's database (each test file rebuilds its own).
+// Migration 019 reads 014/015/016 objects at run time. All of 013 to 019 are final now, so the harness
+// builds them in order and this checks the U2 values flow through to the selector.
 describe('019 with the 014 to 016 schema present', () => {
-  const DRAFT_DIR = join(MIGRATIONS_DIR, '..', 'migrations_v2_draft_u2');
-  const wanted = ['_u2_advertiser_terms.sql', '_u2_discount_cohorts.sql', '_u2_attribution_lift.sql'];
-  const drafts = wanted.map((suffix) => ['20261128000014', '20261128000015', '20261128000016'].map((n) => `${n}${suffix}`))
-    .flat().filter((f) => existsSync(join(DRAFT_DIR, f)) && !existsSync(join(MIGRATIONS_DIR, f)));
-
-  test("cohort expiry and stock, learning consent and stored arms reach the selector", async (t) => {
-    for (const f of drafts.sort()) await pool.query(readFileSync(join(DRAFT_DIR, f), 'utf8'));
+  test("cohort expiry and stock, learning consent and stored arms reach the selector", async () => {
     const present = (await pool.query(`select to_regprocedure('public.fn_current_cohort(bigint)') c,
                                               to_regprocedure('public.fn_legal_active(bigint,text,text)') l`)).rows[0];
-    if (!present.c || !present.l) { t.skip("014/015 not available"); return; }
+    assert.ok(present.c && present.l, '014 and 015 objects present');
     await h.reset(pool);
     H = await h.shop(pool, HOST, { categories: ['fashion_apparel'] });
     await h.verifyHost(pool, H);

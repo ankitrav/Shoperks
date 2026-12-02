@@ -2,10 +2,12 @@
 // no grants to anon/authenticated on new functions, legacy data backfilled.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
-import { MIGRATIONS_DIR, migrationFiles, migrationSeq, newPool, PG_CONFIG, q, resetDb } from "../lib/pg.ts";
+import { MIGRATIONS_DIR, migrationFiles, migrationSeq, newPool, PG_CONFIG, q, resetDb, SUPABASE_DIR } from "../lib/pg.ts";
+
+const U2_DRAFTS = join(SUPABASE_DIR, "migrations_v2_draft_u2");
 
 let pool: pg.Pool;
 before(async () => {
@@ -19,12 +21,15 @@ const V1_TABLES = ["t_coupon_allocation", "t_event_log", "t_gdpr_request", "t_or
 
 test("each migration applies cleanly in order on the v1 schema", async () => {
   const files = migrationFiles();
-  // 001..008, then 010 onwards with no gap (009 never existed). Counted by sequence number, not file count,
-  // because Update 2 work packages add 014..019 in parallel (unfinished ones are applied from their drafts).
+  // 001..008, then 010 onwards with no gap (009 never existed). Checked by sequence number, not by file count,
+  // so a later migration (020, ...) does not break this test: U1 prefix fixed, then strictly +1 from 013.
   const seqs = files.map(migrationSeq);
   assert.deepEqual(seqs.slice(0, 11), [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]);
-  for (let i = 1; i < seqs.length; i++) assert.ok(seqs[i] > seqs[i - 1], `strict order at ${files[i]}`);
-  if (seqs.length > 11) assert.deepEqual(seqs.slice(11), Array.from({ length: seqs.length - 11 }, (_, i) => 13 + i));
+  assert.deepEqual(seqs.slice(11), Array.from({ length: seqs.length - 11 }, (_, i) => 13 + i), "no gap or duplicate after 012");
+  // Update 2 (013 to 019) is final: every U2 file is present, and no stale U2 draft shadows a final number.
+  for (let n = 13; n <= 19; n++) assert.ok(seqs.includes(n), `migration ${n} present`);
+  const drafts = existsSync(U2_DRAFTS) ? readdirSync(U2_DRAFTS).filter((f) => f.endsWith(".sql")) : [];
+  assert.deepEqual(drafts.filter((f) => seqs.includes(migrationSeq(f))), [], "stale U2 drafts with a final file");
   for (const f of files) {
     await assert.doesNotReject(pool.query(readFileSync(join(MIGRATIONS_DIR, f), "utf8")), `apply ${f}`);
   }

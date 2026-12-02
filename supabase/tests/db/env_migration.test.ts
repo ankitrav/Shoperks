@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
-import { finalMigrationFiles, MIGRATIONS_DIR, migrationFiles, newPool, q, resetDb } from "../lib/pg.ts";
+import { MIGRATIONS_DIR, migrationFiles, newPool, q, resetDb } from "../lib/pg.ts";
 
 const PROD = ["uaokecumrzewyrtxzxov", "f8fafa2631a520fdb037fa9649af2d95", "shoperks-dtpxf0et", "shoperks.in"];
 const M013 = "20261128000013_u2_env_flags.sql";
@@ -25,8 +25,7 @@ after(async () => {
 });
 
 test("no migration contains a production ref, client id, store or domain", () => {
-  // Final files only: U2 drafts of other work packages (applied in tests until finalized) are checked when finalized.
-  for (const f of finalMigrationFiles()) {
+  for (const f of migrationFiles()) {
     const sql = readFileSync(join(MIGRATIONS_DIR, f), "utf8");
     for (const p of PROD) assert.ok(!sql.includes(p), `${f} contains ${p}`);
   }
