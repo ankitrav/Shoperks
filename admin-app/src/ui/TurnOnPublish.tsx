@@ -125,7 +125,7 @@ export function TurnOnPublish(props: { onDone: (needsBrand: boolean) => void }) 
       <p>Your offer shows to buyers on other shops right after they pay. Publishing offers is free in this version of Shoperks.</p>
       <ul class="bullets mt">
         <li>We make a unique code for every buyer. Each works once, only on your store.</li>
-        <li>Shoperks checks your first offer before buyers see it.</li>
+        <li>Shoperks checks your first offer, and the wording of new offers, before buyers see them.</li>
         <li>You can pause or end an offer any time.</li>
       </ul>
       {loadErr ? (

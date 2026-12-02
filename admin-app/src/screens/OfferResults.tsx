@@ -118,7 +118,7 @@ export function OfferResults() {
 
 function codesLine(o: Offer): string {
   if (o.status === 'ended') return 'This offer has ended. Codes buyers already claimed keep working until they expire.';
-  if (o.status === 'pending_review') return 'Shoperks checks your first offer before buyers see it. We make codes after that.';
+  if (o.status === 'pending_review') return 'Shoperks checks this offer before buyers see it. We make codes after that.';
   if (!o.cohort) return 'We are making codes for this week. This takes about a minute.';
   return `Codes for this week: ${fmtNum(o.cohort.available)} left. Codes claimed this week work until ${longDate(o.cohort.expiresAt)}.`;
 }

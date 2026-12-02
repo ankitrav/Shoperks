@@ -217,7 +217,7 @@ await flow('U2 advertiser: turn on Publish offers (terms + learning consent), al
   await see('Create offer');
   await page.locator('#f-value').fill('15');
   await page.getByRole('button', { name: 'Publish offer' }).click();
-  await see('Shoperks checks your first offer');
+  await see('Shoperks checks the wording');
   await shot('20-u2-offer-pending-review');
   const offers = await page.evaluate(async () => (await fetch('/api/admin/advertiser/offers', { headers: { Authorization: 'Bearer ' + (await window.shopify.idToken()) } })).json());
   expectEq(offers.map((o) => [o.status, o.discountValue, o.validityDays, o.liftTest]), [['pending_review', 15, 21, true]], 'offer defaults');

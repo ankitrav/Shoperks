@@ -167,7 +167,7 @@ export function OfferForm() {
       const input = toInput(form);
       if (!offer) {
         const o = await advApi.createOffer(input);
-        toast(o.status === 'pending_review' ? 'Offer saved. Shoperks checks your first offer before it shows.' : 'Offer published. Making codes now (about a minute).');
+        toast(o.status === 'pending_review' ? 'Offer saved. Shoperks checks the wording before it shows (usually within a day).' : 'Offer published. Making codes now (about a minute).');
       } else {
         const o = await advApi.updateOffer(offer.id, input);
         toast(o.pendingReview ? 'Saved. The new wording shows after a quick check by Shoperks.' : o.id !== offer.id ? 'Saved as a new version' : 'Saved');
