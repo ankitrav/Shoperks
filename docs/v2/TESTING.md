@@ -22,6 +22,17 @@ Last run (2026-11-28, after WP15 staging plumbing):
 ALL SUITES PASSED
 ```
 
+WP9/WP10 run (2026-12-02, branch `v2/wp9-10`, Postgres on 5442, e2e skipped because it needs its own pg_cron server):
+
+```
+  backend    PASS  171/171    (+48: unit/wp9_10 15, db/code_pool 15, db/cohort_concurrency 1, db/order_webhooks 17)
+  api        PASS  112/112    (+7: verified_claim.db.test.mjs)
+  extension  PASS  43/43
+  ui         PASS  39/39 screens
+```
+Shopify is a fake built from recorded response shapes (`supabase/tests/fixtures/shopify/`, `supabase/tests/lib/fake_admin.ts`).
+Details: `docs/v2/CHANGES_wp9-10.md`.
+
 Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-16-cron`, Playwright with Chromium
 (`PLAYWRIGHT_PATH`, `CHROME_PATH`). Missing `node_modules` are installed with `npm ci`. Logs go to `/tmp/shoperks-test-all.*`.
 
