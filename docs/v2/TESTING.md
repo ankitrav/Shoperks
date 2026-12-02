@@ -1,4 +1,4 @@
-# Shoperks v2 testing (Update 1, integration)
+# Shoperks v2 testing (Update 1 and Update 2 wave 2, integration)
 
 Everything here is local. No command talks to Supabase (project `uaokecumrzewyrtxzxov`), Shopify, Vercel or the dev store.
 The staging scripts are tested in dry-run mode only (`GUARD_DRY_RUN=1`); no Shopify, Supabase or Vercel CLI is executed.
@@ -11,43 +11,34 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-12-02, branch v2/wp8, ports via env: PGPORT=5441 CHECK_PORT=4197 E2E_PGPORT=5443 E2E_PORT=4191):
+Last run (2026-12-02, branch `v2/integration` after wave 2 of Update 2: WP8, WP9/10, WP17, WP18/19 merged;
+ports via env: PGPORT=5450 E2E_PGPORT=5451 CHECK_PORT=4250 E2E_PORT=4251):
 
 ```
-  backend    PASS  156/156    (+33 WP8: admin_advertiser.test.ts 25, unit/advertiser.test.ts 8)
-  api        PASS  105/105    (includes the 14 independent review tests)
-  extension  PASS  43/43      (+10 endpoint table, +14 staging scripts and configs)
-  ui         PASS  77/77 screens, typecheck ok, JS 28.0 KB gzip   (+38 WP8 screens in u2/)
-```
-
-Last run (2026-11-28, after WP17 targeting layer 1):
-
-```
-  backend    PASS  123/123
-  api        PASS  152/152    (+47 WP17: targeting.test.mjs 27 plus 1 todo for WP20, affinity.db.test.mjs 20)
+  backend    PASS  224/224
+  api        PASS  202/202    (plus 1 todo: test 28 for WP20)
   extension  PASS  43/43
-  ui         PASS  39/39 screens, typecheck ok, JS 19.5 KB gzip
-  e2e        PASS  10/10 flows
+  ui         PASS  95/95 screens, typecheck ok, JS 28.0 KB gzip
+  e2e        PASS  17/17 flows   (10 Update 1 + 7 Update 2)
 ALL SUITES PASSED
 ```
 `admin-app/check.mjs` takes `CHECK_PORT` (default 4173) so parallel worktrees do not clash.
 
-WP9/WP10 run (2026-12-02, branch `v2/wp9-10`, Postgres on 5442, e2e skipped because it needs its own pg_cron server):
+Update 2 coverage by builder (details in each `CHANGES_*.md`): WP8 `admin_advertiser.test.ts`, `unit/advertiser.test.ts`;
+WP9/10 `unit/wp9_10`, `db/code_pool`, `db/cohort_concurrency`, `db/order_webhooks`, `verified_claim.db` (Shopify is a fake
+built from recorded response shapes: `supabase/tests/fixtures/shopify/`, `supabase/tests/lib/fake_admin.ts`); WP17
+`targeting.test.mjs` (SCOPE_U2 4.5 cases 17 to 33) and `affinity.db.test.mjs`; WP18/19 `claim_v2.db`,
+`email_reminders.db`, `portal_v2`, `unit/u2_portal_email`, `e2e/portal-check.mjs`; integration
+`db/u2_integration.test.ts` (WP8 end/replace -> WP9 job voids and deletes codes, cohort in the offer JSON, defaults).
+Migrations are checked by sequence number (001..008, 010..019, no gap), applied in order on the v1 schema and re-applied.
 
-```
-  backend    PASS  171/171    (+48: unit/wp9_10 15, db/code_pool 15, db/cohort_concurrency 1, db/order_webhooks 17)
-  api        PASS  112/112    (+7: verified_claim.db.test.mjs)
-  extension  PASS  43/43
-  ui         PASS  39/39 screens
-```
-Shopify is a fake built from recorded response shapes (`supabase/tests/fixtures/shopify/`, `supabase/tests/lib/fake_admin.ts`).
-Details: `docs/v2/CHANGES_wp9-10.md`.
-
-WP17 (`docs/v2/TARGETING.md`, `docs/v2/CHANGES_wp17.md`): `targeting.test.mjs` (pure) covers SCOPE_U2 4.5 cases 17 to 33,
-price-band boundaries, config fallbacks, a property test that boosts never change which offers are shown, the fairness
-floor, the U1 order with targeting flags off and the offer response shape; `affinity.db.test.mjs` runs migration 019 data,
-founder edits, `/offers` through the real handlers, `/host/brands` == `/offers`, and 019 with the 014 to 016 drafts applied.
-SCOPE 7.1 case 9 is now the 14-day rule; case 8 and the M5 unique-code test grant the host `read_orders`.
+e2e Update 2 flows (`e2e/flows.mjs`, real handlers on Node, fake Shopify, mock email): advertiser turns on Publish offers
+(terms and learning consent stored with version, text hash in `t_legal_doc`), allows discount codes, saves the brand
+(link probe), publishes an offer, staff approves, the code pool job makes the cohort; host order verified by a signed
+orders/create webhook (claim answers `order_unverified` before it); buyer claims a unique code (auto-apply link with code
+and `sp` token, consent version and hash stored); advertiser order with that code arrives by webhook (redemption
+confirmed, attributed `token_and_code`); a full refund reverses both; affinity boost and price-band hide agree between
+`/offers` and `/host/brands`; the reminder job sends exactly one mock email and nothing after one-click unsubscribe.
 
 Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-16-cron`, Playwright with Chromium
 (`PLAYWRIGHT_PATH`, `CHROME_PATH`). Missing `node_modules` are installed with `npm ci`. Logs go to `/tmp/shoperks-test-all.*`.

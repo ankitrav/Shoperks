@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shoperks v2 Update 1 local end-to-end run. LOCAL ONLY (refuses Supabase hosts).
+# Shoperks v2 local end-to-end run (Update 1 and Update 2 flows). LOCAL ONLY (refuses Supabase hosts).
 #  1. Starts its own Postgres 16 + pg_cron on 127.0.0.1:5438 (data in /tmp/pg-e2e) if not running.
 #  2. Builds the production SPA (admin-app -> portal-site/app).
 #  3. Starts e2e/server.ts (admin + api handlers on Node, real migrations, seeded fixtures) on :4180.
