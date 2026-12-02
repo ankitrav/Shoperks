@@ -247,6 +247,7 @@ export function MyOffers() {
                       {o.title}
                     </button>
                     <span class="help">{dealText(o)}</span>
+                    {o.pendingReview && <span class="help">New wording waiting for review</span>}
                   </div>
                   <Badge tone={s.tone}>{s.text}</Badge>
                   <span class="offer-num">

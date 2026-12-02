@@ -31,7 +31,8 @@ interface F {
 
 function fromOffer(o: Offer): F {
   return {
-    type: o.discountType, value: String(o.discountValue), title: o.title, titleTouched: true, hasMin: o.redeemMinSubtotal > 0,
+    // A title change waiting for review is shown, so saving again keeps it (review U2 H1).
+    type: o.discountType, value: String(o.discountValue), title: String(o.pendingReview?.fields.title ?? o.title), titleTouched: true, hasMin: o.redeemMinSubtotal > 0,
     min: o.redeemMinSubtotal > 0 ? String(o.redeemMinSubtotal) : '', validityDays: o.validityDays, endsAt: o.endsAt.slice(0, 10),
     maxClaims: String(o.maxClaims), prefix: o.codePrefix || '', liftTest: o.liftTest,
   };
@@ -169,7 +170,7 @@ export function OfferForm() {
         toast(o.status === 'pending_review' ? 'Offer saved. Shoperks checks your first offer before it shows.' : 'Offer published. Making codes now (about a minute).');
       } else {
         const o = await advApi.updateOffer(offer.id, input);
-        toast(o.id !== offer.id ? 'Saved as a new version' : 'Saved');
+        toast(o.pendingReview ? 'Saved. The new wording shows after a quick check by Shoperks.' : o.id !== offer.id ? 'Saved as a new version' : 'Saved');
       }
       navigate('/my-offers');
     } catch (x) {

@@ -41,6 +41,7 @@ export const GUIDANCE_GENERIC =
 // Error code -> HTTP status for errors returned by the SQL functions.
 const STATUS: Record<string, number> = {
   terms_required: 400, unknown_version: 400, brand_incomplete: 400, invalid_categories: 400, invalid_ends_at: 400,
+  website_not_own_domain: 400,
   invalid_discount_value: 400, max_claims_below_claimed: 400, invalid_action: 400,
   user_required: 403, advertiser_not_enabled: 403, brand_not_allowed: 403, shop_unknown: 403,
   offer_not_found: 404, brand_not_found: 404,

@@ -33,6 +33,13 @@ export interface AdvBrand {
   /** The advertiser turned auto-apply links off (buyers always get a copy button anyway). */
   discountLinkForceCopy: boolean;
   discountLink: { mode: 'auto' | 'copy'; host: string | null; checkedAt: string | null };
+  /** Name, line, logo, website or category changes of an approved brand, waiting for Shoperks (review U2 H1). */
+  pendingReview?: PendingReview<'name' | 'tagline' | 'logo' | 'website' | 'categories'> | null;
+}
+
+export interface PendingReview<K extends string> {
+  fields: Partial<Record<K, string | string[]>>;
+  submittedAt: string;
 }
 
 export type BrandInput = Partial<Pick<AdvBrand, 'name' | 'tagline' | 'logo' | 'website' | 'supportEmail' | 'categories' | 'discountLinkForceCopy'>>;
@@ -76,6 +83,8 @@ export interface Offer {
   replacesId: string | null;
   replacedById: string | null;
   pool: { available: number; assigned: number; redeemed: number };
+  /** Title, description or image changes of a live offer, waiting for Shoperks (review U2 H1). */
+  pendingReview?: PendingReview<'title' | 'description' | 'image'> | null;
   /** Current code cohort (WP9). null until codes are made. */
   cohort: { no: number; expiresAt: string; available: number } | null;
 }

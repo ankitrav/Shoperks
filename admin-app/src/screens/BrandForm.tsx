@@ -57,7 +57,9 @@ export function BrandForm() {
         return;
       }
       setSt(s);
-      const x = s.brand;
+      // A change waiting for review is what the advertiser last asked for: show it, so saving again keeps it.
+      const p = (s.brand?.pendingReview?.fields ?? {}) as Partial<Record<string, string | string[]>>;
+      const x = s.brand ? { ...s.brand, ...p } as AdvBrand : null;
       setB({
         name: x?.name || app.boot.shop.name || '', tagline: x?.tagline || '', website: x?.website || (s.primaryDomain ? `https://${s.primaryDomain}` : ''),
         logo: x?.logo || '', supportEmail: x?.supportEmail || '', categories: x?.categories?.length ? x.categories : s.shopCategories || [],
@@ -85,10 +87,15 @@ export function BrandForm() {
         name: b.name.trim(), tagline: b.tagline.trim(), website: b.website.trim(), logo: b.logo.trim(),
         supportEmail: b.supportEmail.trim(), categories: b.categories, discountLinkForceCopy: !b.autoLink,
       });
-      toast(isNew ? 'Brand saved. Now create your first offer.' : 'Saved');
+      const held = !isNew && st?.brand?.reviewStatus === 'approved';
+      toast(isNew ? 'Brand saved. Now create your first offer.' : held ? 'Saved. Name, line, logo, address and category changes show after a quick check by Shoperks.' : 'Saved');
       navigate('/my-offers');
     } catch (x) {
-      if (x instanceof ApiError && x.code === 'name_taken') {
+      if (x instanceof ApiError && x.code === 'website_not_own_domain') {
+        const own = st?.primaryDomain ? `https://${st.primaryDomain}` : 'your store address';
+        setErrors({ website: `Use your own store address, like ${own}. Links to other sites are not allowed.` });
+        document.getElementById('b-website')?.focus();
+      } else if (x instanceof ApiError && x.code === 'name_taken') {
         setErrors({ name: 'Another shop already uses this name. Try adding your city or one more word.' });
         document.getElementById('b-name')?.focus();
       } else {
@@ -117,6 +124,11 @@ export function BrandForm() {
   return (
     <Page title="Brand details">
       {err && <Banner tone="critical" title={err} />}
+      {st?.brand?.pendingReview && (
+        <Banner tone="info" title="Changes waiting for review">
+          Buyers see your approved details until Shoperks checks the change. This usually takes a day or two.
+        </Banner>
+      )}
       {!st ? (
         <div class="card" aria-busy="true">
           <Skel w="40%" h={18} />
@@ -128,7 +140,7 @@ export function BrandForm() {
           <Card title="How buyers see your brand" id="brand-basics">
             {input('name', 'Brand name', 'text', undefined, 'organization')}
             {input('tagline', 'Short line (optional)', 'text', 'For example: Handwoven in the hills')}
-            {input('website', 'Store address', 'url', 'Buyers go here when they use your offer.', 'url')}
+            {input('website', 'Store address', 'url', 'Your own store address. Buyers go here when they use your offer.', 'url')}
             {input('logo', 'Logo image address (optional)', 'url', 'A square image works best.')}
             {input('supportEmail', 'Support email (optional)', 'email', 'Shown to buyers who need help with a code.', 'email')}
           </Card>
