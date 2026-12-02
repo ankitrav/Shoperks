@@ -422,8 +422,14 @@ test("Shoperks approval in SQL (fn_advertiser_review): pending offers go live, l
   assert.equal(r.offers, 1, "the ended offer stays ended");
   const list = (await call("GET", "/advertiser/offers")).body as { id: string; status: string }[];
   assert.equal(list.find((o) => o.id === first)!.status, "live");
+  // Re-review R1: a later offer with new wording waits for Shoperks (fn_review_offer); approved wording goes live.
   const second = await call("POST", "/advertiser/offers", { ...OFFER, title: "Ten off", discountValue: 10 });
-  assert.equal(second.body.status, "live");
+  assert.equal(second.body.status, "pending_review");
+  assert.equal((await q<{ r: { ok: boolean } }>(pool, "select fn_review_offer($1, true) r", [second.body.id]))[0].r.ok, true);
+  assert.equal(((await call("GET", "/advertiser/offers")).body as { id: string; status: string }[]).find((o) => o.id === second.body.id)!.status, "live");
+  const same = await call("POST", "/advertiser/offers", { ...OFFER, title: "Ten off", discountValue: 12 });
+  assert.equal(same.body.status, "live", "wording Shoperks already approved for this brand goes live at once");
+  await call("POST", `/advertiser/offers/${same.body.id}/end`);
   const ctx = (await q<{ c: { candidates: { dealId: number }[] } }>(pool, "select fn_host_context($1) c", [shopId]))[0].c;
   assert.ok(ctx.candidates.some((c) => String(c.dealId) === first));
   await call("POST", `/advertiser/offers/${second.body.id}/end`);
@@ -511,6 +517,11 @@ test("pause, resume, end: transitions, idempotent repeats, invalid moves 409", a
 test("a shop can never see or change another shop's offers", async () => {
   const mine = await call("POST", "/advertiser/offers", { ...OFFER, title: "Mine only" });
   assert.equal(mine.status, 201);
+  assert.equal(mine.body.status, "pending_review");
+  // Re-review R1: pause and resume cannot skip the copy review; end and republish with new words waits too.
+  assert.equal((await call("POST", `/advertiser/offers/${mine.body.id}/pause`)).body.status, "paused");
+  assert.equal((await call("POST", `/advertiser/offers/${mine.body.id}/resume`)).body.status, "pending_review");
+  await q(pool, "select fn_review_offer($1, true)", [mine.body.id]);
   for (const [m, p, b] of [["PATCH", `/advertiser/offers/${mine.body.id}`, { title: "Hijack" }],
                            ["POST", `/advertiser/offers/${mine.body.id}/pause`, undefined],
                            ["POST", `/advertiser/offers/${mine.body.id}/end`, undefined]] as const) {

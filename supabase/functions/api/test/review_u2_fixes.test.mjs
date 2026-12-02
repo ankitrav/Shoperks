@@ -101,7 +101,10 @@ test('M2: stored arms win; a claim before /offers sees the arm /offers would giv
     assert.equal(isDealClaimable(ctx([a], { pid }), 1).ok, true);
     if (assignArm(pid, a, ON) === 'link') {
       checked++;
-      assert.equal(isDealClaimable(ctx([a], { pid, serveArms: { 1: 'link' } }), 1).reason, 'lift_link', 'stored link wins');
+      // A stored link with nothing else to claim is released as a coupon (re-review R2); next to a coupon it stays link.
+      assert.equal(isDealClaimable(ctx([a], { pid, serveArms: { 1: 'link' } }), 1).ok, true);
+      assert.equal(isDealClaimable(ctx([a, cand(2, { liftTest: false })], { pid, serveArms: { 1: 'link' } }), 1).reason, 'lift_link',
+        'stored link wins');
       const both = ctx([a, cand(2, { liftTest: false })], { pid });
       assert.equal(isDealClaimable(both, 1).reason, 'lift_link');
       assert.equal(selectOffers(both).offers.find((o) => o.dealId === 1).mode, 'link');

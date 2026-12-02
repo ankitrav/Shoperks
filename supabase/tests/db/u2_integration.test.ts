@@ -51,6 +51,10 @@ let first: Offer;
 test("WP8 offer defaults (lead decisions): validityDays 21, liftTest on; cohort null until the job runs", async () => {
   first = await rpc("fn_advertiser_offer_create", { p_shop_id: advId,
     p_offer: { title: "15% off", discountType: "percentage", discountValue: 15, endsAt: inDays(40), maxClaims: 300 } }) as Offer;
+  // Re-review R1: new copy of an approved brand waits for Shoperks; fn_review_offer puts it live.
+  assert.equal(first.status, "pending_review");
+  await rpc("fn_review_offer", { p_deal_id: Number(first.id), p_ok: true });
+  first = (await rpc("fn_advertiser_offer_json", { p_deal_id: Number(first.id) })) as Offer;
   assert.equal(first.status, "live");
   assert.equal(first.validityDays, 21);
   assert.equal(first.liftTest, true);

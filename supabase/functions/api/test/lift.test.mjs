@@ -124,8 +124,9 @@ test('a stored arm always wins: reused after the share changes, after the flag g
     const c = ctx([{ ...d, ...o }], { pid: linkPid, serveArms: { 4: 'link' } });
     assert.equal(armFor(c, c.candidates[0]), 'link');
   }
-  const offFlag = ctx([d], { pid: linkPid, serveArms: { 4: 'link' }, flags: { lift_test: false } });
-  assert.equal(selectOffers(offFlag).offers[0].mode, 'link');
+  // (next to another claimable offer: a lone stored link is released as a coupon, re-review R2)
+  const offFlag = ctx([d, cand(9, { liftTest: false })], { pid: linkPid, serveArms: { 4: 'link' }, flags: { lift_test: false } });
+  assert.equal(selectOffers(offFlag).offers.find((o) => o.dealId === 4).mode, 'link');
   // stored coupon stays coupon even at the maximum share
   const c = ctx([{ ...d, liftControlBp: 2000 }], { pid: couponPid, serveArms: { 4: 'coupon' } });
   assert.equal(armFor(c, c.candidates[0]), 'coupon');

@@ -215,6 +215,9 @@ describe('verified orders for unique codes (closes review M5)', () => {
 
 describe('lift test link arm and shop_click', () => {
   test('a link-arm serve cannot be claimed (409 not_available), even straight through SQL', async () => {
+    // Another claimable offer exists (a link next to nothing else is released as a coupon, re-review R2).
+    const B2 = await h.brand(pool, 'LinkPartner', { categories: ['pets'] });
+    await h.deal(pool, B2, { currency: 'INR' });
     const o = await order();
     await serve(o.pid, [dA], ['link']);
     const r = await handleClaim(rpc, body(o.pid, dA));

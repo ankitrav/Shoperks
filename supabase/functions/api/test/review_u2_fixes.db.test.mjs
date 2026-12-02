@@ -8,6 +8,7 @@ import { handleClaim, handleIngest, handleOffers } from '../lib/handlers.ts';
 import { hostBrandList } from '../lib/selection.ts';
 import { jitFromLookup } from '../lib/verify.ts';
 import { publicId } from '../../_shared/orders.ts';
+import * as v6 from './fixtures/api_v6/handlers.ts';
 
 const HOST = 'fx-host.myshopify.com';
 const ADV_DOMAIN = 'fx-adv.myshopify.com';
@@ -422,5 +423,90 @@ describe('low findings', () => {
   test('L7: fn_advertiser_state pins pg_temp last in its search_path', async () => {
     const r = await q1(`select proconfig from pg_proc where proname = 'fn_advertiser_state'`);
     assert.deepEqual(r.proconfig, ['search_path=app_private, public, pg_temp']);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ re-review R1 to R5
+describe('re-review (R1 to R5)', () => {
+  const terms = () => rpc('fn_legal_accept', { p_shop_id: ADV, p_doc: 'advertiser_terms', p_version: h.CONSENT_VERSION, p_user: '1' });
+  const OFFER = { discountType: 'percentage', discountValue: 10, endsAt: day(40), maxClaims: 100 };
+  function day(d) { return new Date(Date.now() + d * 86_400_000).toISOString(); }
+
+  test('R1: ending an offer and publishing reworded copy waits for review; approved copy may be reused', async () => {
+    await pool.query(`update t_partner_brand set categories = '{gifts}' where id = $1`, [B]);
+    await terms();
+    await rpc('fn_review_offer', { p_deal_id: dS, p_ok: true });            // 'Approved title' is reviewed copy
+    await rpc('fn_advertiser_offer_action', { p_shop_id: ADV, p_deal_id: dS, p_action: 'end' });
+    const sneaky = await rpc('fn_advertiser_offer_create', { p_shop_id: ADV, p_offer: { ...OFFER, title: 'Best deal in the world' } });
+    assert.equal(sneaky.status, 'pending_review');
+    const o = await order();
+    assert.equal((await offersFor(o.pid)).offers.length, 0, 'not served before review');
+    assert.ok((await rpc('fn_review_queue', {})).some((x) => x.kind === 'new_offer_copy' && x.deal_id === sneaky.id));
+    // Pause and resume does not skip it either.
+    await rpc('fn_advertiser_offer_action', { p_shop_id: ADV, p_deal_id: Number(sneaky.id), p_action: 'pause' });
+    assert.equal((await rpc('fn_advertiser_offer_action', { p_shop_id: ADV, p_deal_id: Number(sneaky.id), p_action: 'resume' })).status,
+      'pending_review');
+    const reused = await rpc('fn_advertiser_offer_create', { p_shop_id: ADV, p_offer: { ...OFFER, title: 'Approved title', description: '' } });
+    assert.equal(reused.status, 'live', 'copy Shoperks already approved goes live');
+    await rpc('fn_review_offer', { p_deal_id: Number(sneaky.id), p_ok: true });
+    assert.equal((await q1('select status from t_partner_deal where id = $1', [sneaky.id])).status, 'live');
+  });
+
+  test('R2: a stored link serve whose coupon partner is gone becomes a claimable excluded coupon', async () => {
+    await pool.query(`update t_partner_brand set categories = '{gifts}' where id = $1`, [B]);
+    await pool.query(`update t_partner_deal set lift_test = true, lift_control_bp = 2000 where id = $1`, [dS]);
+    await h.flag(pool, 'lift_test', true);
+    const B2 = await h.brand(pool, 'FxPartner', { categories: ['pets'] });
+    const d2 = await h.deal(pool, B2, { currency: 'INR' });
+    let o;
+    for (let i = 0; i < 200 && !o; i++) {
+      const x = await order();
+      const body = await offersFor(x.pid);
+      if (body.offers.find((y) => y.dealId === dS)?.mode === 'link') o = x;
+    }
+    assert.ok(o, 'found an order with the link arm');
+    await pool.query(`update t_partner_deal set status = 'ended' where id = $1`, [d2]);   // the coupon offer is gone
+    const body = await offersFor(o.pid);
+    assert.deepEqual(body.offers.map((x) => [x.dealId, x.mode]), [[dS, 'coupon']]);
+    assert.deepEqual(await q1('select arm, lift_excluded from t_offer_serve where order_public_id = $1 and deal_id = $2', [o.pid, dS]),
+      { arm: 'coupon', lift_excluded: true });
+    const r = await handleClaim(rpc, { pid: o.pid, dealId: dS, email: 'r2@example.com', name: '', consent: true,
+      consentVersion: h.CONSENT_VERSION });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal((await q1(`select count(*)::int n from t_offer_serve where deal_id = $1 and arm = 'link' and order_public_id = $2`,
+      [dS, o.pid])).n, 0);
+  });
+
+  test('R4: api v6 (frozen copy of the U1 handlers) still works on the schema after 022', async () => {
+    await pool.query(`update t_partner_brand set categories = '{gifts}' where id = $1`, [B]);
+    const pid = (await v6.handleIngest(rpc, { storeType: 'shopify', shopDomain: HOST, orderIdentifier: String(++seq) })).body.pid;
+    const offers = await v6.handleOffers(rpc, new URLSearchParams({ pid }));
+    assert.equal(offers.status, 200);
+    assert.deepEqual(offers.body.offers.map((x) => x.dealId), [dS]);
+    const c = await v6.handleClaim(rpc, { pid, dealId: dS, email: 'v6@example.com', name: '', consent: true });
+    assert.equal(c.status, 200, JSON.stringify(c.body));
+    assert.equal((await v6.handleClaim(rpc, { pid, email: 'v6@example.com', reveal: true })).status, 200);
+    // A unique-code offer through v6 for an unverified order: no code (fn_claim_offer refuses it, M1).
+    dU = await h.deal(pool, B, { codeMode: 'unique', currency: 'INR' });
+    await h.uniqueCodes(pool, dU, ADV, ['FX-V6-0001']);
+    const pid2 = (await v6.handleIngest(rpc, { storeType: 'shopify', shopDomain: HOST, orderIdentifier: String(++seq) })).body.pid;
+    const u = await v6.handleClaim(rpc, { pid: pid2, dealId: dU, email: 'v6b@example.com', name: '', consent: true });
+    assert.notEqual(u.status, 200);
+    assert.equal((await q1(`select count(*)::int n from t_issued_code where status = 'assigned'`)).n, 0);
+    // Both fn_record_serves_v2 shapes resolve (no ambiguity, nothing a running api calls was dropped).
+    assert.equal((await rpc('fn_record_serves_v2', { p_pid: pid2, p_host_shop_id: H, p_deal_ids: [dS], p_arms: ['coupon'] })).length, 1);
+    assert.equal((await rpc('fn_record_serves_v2', { p_pid: pid2, p_host_shop_id: H, p_deal_ids: [dS], p_arms: ['coupon'],
+      p_excluded: [false] })).length, 1);
+  });
+
+  test('R5: a legacy brand with an off-domain website can still save other fields; changing the website needs its own store', async () => {
+    await pool.query(`update t_partner_brand set website = 'https://legacy-other.example' where id = $1`, [B]);
+    const r = await put({ name: 'FxAdv', website: 'https://legacy-other.example', supportEmail: 'hi@fx-adv.example.com', categories: ['fashion_apparel'] });
+    assert.equal(r.error, undefined, JSON.stringify(r));
+    assert.equal(r.website, 'https://legacy-other.example');
+    assert.equal(r.supportEmail, 'hi@fx-adv.example.com');
+    assert.equal(r.pendingReview, null);
+    assert.equal((await put({ website: 'https://legacy-other.example/new' })).error, 'website_not_own_domain');
+    assert.equal((await put({ website: `https://${ADV_PRIMARY}` })).pendingReview.fields.website, `https://${ADV_PRIMARY}`);
   });
 });
