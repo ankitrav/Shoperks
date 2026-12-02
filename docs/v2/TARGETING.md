@@ -1,4 +1,4 @@
-# Shoperks targeting layer 1 (Update 2, WP17)
+# Shoperks targeting layer 1 (Update 2, WP17; WP20 learning term; WP21 lift test)
 
 How offers are matched to a host order, and how the founder changes it. Spec: `docs/v2/SCOPE_U2.md` section 4.
 Code: `supabase/functions/api/lib/selection.ts`. Data: migration `20261128000019_u2_targeting_context.sql` plus the
@@ -33,7 +33,8 @@ score = claimRate x (0.5 + redeemTerm)      claimRate = (claims30d + 1) / (serve
       x priceFactor                         1.0 / 0.75 / 0.5 (price band)
       x interestFactor                      always 1 in Update 2
       x rotation                            0.85 to 1.15, fixed per (order, offer): fair turns between equals
-redeemTerm = 0.25 for every brand in WP17 (WP20 adds the consent-gated per-advertiser value)
+redeemTerm = 0.25 (neutral), or, only for an advertiser with active learning consent (WP20, section 7):
+             (redemptions90d + 1) / (claims90d + 4)   of that offer only
 ```
 
 What this guarantees (each has a test):
@@ -130,6 +131,8 @@ value (not a number, out of range, bands out of order) falls back to the default
 | `price_band` | `full_upto`, `mid_upto`, `low_upto` | 1.5, 3, 6 | must be in this order |
 | `price_band` | `mid_factor`, `low_factor` | 0.75, 0.5 | 0.01 to 1 |
 | `validity` | `min_days_left_to_serve` | 14 | 1 to 60 |
+| `lift` | `window_days` | 30 | 1 to 90 (attribution window and the report wording) |
+| `lift` | `min_serves_per_arm`, `min_orders_total`, `min_orders_control` | 1000, 30, 5 | minimum sample before the lift report shows a number |
 
 Table `t_feature_flag` (`enabled` true/false):
 
@@ -139,6 +142,7 @@ Table `t_feature_flag` (`enabled` true/false):
 | `targeting_price_band` | no price-band factor and no `price_band` hide |
 | `ranking_performance_terms` | claim rates ignored (static ranking: affinity, price band, rotation) |
 | `advertiser_learning` | redemption term neutral for everyone (WP20) |
+| `lift_test` | every new serve is `coupon` (WP21); default off until WP16 confirms the landing token. Stored arms are kept. |
 
 ## 5. Discount-depth guidance: `t_discount_guidance`
 
@@ -157,3 +161,88 @@ numbers are never computed from Shoperks, Shopify or store data.
 `supabase/functions/api/test/targeting.test.mjs` (pure) and `affinity.db.test.mjs` (local Postgres): SCOPE_U2 4.5
 cases 17 to 33, price-band boundaries, config fallbacks, a property test that boosts never change which offers are
 shown, the fairness floor, the U1 order with flags off, and `/host/brands` == `/offers`.
+WP20 and WP21: `targeting.test.mjs` (cases 28, 29, the spy test, hides always win), `lift.test.mjs` (arms and
+statistics, pure) and `lift_learning.db.test.mjs` (consent and revoke through the real consent function, arms stored
+and reused, link-arm claims refused, the report endpoint and its ownership check).
+
+## 7. Advertiser learning term (WP20) and why it is within Shopify's API Terms
+
+### Exactly what is computed
+For each offer that already passed every hide (section 1), at the moment a buyer opens their rewards page:
+
+```
+if flag advertiser_learning is on
+   and fn_legal_active(advertiser shop of this offer's brand, 'advertiser_learning_consent') is true:
+     redeemTerm = (r + 1) / (c + 4)
+        r = redemptions of THIS offer's codes in the last 90 days (t_daily_metrics.redemptions, rolled up from
+            t_redemption: orders on the advertiser's own store that used a code of this offer)
+        c = claims of THIS offer in the last 90 days (coupons buyers took for it), r capped at c
+else:
+     redeemTerm = ranking.redeem_neutral = 0.25
+score = claimRate x (0.5 + redeemTerm) x factors x rotation        (section 1)
+```
+
+Worked example: an offer with 40 claims and 10 redemptions gets (10 + 1) / (40 + 4) = 0.25, the same as an offer
+with no consent: an average result neither helps nor hurts. 30 of 40 redeemed gives 31 / 44 = 0.70 (score x 1.6
+against neutral); 0 of 40 gives 1 / 44 = 0.02 (score x 0.70). The term only reorders that advertiser's eligible offers
+among the others; it decides which of the advertiser's own offers fills its one slot per brand.
+
+Code: `redeemTerm()` in `supabase/functions/api/lib/selection.ts` (constants `REDEEM_PRIOR = {redemptions: 1,
+claims: 4}`). Consent: `fn_host_context_u2` (migration 019) reads `fn_legal_active` for each brand's own shop on every
+request. Nothing about the term is stored, cached or written back; there is no job that updates anything.
+
+### What it is not
+- Not a trained, fitted or tuned model. The two constants (1 and 4) are written by hand and are the same for everyone;
+  their ratio equals the neutral value so "no data" and "no consent" rank the same. No parameter is ever estimated
+  from data, and there is no feedback loop that changes the formula.
+- Not pooled. It reads only the offer's own two counts. No prior, average, weight or threshold is computed from other
+  advertisers or other merchants, and no other brand's numbers enter a brand's score. A test spies on every stats
+  read during selection to prove it (`targeting.test.mjs`, "no code path reads another brand's redemption counts").
+- Not a penalty for saying no. Without consent (or after a revoke) the offer gets 0.25, exactly what a consenting
+  offer with no data gets; its own redemption data is never read.
+- Not able to un-hide. The term runs only after the competitor rule, host blocks, manual approval, validity and the
+  price band have removed offers; same-category opt-ins stay in the last tier whatever their score.
+
+### Why this is within the terms
+Shopify API License and Terms of Use, section 2.3.24 (page dated 7 October 2026): no use of Shopify-derived data,
+"including any anonymous, aggregate, or derived forms of data", to "create, develop, train, fine tune, or improve any
+machine learning or artificial intelligence systems", except with Shopify's written consent or, for Merchant Data of
+a specific store, that merchant's consent. The term above:
+1. uses only data of the merchant that consents (its own offer's redemptions on its own store; the claim count is the
+   number of coupons of its own offer that Shoperks handed out), and is used only to rank that merchant's own offer;
+2. is switched on only by that merchant's explicit, separately ticked and recorded consent (`t_legal_acceptance`:
+   document `advertiser_learning_consent`, version, text hash in `t_legal_doc`, Shopify staff user id, time), and is
+   off by default;
+3. is a fixed formula evaluated at request time (inference only, in the words of Shopify staff quoted in
+   SCOPE_U2 section 1), not a system that is trained or improved; we still gate it on consent to stay conservative;
+4. never moves data between merchants (API Terms 6.2.8): nothing derived from one advertiser is shown to or used for
+   another, and hosts see none of it.
+If the term ever had to go, `advertiser_learning = false` makes every brand neutral at once (no deploy).
+
+### Consent, toggle and revoke
+- Onboarding: the separate unticked checkbox when turning on Publish offers (WP8, `POST /advertiser/enable`).
+- Settings, card "Use my results" (`admin-app/src/ui/LearningCard.tsx`): shows on/off and since when, a switch, and
+  "What we use". Off calls `PUT /api/admin/advertiser/consent {learning:false}` -> `fn_advertiser_consent_set` ->
+  `fn_legal_revoke` (sets `revoked_at`, `revoked_by`).
+- Effect of a revoke: immediate. The very next `/offers` reads `fn_legal_active` again and the offer is back on 0.25
+  (DB test "revoke takes effect on the very next /offers"). Turning it on again records a new acceptance.
+
+## 8. Coupon lift test (WP21): what is measured
+
+Randomised measurement reported only to the advertiser it belongs to (SCOPE_U2 section 1: allowed without consent;
+no model, nothing learned, nothing pooled). Flag `lift_test` (default off); per offer `lift_test` (the advertiser's
+"Measure what your coupon adds" checkbox, on by default for new offers) and `lift_control_bp` (500 = 5%).
+
+- Arm of a serve: `bucket = FNV-1a32("lift:" + pid + ":" + dealId) mod 10000`; `link` when the flag is on, the offer
+  is in the test and `bucket < lift_control_bp`, else `coupon`. Decided at the order's first serve of that offer and
+  stored in `t_offer_serve.arm`; later requests always reuse the stored arm (also after the share or the flag changes).
+  Per offer, not per order: the buyer still has the other offers.
+- Link arm: same card position, "Visit {brand}" with the brand website plus `sp=<serve token>`, no claim form; `/claim`
+  answers 409 `not_available` (handler, `isDealClaimable` and SQL), even before `/offers` stored the arm.
+- Outcome: confirmed advertiser orders whose landing URL carried that serve's token within `lift.window_days` (30)
+  (`t_attributed_order`, matched by token). Code-only orders are shown separately and never used for the result.
+- Report: `GET /api/admin/advertiser/offers/:id/lift` (owner only, `fn_advertiser_lift`, migration 020) ->
+  `api/lib/lift.ts`: Wilson interval per arm, Newcombe hybrid score interval for the difference in order rate (shown
+  as orders per 1,000 views), Welch interval for revenue per view, relative lift only with 10+ link-arm orders.
+  "Not enough data yet" (and no comparison at all) below the `lift` minimums; "No clear difference yet" while the
+  interval includes 0. Shown on the offer page (`admin-app/src/ui/LiftReport.tsx`).
