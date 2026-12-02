@@ -208,6 +208,25 @@ const SCREENS = [
   },
   { name: 'u2/67-home-terms', url: '/app/?mock=terms', ready: (p) => text(p, 'Updated terms') },
   { name: 'u2/68-settings-learning', url: '/app/settings?mock=adv', ready: (p) => text(p, 'On since') },
+  // WP21: lift report on the offer page (result, and not enough data yet).
+  {
+    name: 'u2/69-offer-lift-result',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Edit 15% off at Pahadi Threads' }).click();
+      await text(p, 'Your coupon added about 17 orders per 1,000 views');
+    },
+  },
+  {
+    name: 'u2/70-offer-lift-not-enough',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '10% off scarves');
+      await p.getByRole('button', { name: 'Edit 10% off scarves' }).click();
+      await text(p, 'Not enough data yet');
+    },
+  },
 ];
 
 const VIEWPORTS = [

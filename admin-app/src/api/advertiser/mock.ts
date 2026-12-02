@@ -6,7 +6,7 @@
 //   nolegal      texts not published yet (cannot turn on)     fail-save    saves fail
 import { LEARNING_CONSENT } from '../../lib/legal';
 import { ApiError } from '../types';
-import type { AdvBrand, AdvState, AdvertiserApi, LegalDoc, LegalState, Offer, OfferInput } from './types';
+import type { AdvBrand, AdvState, AdvertiserApi, LegalDoc, LegalState, LiftArm, LiftReport, Offer, OfferInput } from './types';
 
 const scenario = new URLSearchParams(location.search).get('mock') || 'default';
 const V = LEARNING_CONSENT.version;
@@ -53,6 +53,42 @@ const state = {
   offers: OFFERS,
   seq: 300,
 };
+
+// Lift report fixtures (WP21). Numbers and words as api/lib/lift.ts produces them for these counts.
+const LIMITS = [
+  'Both groups are measured the same way: orders on your store that came from the Shoperks link within 30 days, in the same browser.',
+  'Orders placed later on another device or browser are missed in both groups alike.',
+  'Orders where the buyer typed the code later are counted separately ("includes code-only orders") and are not used for the result.',
+];
+function arm(serves: number, orders: number, revenue: number, any: number, claims: number): LiftArm {
+  const rate = serves ? orders / serves : null;
+  return { serves, orders, orderRate: rate, ordersPer1000: rate === null ? null : Math.round(rate * 100000) / 100, ci: null,
+    revenuePerServe: serves ? Math.round((revenue / serves) * 100) / 100 : null, ordersAny: any, claims };
+}
+function liftFixture(status: LiftReport['status'], id: string, c: [number, number, number, number]): LiftReport {
+  const base = { offerId: id, inTest: true, running: true, controlShare: 0.05, currency: 'INR', from: iso(-40).slice(0, 10), to: iso(0).slice(0, 10),
+    tz: 'UTC' as const, limits: LIMITS, minimums: { servesPerArm: 1000, ordersTotal: 30, ordersControl: 5 }, relativeLift: null };
+  if (status === 'not_enough_data') {
+    const warnings = [c[2] < 1000 || c[0] < 1000 ? 'min_serves_per_arm' : '', c[1] + c[3] < 30 ? 'min_orders_total' : '', c[3] < 5 ? 'min_orders_control' : ''].filter(Boolean);
+    const need = [
+      warnings.includes('min_serves_per_arm') ? `at least 1,000 views in each group (now ${c[0].toLocaleString('en-US')} with the coupon, ${c[2].toLocaleString('en-US')} with the link only)` : '',
+      warnings.includes('min_orders_total') ? `at least 30 orders in total (now ${c[1] + c[3]})` : '',
+      warnings.includes('min_orders_control') ? `at least 5 orders from the link-only group (now ${c[3]})` : '',
+    ].filter(Boolean);
+    return { ...base, status, arms: { coupon: arm(c[0], c[1], 0, c[1], 0), link: arm(c[2], c[3], 0, c[3], 0) }, diff: null, revenueDiff: null,
+      warnings, headline: 'Not enough data yet', message: `We show a result once there are ${need.join(', and ')}. Until then any difference could be chance.` };
+  }
+  return {
+    ...base, status, warnings: [], relativeLift: 1.5455,
+    arms: { coupon: arm(38000, 1064, 1_436_400, 1310, 4180), link: arm(2000, 22, 27_500, 22, 0) },
+    diff: { ordersPer1000: 17, ci: [11.17, 21.1] }, revenueDiff: { perServe: 24.05, ci: [17.42, 30.68], clear: true },
+    headline: 'Your coupon brings extra orders',
+    message: 'Your coupon added about 17 orders per 1,000 views (range 11.2 to 21.1).',
+  };
+}
+const LIFT: Record<string, LiftReport> = scenario === 'adv'
+  ? { '101': liftFixture('result', '101', [0, 0, 0, 0]), '103': liftFixture('not_enough_data', '103', [6420, 41, 330, 2]) }
+  : {};
 
 const missing = () => (state.granted.includes('write_discounts') ? [] : ['write_discounts']);
 
@@ -186,6 +222,12 @@ export const mockAdvertiserApi: AdvertiserApi = {
     else if (action === 'end' && o.status !== 'ended') o.status = 'ended';
     else if (!(action === 'pause' && o.status === 'paused') && !(action === 'end' && o.status === 'ended')) throw new ApiError(409, 'invalid_transition');
     return clone(o);
+  },
+  async lift(id) {
+    await delay(150);
+    const o = find(id);
+    if (!o.liftTest) throw new ApiError(404, 'not_in_test');
+    return clone(LIFT[id] ?? liftFixture('not_enough_data', id, [0, 0, 0, 0]));
   },
   async guidance() {
     await delay(150);

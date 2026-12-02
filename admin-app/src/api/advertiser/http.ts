@@ -14,5 +14,6 @@ export const httpAdvertiserApi: AdvertiserApi = {
   createOffer: (o) => req('POST', '/advertiser/offers', o),
   updateOffer: (id, o) => req('PATCH', `/advertiser/offers/${encodeURIComponent(id)}`, o),
   offerAction: (id, action) => req('POST', `/advertiser/offers/${encodeURIComponent(id)}/${action}`),
+  lift: (id) => req('GET', `/advertiser/offers/${encodeURIComponent(id)}/lift`),
   guidance: (category) => req('GET', '/advertiser/guidance' + (category ? `?category=${encodeURIComponent(category)}` : '')),
 };

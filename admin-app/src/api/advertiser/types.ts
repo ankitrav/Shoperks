@@ -115,6 +115,39 @@ export interface EnableBody {
   learningConsent: { version: string } | null;
 }
 
+/** GET /advertiser/offers/:id/lift (SCOPE_U2 7.4; WP21, server: api/lib/lift.ts). */
+export type LiftStatus = 'not_enough_data' | 'no_clear_difference' | 'result';
+export interface LiftArm {
+  serves: number;
+  orders: number;
+  orderRate: number | null;
+  ordersPer1000: number | null;
+  ci: [number, number] | null;
+  revenuePerServe: number | null;
+  ordersAny: number;
+  claims: number;
+}
+export interface LiftReport {
+  offerId: string;
+  inTest: boolean;
+  running: boolean;
+  controlShare: number;
+  currency: string | null;
+  from: string;
+  to: string;
+  tz: 'UTC';
+  status: LiftStatus;
+  arms: { coupon: LiftArm; link: LiftArm };
+  diff: { ordersPer1000: number; ci: [number, number] } | null;
+  revenueDiff: { perServe: number; ci: [number, number]; clear: boolean } | null;
+  relativeLift: number | null;
+  warnings: string[];
+  headline: string;
+  message: string;
+  limits: string[];
+  minimums: { servesPerArm: number; ordersTotal: number; ordersControl: number };
+}
+
 export interface AdvertiserApi {
   legalCurrent(): Promise<LegalDoc[]>;
   acceptHostTerms(version: string): Promise<{ doc: 'host_terms'; version: string; acceptedAt: string }>;
@@ -128,4 +161,6 @@ export interface AdvertiserApi {
   updateOffer(id: string, o: OfferInput): Promise<Offer>;
   offerAction(id: string, action: 'pause' | 'resume' | 'end'): Promise<Offer>;
   guidance(category?: string): Promise<Guidance>;
+  /** 404 not_in_test when the offer is not in the lift test. */
+  lift(id: string): Promise<LiftReport>;
 }

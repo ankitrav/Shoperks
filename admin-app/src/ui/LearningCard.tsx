@@ -49,6 +49,14 @@ export function LearningCard() {
             label={LEARNING_CONSENT.text}
             help={state.active && state.acceptedAt ? `On since ${new Date(state.acceptedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.` : 'Off. We rank your offers without your results.'}
           />
+          {/* WP20: what exactly is used (docs/v2/TARGETING.md section 7). */}
+          <details class="mt">
+            <summary>What we use</summary>
+            <p class="help">
+              Only one number per offer: how many of its claimed coupons were used on your store in the last 90 days, counted gently so a new offer
+              is not held back. Nothing from other stores, no model, nothing shared with other brands. Turning this off applies to the very next buyer.
+            </p>
+          </details>
         </>
       )}
     </Card>

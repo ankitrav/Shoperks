@@ -9,6 +9,7 @@ import { ApiError } from '../api/types';
 import { navigate } from '../lib/router';
 import { catLabel, toast, useApp } from '../store';
 import { Badge, Banner, Button, Card, ExtLink, Page, Skel } from '../ui/kit';
+import { LiftReport } from '../ui/LiftReport';
 import { dealText, editingOffer, money, offerStatus } from './MyOffers';
 
 const DAY = 86_400_000;
@@ -338,6 +339,8 @@ export function OfferForm() {
               For 5 in 100 buyers who see this offer, we show your shop with a link but no coupon. Comparing the two groups shows what the coupon adds. Untick to give every buyer the coupon.
             </p>
           </Card>
+          {/* WP21: lift report for an existing offer (self-contained; hidden when the offer is not in the test). */}
+          {offer && <LiftReport offerId={offer.id} />}
         </div>
 
         <div class="stack side">
