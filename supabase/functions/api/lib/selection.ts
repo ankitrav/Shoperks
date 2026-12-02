@@ -147,6 +147,11 @@ export interface SelectionResult {
   ranking: { dealId: number; brandId: number; tier: 0 | 1; score: number; factors: ScoreFactors }[];
   /** Review U2 M2: offers of this order kept out of the lift test (shown as coupons, not counted in either arm). */
   liftExcluded?: number[];
+  /**
+   * Re-review R2: stored link serves turned into claimable (excluded) coupons because nothing else of the order can be
+   * claimed any more; handleOffers releases them in SQL (fn_serve_release_link) before recording serves.
+   */
+  releaseLinks?: number[];
 }
 
 export const DEFAULT_SETTINGS: HostSettings = {
@@ -635,6 +640,15 @@ export function selectOffers(ctx: OfferContext, _opts: ScoreOptions = U1_SCORE, 
     else excluded[String(r.d.dealId)] = "max_offers";
   }
   const { arms, excluded: liftExcluded } = orderArms(ctx, chosen, t);
+  // Re-review R2: if only stored link serves are left (the coupon offer sold out or ended since), the best-ranked one
+  // becomes a claimable coupon, excluded from the lift counts. The banner's promise wins over the measurement.
+  const releaseLinks: number[] = [];
+  if (chosen.length && !chosen.some((d) => (arms.get(d.dealId) ?? "coupon") === "coupon")) {
+    const d = chosen[0];
+    arms.set(d.dealId, "coupon");
+    liftExcluded.add(d.dealId);
+    releaseLinks.push(d.dealId);
+  }
   const offers = chosen.map((d) => toOut(d, arms.get(d.dealId) ?? "coupon"));
   return {
     reason: offers.length ? null : "no_eligible",
@@ -644,6 +658,7 @@ export function selectOffers(ctx: OfferContext, _opts: ScoreOptions = U1_SCORE, 
     excluded,
     ranking: ranked.map((r) => ({ dealId: r.d.dealId, brandId: r.d.brandId, tier: r.tier, score: r.score, factors: r.factors })),
     liftExcluded: [...liftExcluded],
+    releaseLinks,
   };
 }
 
@@ -661,7 +676,8 @@ export function isDealClaimable(ctx: OfferContext, dealId: number): { ok: boolea
   // Lift test link arm (SCOPE_U2 7.3): never claimable, also when the claim arrives before /offers stored the
   // arm (the assignment is deterministic, so the claim sees the arm the serve would get: the order's arms as
   // selectOffers gives them, review U2 M2; a deal outside the offered set falls back to its own assignment).
-  const arm = storedArm(ctx, d.dealId) ?? selectOffers(ctx).offers.find((o) => o.dealId === dealId)?.mode ?? armFor(ctx, d, t);
+  // A stored link released by re-review R2 (nothing else left to claim) is claimable: selectOffers decides first.
+  const arm = selectOffers(ctx).offers.find((o) => o.dealId === dealId)?.mode ?? storedArm(ctx, d.dealId) ?? armFor(ctx, d, t);
   if (arm === "link") return { ok: false, reason: "lift_link" };
   return { ok: true, reason: null };
 }

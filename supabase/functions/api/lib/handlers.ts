@@ -261,6 +261,8 @@ export async function handleOffers(rpc: Rpc, params: URLSearchParams): Promise<R
   const sel = selectOffers(ctx, U1_SCORE, limit);
   logPriceBandHides(sel, pid);
   if (sel.offers.length && sel.hostShopId) {
+    // Re-review R2: stored link serves that must become claimable coupons (nothing else of the order is left).
+    if (sel.releaseLinks?.length) await rpc("fn_serve_release_link", { p_pid: pid, p_deal_ids: sel.releaseLinks });
     // U2 (WP10 schema, 016; WP21 arms): each serve gets its ref_token (the sp landing token used for attribution)
     // and its lift arm. New serves take the arm selectOffers assigned (stored arm first, else the deterministic
     // hash); a stored arm never changes in SQL, and the arm SQL returns is the one the buyer sees.
@@ -424,9 +426,11 @@ export async function handleClaim(
   } else {
     // Lift test link arm (SCOPE_U2 7.3): shown without a coupon, never claimable (also enforced in SQL).
     const arms = (ctx as unknown as { serveArms?: Record<string, string> }).serveArms;
-    if (arms && arms[String(dealId)] === "link") return { status: 409, body: { error: "not_available" } };
     const chk = isDealClaimable(ctx, dealId);
     if (!chk.ok) return { status: 409, body: { error: "not_available" } };
+    // Re-review R2: a stored link serve is claimable only when nothing else of the order is left (isDealClaimable);
+    // then it is released in SQL first, so the SQL link refusal does not apply to it.
+    if (arms && arms[String(dealId)] === "link") await rpc("fn_serve_release_link", { p_pid: pid, p_deal_ids: [dealId] });
     // Review R1: per-host daily cap tied to that host's impressions. Real claims follow a banner view;
     // a script inventing orders (with or without spoofed IPs) runs out here.
     if (!(await hostClaimCapOk(rpc, ctx.host.id))) return RATE_LIMITED;
