@@ -7,13 +7,18 @@
 //   difference        d = p_coupon - p_link, 95% Newcombe hybrid score interval (Newcombe 1998, method 10):
 //                     L = d - sqrt((p1 - l1)^2 + (u2 - p2)^2),  U = d + sqrt((u1 - p1)^2 + (p2 - l2)^2)
 //   revenue per serve m = S / n (orders with no purchase count as 0), var = (Q - S^2 / n) / (n - 1),
-//                     difference CI dm +/- 1.96 * sqrt(var1 / n1 + var2 / n2) (Welch, normal approximation)
+//                     difference CI dm +/- z * sqrt(var1 / n1 + var2 / n2) (Welch, normal approximation)
+//   S and Q are per serve: fn_lift_counts sums the orders of one serve token first (review U2 L3).
+//   The two differences use z = 2.576 (99%), not 1.96: the report updates continuously and the advertiser can look
+//   at any time, so a wider range keeps repeated looks from calling a chance difference a result (review U2 L3).
 //   relative lift     p1 / p2 - 1, only when the link arm has at least 10 orders
 // The report never claims an effect it cannot support: "Not enough data yet" below the minimum sample
 // (t_targeting_config.lift), "No clear difference yet" while the interval includes 0.
 // Only the advertiser who owns the offer ever sees it (admin/lift.ts checks ownership in SQL).
 
 export const Z95 = 1.959963984540054;
+/** z for the coupon-vs-link differences (99%), see the header. Per-arm rates keep their 95% Wilson interval. */
+export const Z_DIFF = 2.5758293035489004;
 
 export interface ArmCounts {
   serves: number; // n: distinct orders (pids) that were served this offer in this arm
@@ -171,6 +176,7 @@ export const LIFT_TEXT = {
     `Both groups are measured the same way: orders on your store that came from the Shoperks link within ${windowDays} days, in the same browser.`,
     "Orders placed later on another device or browser are missed in both groups alike.",
     "Orders where the buyer typed the code later are counted separately (\"includes code-only orders\") and are not used for the result.",
+    "This report updates every day. Because you can look at it at any time, the difference uses a wider 99% range before we call a result.",
   ],
 };
 
@@ -220,8 +226,8 @@ export function liftReport(coupon: ArmCounts, link: ArmCounts, cfg: LiftConfig =
       message: `We show a result once there are ${need.join(", and ")}. Until then any difference could be chance.`,
     };
   }
-  const nd = newcombe(coupon.orders, coupon.serves, link.orders, link.serves);
-  const rd = revenueDiff(coupon, link);
+  const nd = newcombe(coupon.orders, coupon.serves, link.orders, link.serves, Z_DIFF);
+  const rd = revenueDiff(coupon, link, Z_DIFF);
   const diff = { ordersPer1000: r2(nd.d * 1000), ci: [r2(nd.lo * 1000), r2(nd.hi * 1000)] as [number, number] };
   const revenue = { perServe: r2(rd.d), ci: [r2(rd.lo), r2(rd.hi)] as [number, number], clear: rd.lo > 0 || rd.hi < 0 };
   const clear = nd.lo > 0 || nd.hi < 0;
