@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shoperks: Your rewards</title>
 <meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
 <style>
 :root{--ink:#111827;--muted:#4b5563;--brand:#15803d;--bg:#f8fafc;--card:#ffffff;--ring:#e5e7eb;--soft:#f0fdf4}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -176,13 +177,13 @@ function linkCard(o,i){
     '<span class="b">'+esc(o.brand.name)+'</span>'+
     '<h3>Discover '+esc(o.brand.name)+'</h3>'+
     '<p class="desc">'+esc(o.brand.tagline||o.description||"")+'</p>'+
-    (url?'<a class="btn" data-visit="'+i+'" href="'+esc(url)+'" target="_blank" rel="noopener">Visit '+esc(o.brand.name)+'</a>':'')+
+    (url?'<a class="btn" data-visit="'+i+'" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Visit '+esc(o.brand.name)+'</a>':'')+
     '</div>';
 }
 
 function consentHtml(){
   const parts=CONSENT.text.split("Privacy Policy");
-  return esc(parts[0])+'<a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Privacy Policy</a>'+esc(parts.slice(1).join("Privacy Policy"));
+  return esc(parts[0])+'<a href="'+PRIVACY_URL+'" target="_blank" rel="noopener noreferrer">Privacy Policy</a>'+esc(parts.slice(1).join("Privacy Policy"));
 }
 
 function openClaim(o){
@@ -266,7 +267,7 @@ function couponBlock(d, brand, copyId){
   return (d.code?'<div class="code"><span class="cd">'+esc(d.code)+'</span></div>'+
       '<button class="btn" id="'+copyId+'" type="button">Copy code</button>':'')+
     (d.code && exp?'<p class="use-by">'+esc(exp)+'</p>':'')+
-    (url?'<a class="go shop" href="'+esc(url)+'" target="_blank" rel="noopener" data-mode="'+(auto?"auto":"copy")+'">'+
+    (url?'<a class="go shop" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" data-mode="'+(auto?"auto":"copy")+'">'+
       (auto?'Shop now at '+esc(name)+' &rarr;':'Shop at '+esc(name)+' &rarr;')+'</a>':'')+
     (d.code?'<p class="hint">'+(auto?'Your code is added for you at checkout. If it is not, paste it there.':'Paste this code at checkout.')+'</p>':'');
 }
