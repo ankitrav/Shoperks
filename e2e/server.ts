@@ -56,6 +56,11 @@ await pool.query(`do $$ begin
     perform cron.unschedule(jobname) from cron.job where jobname like 'shoperks_%';
   end if; end $$`);
 
+// Review U2 L9: migration 013 seeds every U2 behaviour flag OFF. The e2e flows run the state after ROLLOUT_U2
+// step 11 (affinity, price band, auto-apply links and advertiser learning turned on).
+await pool.query(`update t_feature_flag set enabled = true
+                   where key in ('targeting_affinity','targeting_price_band','auto_apply_links','advertiser_learning')`);
+
 // Fixtures: five partner brands with one live deal each (INR). The e2e shop picks Skincare in onboarding.
 const BRANDS: [string, string[], string][] = [
   ["Alpha Apparel", ["fashion_apparel"], "10% off handloom shirts"],

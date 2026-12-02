@@ -20,12 +20,14 @@ create table if not exists public.t_feature_flag (
 alter table public.t_feature_flag enable row level security;
 
 insert into public.t_feature_flag (key, enabled, note) values
-  ('targeting_affinity',        true,  'B1: category complementarity boost (hand-written table t_category_affinity)'),
-  ('targeting_price_band',      true,  'B2: price-band fit (down-rank or hide unrealistic minimum spend)'),
+  -- Review U2 L9: every U2 behaviour starts OFF and is turned on one by one in ROLLOUT_U2 step 11 (only the U1
+  -- ranking term, which v6 already uses, starts on).
+  ('targeting_affinity',        false, 'B1: category complementarity boost (hand-written table t_category_affinity)'),
+  ('targeting_price_band',      false, 'B2: price-band fit (down-rank or hide unrealistic minimum spend)'),
   ('ranking_performance_terms', true,  'Claim-rate term in the score: fixed formula, no learned parameters. Off = static ranking'),
-  ('auto_apply_links',          true,  'C1: /discount/CODE links for advertisers whose link probe passed'),
+  ('auto_apply_links',          false, 'C1: /discount/CODE links for advertisers whose link probe passed'),
   ('expiry_reminders',          false, 'C2: one reminder email per consenting claim; on after provider + host terms are live'),
-  ('advertiser_learning',       true,  'D1: redemption term only for advertisers with active learning consent'),
+  ('advertiser_learning',       false, 'D1: redemption term only for advertisers with active learning consent'),
   ('lift_test',                 false, 'E: coupon vs link lift test; on after WP16 confirms the landing-page token is captured'),
   ('buyer_personalisation',     false, 'D2: LEGAL REVIEW REQUIRED before turning on (Update 3)')
 on conflict (key) do nothing;

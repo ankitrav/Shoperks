@@ -42,7 +42,13 @@ test("013 is in the ordered set and re-applies cleanly twice", async () => {
 
 test("flags: defaults, unknown key is false, founder edits survive a re-apply", async () => {
   const flag = async (k: string) => (await q<{ v: boolean }>(pool, "select public.fn_flag($1) v", [k]))[0].v;
-  assert.equal(await flag("targeting_affinity"), true);
+  // Review U2 L9: every U2 behaviour flag is seeded OFF (turned on one by one in ROLLOUT_U2 step 11); only the U1
+  // ranking term starts on.
+  const seeded = await q<{ key: string; enabled: boolean }>(pool, "select key, enabled from t_feature_flag order by key");
+  assert.deepEqual(seeded.filter((r) => r.enabled).map((r) => r.key), ["ranking_performance_terms"]);
+  for (const k of ["targeting_affinity", "targeting_price_band", "auto_apply_links", "advertiser_learning", "expiry_reminders"]) {
+    assert.equal(await flag(k), false, k);
+  }
   assert.equal(await flag("lift_test"), false);
   assert.equal(await flag("buyer_personalisation"), false);
   assert.equal(await flag("no_such_flag"), false);
