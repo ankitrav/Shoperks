@@ -21,6 +21,8 @@ let deps: AdminDeps;
 let fake: FakeShopify;
 let shopId: number;
 let primaryHost = "shop.pahadi-threads.in";
+let probeAuto = false;                 // U2 integration: discount link probe answer of the fake storefront
+const probes: string[] = [];
 
 before(async () => {
   await resetDb({ seed: false });
@@ -28,6 +30,10 @@ before(async () => {
   const db = new BackendDb(pgRpc(pool));
   fake = new FakeShopify();
   const fetch = async (url: string, init?: RequestInit) => {
+    if (url.includes("/discount/SPPROBE")) {   // storefront probe (made-up code), never Shopify's Admin API
+      probes.push(url);
+      return probeAuto ? new Response(null, { status: 302, headers: { Location: "/" } }) : new Response("nope", { status: 404 });
+    }
     const body = JSON.parse(String(init?.body ?? "{}"));
     if (url.includes("/graphql.json") && String(body.query).includes("primaryDomain")) {
       fake.calls.graphql++;
@@ -261,7 +267,11 @@ test("PUT /advertiser/brand: validation, first save is pending, name collision 4
   assert.equal(r.body.reviewStatus, "pending");
   assert.equal(r.body.name, "Pahadi Threads");
   assert.deepEqual(r.body.categories, ["fashion_apparel"]);
-  assert.deepEqual(r.body.discountLink, { mode: "copy", host: primaryHost, checkedAt: null });
+  // U2 integration: the first save probes the link route at once (404 here -> copy) instead of waiting a day.
+  assert.equal(r.body.discountLink.mode, "copy");
+  assert.equal(r.body.discountLink.host, primaryHost);
+  assert.ok(r.body.discountLink.checkedAt, "probed on first save");
+  assert.deepEqual(probes, [`https://${primaryHost}/discount/SPPROBE?redirect=%2F`]);
   const row = (await q<{ shop_id: string; store_identifier: string }>(pool, "select shop_id, store_identifier from t_partner_brand where name = 'Pahadi Threads'"))[0];
   assert.equal(Number(row.shop_id), shopId);
   assert.equal(row.store_identifier, SHOP);
@@ -283,6 +293,19 @@ test("auto link mode shows unless the advertiser forces copy; a new primary doma
   await call("POST", "/advertiser/enable", { acceptTerms: { version: V } });
   const b = (await call("GET", "/advertiser/brand")).body;
   assert.deepEqual(b.discountLink, { mode: "copy", host: "pahadi-threads.com", checkedAt: null });
+});
+
+test("POST /advertiser/brand/link-check re-runs the probe now: a storefront that redirects becomes auto", async () => {
+  probeAuto = true;
+  const n = probes.length;
+  const r = await call("POST", "/advertiser/brand/link-check");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.mode, "auto");
+  assert.equal(r.body.host, "pahadi-threads.com");
+  assert.ok(r.body.checkedAt);
+  assert.equal(probes.length, n + 1);
+  probeAuto = false;
+  assert.equal((await call("POST", "/advertiser/brand/link-check", undefined, other)).status, 404, "no brand yet");
 });
 
 test("a v1 brand row for the same store is taken over, not duplicated", async () => {

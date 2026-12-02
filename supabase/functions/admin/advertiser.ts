@@ -9,6 +9,7 @@
 //   GET  /advertiser/consent            {terms, learning}: {active, version, acceptedAt}
 //   PUT  /advertiser/consent            {learning:true, version} | {learning:false}
 //   GET  /advertiser/brand, PUT /advertiser/brand
+//   POST /advertiser/brand/link-check   re-runs the discount link probe now -> {mode, host, checkedAt}
 //   GET  /advertiser/guidance?category= founder-entered rows from public sources only
 //   GET  /advertiser/offers, POST /advertiser/offers, PATCH /advertiser/offers/:id
 //   POST /advertiser/offers/:id/pause | /resume | /end
@@ -18,6 +19,7 @@
 
 import { errorJson, json, logError } from "../_shared/http.ts";
 import { missingScopes } from "../_shared/tokens.ts";
+import { runDiscountLinkProbe } from "../jobs/discount_link_probe.ts";
 import type { AdminContext, Route } from "./handler.ts";
 
 type Json = Record<string, unknown>;
@@ -276,6 +278,18 @@ export async function readPrimaryDomain(ctx: AdminContext): Promise<string | nul
   }
 }
 
+/**
+ * U2 integration (SCOPE_U2 3.3, 5.1): probe the brand's discount link route right away (made-up code, 5 s, never a
+ * real code) instead of waiting for the daily job. Best effort: a failure leaves checked_at null, so the job retries.
+ */
+async function probeBrandNow(ctx: AdminContext, brandId: number): Promise<void> {
+  try {
+    await runDiscountLinkProbe({ rpc: ctx.deps.db.rpc, fetch: ctx.deps.fetch }, { brandId });
+  } catch (e) {
+    logError("discount link probe failed", e, { shopId: ctx.shopId });
+  }
+}
+
 const offerId = (s: string) => (/^\d{1,15}$/.test(s) ? Number(s) : null);
 
 async function offerAction(ctx: AdminContext, id: string, action: "pause" | "resume" | "end"): Promise<Response> {
@@ -361,7 +375,22 @@ export const advertiserRoutes: Record<string, Route> = {
     const v = validateBrand(body, false);
     if ("error" in v) return errorJson(v.error, 400);
     const r = await rpcJson(ctx, "fn_advertiser_brand_put", { p_shop_id: ctx.shopId, p_patch: v.patch });
-    return r.error ? fail(r) : json(r);
+    if (r.error) return fail(r);
+    const link = r.discountLink as Json | undefined;
+    if (link?.host && !link.checkedAt && r.brandId) {
+      await probeBrandNow(ctx, Number(r.brandId));
+      return json(await rpcJson(ctx, "fn_advertiser_brand_json", { p_brand_id: Number(r.brandId) }));
+    }
+    return json(r);
+  },
+
+  "POST /advertiser/brand/link-check": async (ctx) => {
+    const st = await state(ctx);
+    const b = st.brand as Json | null;
+    if (!b) return errorJson("brand_not_found", 404);
+    await probeBrandNow(ctx, Number(b.brandId));
+    const fresh = await rpcJson(ctx, "fn_advertiser_brand_json", { p_brand_id: Number(b.brandId) });
+    return json(fresh.discountLink ?? { mode: "copy", host: null, checkedAt: null });
   },
 
   "GET /advertiser/guidance": async (ctx) => {
