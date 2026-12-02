@@ -2,7 +2,9 @@
 //
 //   0. lease: one runner at a time (fn_job_lease), so two overlapping cron calls never import twice
 //   1. tick (DB only): cohorts whose serve window ended -> closed, their unassigned codes -> void
-//   2. poll running bulk creations -> codes available (with their DiscountRedeemCode id) or failed
+//   2. poll running bulk creations -> codes available (with their DiscountRedeemCode id) or failed; a code a
+//      retried job reports as "already taken" is looked up first and made available only if it belongs to this
+//      cohort's own discount (review U2 L2)
 //   3. open the next cohort of every live unique deal 24 h before the current one ends; create its Shopify
 //      discount (first code registered in the DB BEFORE the call, so a lost answer is recovered by
 //      codeDiscountNodeByCode instead of creating a second discount)
@@ -42,7 +44,7 @@ export async function runCodePoolRefill(deps: PoolDeps): Promise<Record<string, 
   const won = await deps.rpc("fn_job_lease", { p_name: "code_pool_refill", p_seconds: LEASE_SECONDS, p_holder: holder });
   if (won !== true) return { skipped: "lease_held" };
   const stats = { closed: 0, voided: 0, polled: 0, imported: 0, importFailed: 0, opened: 0, discountsCreated: 0,
-    recovered: 0, retired: 0, batches: 0, codesRequested: 0, deleted: 0, errors: 0, noClient: 0 };
+    recovered: 0, retired: 0, batches: 0, codesRequested: 0, deleted: 0, errors: 0, noClient: 0, ownerChecked: 0 };
   const clients = new Map<number, ShopifyClient | null>();
   const clientFor = async (shop: string, id: number) => {
     if (!clients.has(id)) {
@@ -78,6 +80,21 @@ export async function runCodePoolRefill(deps: PoolDeps): Promise<Record<string, 
         stats.importFailed += n(r.failed ?? 0);
       } catch (e) {
         fail("poll", e, { jobId: j.job_id });
+      }
+    }
+
+    // 2b. owner check (review U2 L2): never hand out a code another discount on the store already uses
+    for (const o of rows(await deps.rpc("fn_code_owner_checks", { p_limit: 100 }))) {
+      const c = await clientFor(String(o.shop_domain), n(o.shop_id));
+      if (!c) continue;
+      try {
+        const found = await findDiscountByCode(c, String(o.code));
+        await deps.rpc("fn_code_owner_set", {
+          p_code_id: n(o.code_id), p_owner_discount_gid: found?.discountGid ?? null, p_code_gid: found?.initialCodeGid ?? null,
+        });
+        stats.ownerChecked++;
+      } catch (e) {
+        fail("owner_check", e, { codeId: o.code_id });
       }
     }
 

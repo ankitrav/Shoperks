@@ -25,7 +25,7 @@ const deps = (over: Record<string, unknown> = {}) => ({
 });
 
 async function claim(dealId: number, pid: string, hash = pid) {
-  const r = await rpc("fn_claim_offer", { p_deal_id: dealId, p_pid: pid, p_host_shop_id: null, p_contact_hash: hash,
+  const r = await rpc("fn_claim_offer_core", { p_deal_id: dealId, p_pid: pid, p_host_shop_id: null, p_contact_hash: hash,
     p_email: `${hash}@ex.com`, p_name: "" }) as { status: string; code: string; valid_till: Date }[];
   return r[0];
 }
@@ -295,4 +295,33 @@ test("jobs function routes code_pool_refill and reconcile_orders (secret require
   const r2 = await handleJobs(req("reconcile_orders"), jd);
   assert.equal(r2.status, 200);
   assert.equal((await handleJobs(new Request("http://x/functions/v1/jobs/code_pool_refill", { method: "POST" }), jd)).status, 401);
+});
+
+test("review U2 L2: a code a retried import reports as taken is issued only if it is on this cohort's own discount", async () => {
+  const d = await uniqueDeal(pool, brandId, { title: "owner check" });
+  await runCodePoolRefill(deps());
+  await runCodePoolRefill(deps());
+  const [coh] = await q<{ id: number; shopify_discount_gid: string }>(pool,
+    "select id, shopify_discount_gid from t_discount_cohort where deal_id = $1 and status = 'live'", [d]);
+  const [job] = await rpc("fn_code_import_create", { p_cohort_id: coh.id, p_codes: ["SPOWNMINE01", "SPOWNTHEIRS1"] }) as { job_id: number }[];
+  await rpc("fn_code_import_started", { p_job_id: job.job_id, p_bulk_gid: "gid://shopify/DiscountRedeemCodeBulkCreation/a" });
+  await rpc("fn_code_import_started", { p_job_id: job.job_id, p_bulk_gid: "gid://shopify/DiscountRedeemCodeBulkCreation/b" });
+  await rpc("fn_code_import_finish", { p_job_id: job.job_id, p_results: JSON.stringify([
+    { code: "SPOWNMINE01", gid: null, error: "Code has already been taken" },
+    { code: "SPOWNTHEIRS1", gid: null, error: "must be unique. Please try a different code." }]) });
+  // On the store: MINE was created by our first attempt (this cohort's discount); THEIRS belongs to another discount.
+  const fakeAny = fake as unknown as { discounts: Map<string, { gid: string; input: unknown; codes: Map<string, string>; deleted: Set<string> }> };
+  fakeAny.discounts.get(coh.shopify_discount_gid)!.codes.set("SPOWNMINE01", "gid://shopify/DiscountRedeemCode/88001");
+  fakeAny.discounts.set("gid://shopify/DiscountCodeNode/99999", { gid: "gid://shopify/DiscountCodeNode/99999", input: {},
+    codes: new Map([["SPOWNTHEIRS1", "gid://shopify/DiscountRedeemCode/88002"]]), deleted: new Set() });
+  const before = await q<{ code: string; status: string }>(pool, "select code, status from t_issued_code where code like 'SPOWN%' order by code");
+  assert.deepEqual(before.map((r) => r.status), ["pending_import", "pending_import"], "never available before the check");
+  const s = await runCodePoolRefill(deps());
+  assert.equal(s.ownerChecked, 2);
+  const rows = await q<{ code: string; status: string; shopify_code_gid: string | null }>(pool,
+    "select code, status, shopify_code_gid from t_issued_code where code like 'SPOWN%' order by code");
+  assert.deepEqual(rows, [
+    { code: "SPOWNMINE01", status: "available", shopify_code_gid: "gid://shopify/DiscountRedeemCode/88001" },
+    { code: "SPOWNTHEIRS1", status: "failed", shopify_code_gid: null },
+  ]);
 });
