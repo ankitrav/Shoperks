@@ -4,10 +4,10 @@
 // functions from supabase/migrations_v2_draft/010_metrics_rollup_offer_engine.sql.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  handleClaim, handleIngest, handleOffers, handlePx, handleTrack, handleUnsubscribe, ipHashFrom, MAX_BODY, type Result,
+  type ClaimDeps, handleClaim, handleIngest, handleOffers, handlePx, handleTrack, handleUnsubscribe, ipHashFrom, MAX_BODY, type Result,
   type Rpc,
 } from "./lib/handlers.ts";
-import type { OrderLookup } from "./lib/verify.ts";
+import { jitFromLookup, type OrderLookup } from "./lib/verify.ts";
 import { importAesKey } from "../_shared/crypto.ts";
 import { BackendDb } from "../_shared/db.ts";
 import { lookupHostOrder } from "../_shared/orders.ts";
@@ -45,6 +45,8 @@ const orderLookup: OrderLookup | undefined = Deno.env.get("TOKEN_ENC_KEY") ? asy
   const c = new ShopifyClient(host.domain, t.accessToken, { maxRetries: 0, timeoutMs: 2_000 });
   return await lookupHostOrder(c, host.domain, orderId);
 } : undefined;
+// WP18's ClaimDeps.jitVerify hook, wired to the same lookup (U2 integration): one JIT path in verify.ts.
+const claimDeps: ClaimDeps = { jitVerify: orderLookup ? jitFromLookup(rpc, orderLookup) : undefined };
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -91,7 +93,7 @@ Deno.serve(async (req: Request) => {
     if (path === "/offers" && req.method === "GET") return respond(await handleOffers(rpc, url.searchParams));
     if (path === "/track" && req.method === "POST") return respond(await handleTrack(rpc, await readBody(req)));
     if (path === "/claim" && req.method === "POST") {
-      return respond(await handleClaim(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT), orderLookup }));
+      return respond(await handleClaim(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT) }, claimDeps));
     }
     if (path === "/unsubscribe" && req.method === "POST") {
       // RFC 8058 one-click: the token is in the URL; the form body (List-Unsubscribe=One-Click) is not needed.

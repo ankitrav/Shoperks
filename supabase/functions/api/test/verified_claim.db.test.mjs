@@ -24,8 +24,7 @@ beforeEach(async () => {
   const S = await h.brand(pool, 'Shared', { categories: ['footwear'] });
   dU = await h.deal(pool, U, { codeMode: 'unique' });
   dS = await h.deal(pool, S, { code: 'SHARED10' });
-  await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status)
-                    select $1, $2, 'SPJIT' || lpad(g::text, 5, '0'), 'available' from generate_series(1, 20) g`, [dU, adv]);
+  await h.uniqueCodes(pool, dU, adv, Array.from({ length: 20 }, (_, i) => `SPJIT${String(i + 1).padStart(5, '0')}`));
   fake = new FakeAdmin(HOST);
 });
 
@@ -37,7 +36,7 @@ async function order() {
   return { id, pid: r.body.pid };
 }
 const claim = (pid, dealId, meta = {}, email = `b${seq}@ex.com`) =>
-  handleClaim(rpc, { pid, dealId, email, consent: true }, meta);
+  handleClaim(rpc, { pid, dealId, email, consent: true, consentVersion: h.CONSENT_VERSION }, meta);
 
 describe('verified claims for unique codes', () => {
   test('fabricated pid (no such order on the host store): never a unique code, even after many retries', async () => {

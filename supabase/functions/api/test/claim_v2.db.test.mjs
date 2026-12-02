@@ -20,6 +20,7 @@ beforeEach(async () => {
   await pool.query('truncate t_api_rate, t_email_suppression restart identity cascade');
   await pool.query(`update t_feature_flag set enabled = true where key = 'auto_apply_links'`);
   H = await h.shop(pool, HOST, { categories: ['beauty_skincare'], currency: 'INR' });
+  await h.verifyHost(pool, H); // WP17: unique-code offers need read_orders on the host (else host_unverifiable)
   A = await h.brand(pool, 'Alpha', { categories: ['fashion_apparel'], website: 'https://alpha.example.com/?ref=sp' });
   dA = await h.deal(pool, A, { code: 'ALPHA10' });
   ADV = await h.shop(pool, 'uniq-adv.myshopify.com', { categories: ['gifts'] });

@@ -2,7 +2,7 @@
 // every handler takes an `rpc` port and returns { status, body | redirect }.
 // index.ts wires `rpc` to supabase-js; tests wire it to a local Postgres.
 import { hash32, isDealClaimable, type OfferContext, publicClaimed, selectOffers, type SelectionResult, U1_SCORE } from "./selection.ts";
-import { type OrderLookup, uniqueCodeGate } from "./verify.ts";
+import { jitFromLookup, type JitVerify, type OrderLookup, uniqueCodeGate } from "./verify.ts";
 import { shopLink } from "../../_shared/links.ts";
 import { verifyUnsubToken } from "../../_shared/unsub.ts";
 
@@ -38,7 +38,8 @@ export const RATE_LIMITS = {
   revealPerIp: [10, 3600],
   // /px impressions (review R4). Over the limit the icon still loads; nothing is recorded.
   pxPerIp: [120, 3600],
-  // U2 (WP18): just-in-time Admin API order lookup, at most once per order per minute (SCOPE_U2 3.5).
+  // U2 (WP10/WP18): just-in-time Admin API order lookup, at most once per order per minute (SCOPE_U2 3.5).
+  // Applied in verify.ts (JIT_LIMIT, same value) under the key jit:<pid>.
   jitPerPid: [1, 60],
   // U2 (WP19): one-click unsubscribe (SCOPE_U2 10.1).
   unsubPerIp: [30, 3600],
@@ -237,10 +238,14 @@ export async function handleOffers(rpc: Rpc, params: URLSearchParams): Promise<R
   const sel = selectOffers(ctx, U1_SCORE, limit);
   logPriceBandHides(sel, pid);
   if (sel.offers.length && sel.hostShopId) {
-    await rpc("fn_record_serves", {
+    // U2 (WP10 schema, 016): each serve gets its ref_token (the sp landing token used for attribution and in the
+    // claim's shop link). Arms: null = every new serve is "coupon"; a stored arm never changes. WP21 passes the
+    // lift-test arms here and turns "link" serves into mode "link" + shopUrl.
+    await rpc("fn_record_serves_v2", {
       p_pid: pid,
       p_host_shop_id: sel.hostShopId,
       p_deal_ids: sel.offers.map((o) => o.dealId),
+      p_arms: null,
     });
   }
   const body: Record<string, unknown> = { offers: sel.offers, pid };
@@ -325,11 +330,13 @@ export const ORDER_RETRY_AFTER = 4;
 
 export interface ClaimDeps {
   /**
-   * WP10 hook: just-in-time Admin API lookup of the host order (GraphQL order(id:) on the host store, 2 s timeout),
-   * which upserts t_host_order like the orders/create webhook would. Resolves true when the order was found.
-   * Called at most once per order per minute (RATE_LIMITS.jitPerPid). Absent: the portal retries until the webhook lands.
+   * Just-in-time Admin API lookup of the host order (GraphQL order(id:) on the host store, 2 s budget), which
+   * upserts t_host_order like the orders/create webhook would. Resolves true when the order was found.
+   * Run by uniqueCodeGate (verify.ts) at most once per order per minute (rate key jit:<pid>). When absent,
+   * RequestMeta.orderLookup (index.ts) is used through jitFromLookup; with neither, the portal retries until
+   * the webhook lands.
    */
-  jitVerify?: (o: { pid: string; hostShopId: number; shop: string; orderId: string }) => Promise<boolean>;
+  jitVerify?: JitVerify;
 }
 
 /**
@@ -398,14 +405,13 @@ export async function handleClaim(
     // a script inventing orders (with or without spoofed IPs) runs out here.
     if (!(await hostClaimCapOk(rpc, ctx.host.id))) return RATE_LIMITED;
     // WP10 (review M5): unique codes only for orders the host's store confirmed (webhook or JIT lookup).
-    const gate = await uniqueCodeGate(rpc, ctx, dealId, pid, meta.orderLookup,
-      (key, limit) => withinLimits(rpc, [[key, limit]]));
+    const jit = deps.jitVerify ?? (meta.orderLookup ? jitFromLookup(rpc, meta.orderLookup) : undefined);
+    const gate = await uniqueCodeGate(rpc, ctx, dealId, pid, jit, (key, limit) => withinLimits(rpc, [[key, limit]]));
     if (gate) return gate;
   }
 
   const contactHash = await sha256Hex(email);
   const host = ctx.host;
-  const order = ctx.order;
   const claimOnce = async () => {
     const data = await rpc("fn_claim_offer_v2", {
       p_deal_id: dealId,
@@ -421,15 +427,9 @@ export async function handleClaim(
     });
     return (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
   };
-  let row = await claimOnce();
-  if (row?.status === "order_unverified" && deps.jitVerify
-      && await withinLimits(rpc, [[`jit:${pid}`, RATE_LIMITS.jitPerPid]])) {
-    let found = false;
-    try {
-      found = await deps.jitVerify({ pid, hostShopId: host.id, shop: order.shop, orderId: order.orderId });
-    } catch (_e) { /* treated as not found: the portal retries */ }
-    if (found) row = await claimOnce();
-  }
+  // fn_claim_offer_v2 enforces the verified-order rule again in SQL (p_require_verified); the JIT lookup has
+  // already run in uniqueCodeGate, so an order_unverified here is answered with a retry, not a second lookup.
+  const row = await claimOnce();
   if (!row || row.status === "not_found") return { status: 404, body: { error: "deal_not_available" } };
   if (row.status === "pid_required") return { status: 400, body: { error: "pid_required" } };
   if (row.status === "consent_version_unknown") return { status: 400, body: { error: "consent_version_unknown" } };

@@ -36,13 +36,32 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   ]).finally(() => { if (t) clearTimeout(t); });
 }
 
+/** WP18's hook shape (ClaimDeps.jitVerify): confirm the host order and store it; true when found. */
+export type JitVerify = (o: { pid: string; hostShopId: number; shop: string; orderId: string }) => Promise<boolean>;
+
+/**
+ * Adapts WP10's OrderLookup (returns the order facts) to the JitVerify hook: a found order whose pid matches is
+ * stored through fn_order_apply, exactly as the orders/create webhook would; any other answer is "not found".
+ */
+export function jitFromLookup(rpc: Rpc, lookup: OrderLookup): JitVerify {
+  return async ({ pid, hostShopId, shop, orderId }) => {
+    const facts = await lookup({ id: hostShopId, domain: shop }, orderId);
+    if (!facts || facts.pid !== pid) return false;
+    await rpc("fn_order_apply", { p_shop_domain: shop, p_order: { ...facts, discountCodes: [], sp: null } });
+    return true;
+  };
+}
+
 /**
  * null: the claim may go ahead. Otherwise the answer to return:
  *   409 {error:"order_unverified", retryAfter} while the order cannot be confirmed yet (portal retries);
  *   409 {error:"not_available"} when the host cannot verify orders at all (no read_orders granted).
+ * The single just-in-time path (U2 integration): `jit` is ClaimDeps.jitVerify when given, otherwise the
+ * RequestMeta.orderLookup adapted by jitFromLookup. Rate key "jit:<pid>" (1 per 60 s), 2 s budget, errors
+ * and timeouts count as "not found". The order is trusted only once fn_host_order_verified says so.
  */
 export async function uniqueCodeGate(
-  rpc: Rpc, ctx: OfferContext, dealId: number, pid: string, lookup?: OrderLookup,
+  rpc: Rpc, ctx: OfferContext, dealId: number, pid: string, jit?: JitVerify,
   rateOk?: (key: string, limit: readonly [number, number]) => Promise<boolean>,
 ): Promise<GateResult | null> {
   const cand = (ctx.candidates ?? []).find((c) => Number(c.dealId) === dealId);
@@ -50,22 +69,23 @@ export async function uniqueCodeGate(
   const host = ctx.host;
   if (!host || !ctx.order) return { status: 404, body: { error: "deal_not_available" } };
   if (ctx.hostOrder) return null;
-  if (await rpc("fn_host_order_verified", { p_pid: pid, p_host_shop_id: host.id }) === true) return null;
+  const verified = async () => await rpc("fn_host_order_verified", { p_pid: pid, p_host_shop_id: host.id }) === true;
+  if (await verified()) return null;
 
   if (await rpc("fn_shop_has_scope", { p_shop_id: host.id, p_scope: "read_orders" }) !== true) {
     return { status: 409, body: { error: "not_available" } };
   }
   const unverified: GateResult = { status: 409, body: { error: "order_unverified", retryAfter: RETRY_AFTER_S } };
-  if (!lookup) return unverified;
+  if (!jit) return unverified;
   if (rateOk && !(await rateOk(`jit:${pid}`, JIT_LIMIT))) return unverified;
 
-  let facts: HostOrderFacts | null = null;
+  let found: boolean | null = false;
   try {
-    facts = await withTimeout(lookup({ id: host.id, domain: host.domain }, String(ctx.order.orderId)), JIT_TIMEOUT_MS);
+    found = await withTimeout(
+      jit({ pid, hostShopId: host.id, shop: host.domain, orderId: String(ctx.order.orderId) }), JIT_TIMEOUT_MS);
   } catch (_e) {
-    facts = null;   // token missing, Shopify down, timeout: the buyer retries; the webhook usually lands meanwhile
+    found = false;   // token missing, Shopify down: the buyer retries; the webhook usually lands meanwhile
   }
-  if (!facts || facts.pid !== pid) return unverified;
-  await rpc("fn_order_apply", { p_shop_domain: host.domain, p_order: { ...facts, discountCodes: [], sp: null } });
-  return (await rpc("fn_host_order_verified", { p_pid: pid, p_host_shop_id: host.id }) === true) ? null : unverified;
+  if (!found) return unverified;
+  return (await verified()) ? null : unverified;
 }

@@ -1,5 +1,5 @@
 // SCOPE 7.1 test cases 1..16 against a seeded local Postgres, through the real handlers
-// (handleIngest -> fn_api_ingest, handleOffers -> fn_offer_context + selection + fn_record_serves,
+// (handleIngest -> fn_api_ingest, handleOffers -> fn_offer_context + selection + fn_record_serves_v2,
 // handleClaim -> fn_claim_offer).
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
