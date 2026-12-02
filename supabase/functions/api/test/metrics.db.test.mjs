@@ -15,7 +15,7 @@ before(async () => {
   H1 = await h.shop(pool, 'h1.myshopify.com', { categories: ['pets'] });
   H2 = await h.shop(pool, 'h2.myshopify.com', { categories: ['books_stationery'] });
   ADV = await h.shop(pool, 'alpha.myshopify.com', { categories: ['fashion_apparel'] });
-  // WP11: the advertiser view needs Publish offers on (fn_advertiser_enabled).
+  // WP11: the advertiser view needs Publish offers on (fn_metrics_advertiser_on).
   await pool.query('update t_shop_install set is_advertiser = true, advertiser_enabled_at = now() where id = $1', [ADV]);
   A = await h.brand(pool, 'Alpha', { categories: ['fashion_apparel'], shopId: ADV });
   C = await h.brand(pool, 'Gamma', { categories: ['gifts'] });

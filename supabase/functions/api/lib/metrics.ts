@@ -230,7 +230,7 @@ export async function getMetrics(
 ): Promise<{ status: number; body: MetricsResponse | { error: string } }> {
   const q = parseMetricsQuery(params, todayUtc);
   if ("error" in q) return { status: 400, body: q };
-  if (q.role === "advertiser" && !(await rpc("fn_advertiser_enabled", { p_shop_id: shopId }))) {
+  if (q.role === "advertiser" && !(await rpc("fn_metrics_advertiser_on", { p_shop_id: shopId }))) {
     return { status: 403, body: { error: "advertiser_not_enabled" } };
   }
   const deal = q.dealId ?? null;

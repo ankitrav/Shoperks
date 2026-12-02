@@ -13,7 +13,7 @@
 --      advertisers only, a breakdown by host category (never a host id, name or domain; small groups merged).
 --      fn_metrics_rows (010) stays as it is (its return type cannot change in place).
 --   5. fn_redeem_days: median days from claim to use, by claim date cohort (advertiser view).
---   6. fn_advertiser_enabled: the /metrics?role=advertiser gate.
+--   6. fn_metrics_advertiser_on: the /metrics?role=advertiser gate.
 --   7. fn_internal_metrics: founder-only numbers (reminder skips, unsubscribe rate, learning consent rate).
 -- All functions are service-role only; RLS stays deny-all. Re-applying the whole ordered set is a no-op.
 
@@ -215,7 +215,7 @@ end $$;
 --    into one '_other' row (no single store can be singled out).
 --    p_deal_id (optional) narrows to one offer of the caller's rows.
 -- ---------------------------------------------------------------------------------------------
-create or replace function public.fn_advertiser_enabled(p_shop_id bigint)
+create or replace function public.fn_metrics_advertiser_on(p_shop_id bigint)
 returns boolean language sql stable set search_path = public as $$
   select coalesce((select s.is_advertiser and s.advertiser_enabled_at is not null and s.uninstalled_at is null
                      from t_shop_install s where s.id = p_shop_id), false);
@@ -236,7 +236,7 @@ begin
     raise exception 'invalid role or groupBy';
   end if;
   if p_role = 'advertiser' then
-    if not fn_advertiser_enabled(p_shop_id) then return; end if;
+    if not fn_metrics_advertiser_on(p_shop_id) then return; end if;
     select id into v_brand from t_partner_brand where shop_id = p_shop_id order by id limit 1;
     if v_brand is null then return; end if;
   end if;
@@ -292,7 +292,7 @@ returns table(key text, median_days numeric, n bigint)
 language plpgsql stable set search_path = public as $$
 declare v_brand bigint;
 begin
-  if not fn_advertiser_enabled(p_shop_id) then return; end if;
+  if not fn_metrics_advertiser_on(p_shop_id) then return; end if;
   select id into v_brand from t_partner_brand where shop_id = p_shop_id order by id limit 1;
   if v_brand is null then return; end if;
   return query
@@ -320,7 +320,7 @@ returns jsonb language sql stable set search_path = public as $$
   sent as (select count(*) n from t_email_outbox o, b where o.status = 'sent' and o.sent_at >= b.lo and o.sent_at < b.hi),
   unsub as (select count(*) n from t_email_suppression s, b where s.reason = 'unsubscribe' and s.created_at >= b.lo and s.created_at < b.hi),
   adv as (select count(*) n, count(*) filter (where fn_legal_active(s.id, 'advertiser_learning_consent')) c
-            from t_shop_install s where fn_advertiser_enabled(s.id)),
+            from t_shop_install s where fn_metrics_advertiser_on(s.id)),
   m as (select coalesce(sum(shop_clicks), 0) clicks, coalesce(sum(shop_clicks_auto), 0) auto,
                coalesce(sum(reminders_sent), 0) rem, coalesce(sum(redeemed_after_reminder), 0) after_rem
           from t_daily_metrics where day between p_from and p_to)
@@ -342,7 +342,7 @@ $$;
 
 do $$ declare f text; begin
   foreach f in array array[
-    'fn_refresh_daily_metrics(date, date)', 'fn_metrics_rollup_tick()', 'fn_advertiser_enabled(bigint)',
+    'fn_refresh_daily_metrics(date, date)', 'fn_metrics_rollup_tick()', 'fn_metrics_advertiser_on(bigint)',
     'fn_metrics_rows_v2(text, bigint, date, date, text, bigint)', 'fn_redeem_days(bigint, date, date, bigint)',
     'fn_internal_metrics(date, date)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
