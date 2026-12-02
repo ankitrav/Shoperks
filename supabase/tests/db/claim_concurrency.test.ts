@@ -38,6 +38,9 @@ before(async () => {
 after(async () => { await pool?.end(); });
 
 test("50 parallel claims on a pool of 10: exactly 10 ok, 40 sold_out, no duplicate codes", async () => {
+  // Unique codes need a verified host order (fn_claim_offer, review U2 M1).
+  await pool.query(`insert into t_host_order (shop_id, order_id, order_public_id, total_price, currency, order_created_at)
+                    select $1, 7000 + i, 'pid-c-' || i, 100, 'INR', now() from generate_series(0, 49) i`, [hostId]);
   const results = await Promise.all(Array.from({ length: 50 }, (_, i) => claim(dealId, `pid-c-${i}`, `hash-c-${i}`)));
   const ok = results.filter((r) => r.status === "ok");
   const sold = results.filter((r) => r.status === "sold_out");

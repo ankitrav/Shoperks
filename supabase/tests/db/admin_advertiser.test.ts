@@ -257,10 +257,16 @@ test("PUT /advertiser/brand: validation, first save is pending, name collision 4
   }
   // Valid pattern but not in the taxonomy: refused by the DB check.
   assert.equal((await call("PUT", "/advertiser/brand", { name: "Pahadi", website: "https://p.example", categories: ["made_up"] })).body.error, "invalid_categories");
-  assert.equal((await call("PUT", "/advertiser/brand", { name: "Alpha", website: "https://p.example", categories: ["pets"] })).status, 409);
+  assert.equal((await call("PUT", "/advertiser/brand", { name: "Alpha", website: `https://${primaryHost}`, categories: ["pets"] })).status, 409);
+  // Review U2 H1: the website must be the shop's own store (primary domain or myshopify), never another site.
+  for (const w of ["https://p.example", "https://shop.pahadi-threads.in.evil.example", `https://${primaryHost}:8443/x`, "https://evil.example/?u=shop.pahadi-threads.in"]) {
+    const x = await call("PUT", "/advertiser/brand", { name: "Pahadi", website: w, categories: ["pets"] });
+    assert.equal(x.status, 400, w);
+    assert.equal(x.body.error, "website_not_own_domain", w);
+  }
 
   const r = await call("PUT", "/advertiser/brand", {
-    name: "Pahadi Threads", tagline: "Handwoven in the hills", website: "https://pahadi.example", categories: ["fashion_apparel"],
+    name: "Pahadi Threads", tagline: "Handwoven in the hills", website: `https://${primaryHost}/collections/all`, categories: ["fashion_apparel"],
     supportEmail: "help@pahadi.example",
   });
   assert.equal(r.status, 200);
@@ -277,8 +283,12 @@ test("PUT /advertiser/brand: validation, first save is pending, name collision 4
   assert.equal(row.store_identifier, SHOP);
 
   const u = await call("PUT", "/advertiser/brand", { tagline: "New line", discountLinkForceCopy: true });
-  assert.equal(u.body.tagline, "New line");
+  assert.equal(u.body.tagline, "New line", "not approved yet: changes apply at once (Shoperks reviews them with the first offer)");
+  assert.equal(u.body.pendingReview, null);
   assert.equal(u.body.name, "Pahadi Threads");
+  // The myshopify address of the shop is accepted too.
+  assert.equal((await call("PUT", "/advertiser/brand", { website: `https://${SHOP}` })).body.website, `https://${SHOP}`);
+  assert.equal((await call("PUT", "/advertiser/brand", { website: `https://www.${primaryHost}` })).body.website, `https://www.${primaryHost}`);
   assert.equal(u.body.discountLinkForceCopy, true);
   assert.equal(u.body.discountLink.mode, "copy");
   assert.equal((await q(pool, "select 1 from t_partner_brand where shop_id = $1", [shopId])).length, 1);
@@ -317,7 +327,9 @@ test("a v1 brand row for the same store is taken over, not duplicated", async ()
   const r = await call("PUT", "/advertiser/brand", { tagline: "Back again" }, other);
   assert.equal(r.status, 200);
   assert.equal(r.body.name, "Old Other");
-  assert.equal(r.body.tagline, "Back again");
+  // The v1 row was already approved: the new line waits for review (review U2 H1), the live line stays.
+  assert.equal(r.body.tagline, "");
+  assert.deepEqual(r.body.pendingReview.fields, { tagline: "Back again" });
   assert.equal((await q(pool, "select 1 from t_partner_brand where store_identifier = $1", [OTHER])).length, 1);
 });
 
@@ -422,7 +434,14 @@ test("PATCH in place: title, end date, coupons, validity, lift test keep the sam
   assert.equal(r.status, 200);
   assert.equal(r.body.id, first);
   assert.equal(r.body.version, 1);
-  assert.equal(r.body.title, "15% off everything");
+  // Review U2 H1: the brand is approved and the offer live, so the new title waits for review; the rest applies now.
+  assert.equal(r.body.title, "15% off at Pahadi Threads");
+  assert.deepEqual(r.body.pendingReview.fields, { title: "15% off everything" });
+  const rev = (await q<{ id: string }>(pool, "select id from t_brand_revision where deal_id = $1 and status = 'pending'", [first]))[0].id;
+  assert.deepEqual((await q<{ r: unknown }>(pool, "select fn_review_revision($1, true) r", [rev]))[0].r, { revisionId: String(rev), approved: true });
+  const after = ((await call("GET", "/advertiser/offers")).body as { id: string; title: string; pendingReview: unknown }[]).find((o) => o.id === first)!;
+  assert.equal(after.title, "15% off everything");
+  assert.equal(after.pendingReview, null);
   assert.equal(r.body.maxClaims, 300);
   assert.equal(r.body.validityDays, 28);
   assert.equal(r.body.liftTest, false);
@@ -446,6 +465,9 @@ test("PATCH discount value: version 2 replaces version 1; codes already given ou
   assert.equal(r.body.replacesId, first);
   assert.equal(r.body.validityDays, 28, "other fields carried over");
   assert.equal(r.body.claimed, 0);
+  // The approved title stays on the new version; the title change waits for review on the new row.
+  assert.equal(r.body.title, "15% off everything");
+  assert.deepEqual(r.body.pendingReview.fields, { title: "20% off everything" });
   const old = (await q<{ status: string; replaced_by_deal_id: string; discount_value: string; brand_id: string }>(pool,
     "select status, replaced_by_deal_id, discount_value, brand_id from t_partner_deal where id = $1", [first]))[0];
   assert.equal(old.status, "ended");

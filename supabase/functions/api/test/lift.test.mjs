@@ -6,7 +6,7 @@ import {
   armFor, assignArm, hash32, isDealClaimable, liftBucket, liftControlBp, selectOffers, targetingFrom,
 } from '../lib/selection.ts';
 import {
-  armCounts, DEFAULT_LIFT_CONFIG, liftConfigFrom, liftReport, newcombe, revenueDiff, revenueMoments, wilson,
+  armCounts, DEFAULT_LIFT_CONFIG, liftConfigFrom, liftReport, newcombe, revenueDiff, revenueMoments, wilson, Z_DIFF,
 } from '../lib/lift.ts';
 import { applyServeArms } from '../lib/handlers.ts';
 
@@ -49,13 +49,16 @@ test('bucket = FNV-1a 32 of "lift:" + pid + ":" + dealId, mod 10000 (shared test
 
 test('arms are deterministic: same pid and deal, same arm, every time and in every selection', () => {
   const d = cand(42);
+  // Another offer that is always a coupon (not in the test), so deal 42 is in the test (review U2 M2).
+  const other = cand(43, { liftTest: false });
   for (let i = 0; i < 500; i++) {
     const pid = `pid-${i}`;
     const a = assignArm(pid, d, ON);
     assert.equal(assignArm(pid, d, ON), a);
-    const s1 = selectOffers(ctx([d], { pid })), s2 = selectOffers(ctx([d], { pid }));
-    assert.equal(s1.offers[0].mode, a);
+    const s1 = selectOffers(ctx([d, other], { pid })), s2 = selectOffers(ctx([d, other], { pid }));
+    assert.equal(s1.offers.find((o) => o.dealId === 42).mode, a);
     assert.deepEqual(s1.offers, s2.offers);
+    assert.deepEqual(s1.liftExcluded, []);
   }
 });
 
@@ -265,7 +268,7 @@ test('a clear result: "about N orders per 1,000 views (range A to B)"; relative 
   const r = liftReport(arm(38000, 1064), arm(2000, 22));
   assert.equal(r.status, 'result');
   assert.equal(r.diff.ordersPer1000, 17);
-  const nd = newcombe(1064, 38000, 22, 2000);
+  const nd = newcombe(1064, 38000, 22, 2000, Z_DIFF);
   close(r.diff.ci[0], nd.lo * 1000, 0.006); close(r.diff.ci[1], nd.hi * 1000, 0.006);
   assert.equal(r.message, `Your coupon added about 17 orders per 1,000 views (range ${(Math.round(nd.lo * 10000) / 10).toFixed(1)} to ${(Math.round(nd.hi * 10000) / 10).toFixed(1)}).`);
   assert.equal(r.relativeLift, Math.round((0.028 / 0.011 - 1) * 1e4) / 1e4);

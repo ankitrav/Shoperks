@@ -26,6 +26,7 @@ beforeEach(async () => {
   dS = await h.deal(pool, S, { code: 'SHARED10' });
   await h.uniqueCodes(pool, dU, adv, Array.from({ length: 20 }, (_, i) => `SPJIT${String(i + 1).padStart(5, '0')}`));
   fake = new FakeAdmin(HOST);
+  fake.clock = Date.now(); // host orders older than 30 days never unlock a code (review U2 M3)
 });
 
 const lookupVia = (f) => async (host, orderId) =>

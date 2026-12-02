@@ -42,7 +42,7 @@ async function claimedCode(deal = dealId, adv = advId, tag = String(++seq)): Pro
   await pool.query(`insert into t_order_ingest_log (public_id, store_type, order_identifier, store_identifier, payload)
                     values ($1, 'shopify', $2, $3, '{}')`, [pid, tag, HOST]);
   await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status) values ($1, $2, $3, 'available')`, [deal, adv, code]);
-  const r = await rpc("fn_claim_offer", { p_deal_id: deal, p_pid: pid, p_host_shop_id: hostId, p_contact_hash: `h${tag}`,
+  const r = await rpc("fn_claim_offer_core", { p_deal_id: deal, p_pid: pid, p_host_shop_id: hostId, p_contact_hash: `h${tag}`,
     p_email: `b${tag}@ex.com`, p_name: "" }) as { status: string; code: string }[];
   assert.equal(r[0].status, "ok");
   const [a] = await q<{ id: number }>(pool, "select id from t_coupon_allocation where order_public_id = $1", [pid]);

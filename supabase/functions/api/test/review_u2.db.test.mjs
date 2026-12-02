@@ -1,20 +1,19 @@
 // Independent review of Update 2 (docs/v2/review/REVIEW_U2.md): attack tests written by the reviewer.
 // Local Postgres only (same harness as supabase/functions/api/test). Never points at Supabase.
 //
-// Run (from the repo root, with a local Postgres such as the one scripts/test-all.sh starts):
-//   cd supabase/functions/api/test && PGPORT=5490 PGDATABASE=shoperks_review_u2 \
-//     node --test --test-concurrency=1 ../../../../docs/v2/review/tests/review_u2_attack.db.test.mjs
-//
-// Convention: tests WITHOUT a `todo` assert behaviour the reviewer verified as correct. Tests WITH
-// `{ todo: 'FINDING <id>' }` assert the behaviour the reviewer expects; they currently fail and are reported as
-// "todo" (they do not fail the run). Each id is a row of the findings table in REVIEW_U2.md.
+// Moved from docs/v2/review/tests/review_u2_attack.db.test.mjs into the api suite (scripts/test-all.sh runs it).
+// Tests marked "(verified)" assert behaviour the reviewer found correct. The others were `todo` tests that proved a
+// finding (H1 x2, M3, L1 to L4); they now pass with migration 022 and the fixes listed in REVIEW_U2.md. The two H1
+// tests are adapted to the chosen fix (a held revision instead of the reviewer's "brand back to review"): the live
+// brand keeps its approved values, the change waits for Shoperks, competitor rules see old AND new categories, and
+// an off-domain website is refused.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import * as h from '../../../../supabase/functions/api/test/helpers.mjs';
-import { handleClaim, handleIngest } from '../../../../supabase/functions/api/lib/handlers.ts';
-import { signUnsubToken, verifyUnsubToken } from '../../../../supabase/functions/_shared/unsub.ts';
-import { publicId } from '../../../../supabase/functions/_shared/orders.ts';
+import * as h from './helpers.mjs';
+import { handleClaim, handleIngest } from '../lib/handlers.ts';
+import { signUnsubToken, verifyUnsubToken } from '../../_shared/unsub.ts';
+import { publicId } from '../../_shared/orders.ts';
 
 const HOST = 'rv-host.myshopify.com';
 const ADV_DOMAIN = 'rv-adv.myshopify.com';
@@ -78,7 +77,7 @@ describe('unique codes: verified host orders', () => {
     assert.equal(one(await claimV2(dU, o.pid)).status, 'order_unverified');
   });
 
-  test('fn_order_apply trusts the caller-supplied pid instead of deriving it from (shop, id)', { todo: 'FINDING L4' }, async () => {
+  test('fn_order_apply derives the pid from (shop, id) and ignores a caller-supplied pid (fixed L4)', async () => {
     await h.uniqueCodes(pool, dU, ADV, ['RVA-SP00000003']);
     const o = await order();
     // Any caller of the RPC (service role) that passes the HOST pid under OTHER's domain verifies the host order.
@@ -88,7 +87,7 @@ describe('unique codes: verified host orders', () => {
     assert.equal(n, 0, 'the SQL should recompute pid from p_shop_domain and id, not take it from the payload');
   });
 
-  test('a cancelled or voided host order should not unlock a unique code', { todo: 'FINDING M3' }, async () => {
+  test('a cancelled or voided host order does not unlock a unique code (fixed M3)', async () => {
     await h.uniqueCodes(pool, dU, ADV, ['RVA-SP00000004']);
     const o = await order();
     await hostOrder(o, { cancelledAt: new Date().toISOString(), financialStatus: 'voided' });
@@ -177,8 +176,7 @@ describe('redemption matching and attribution', () => {
     assert.equal(n, 0);
   });
 
-  test('lift counts: Q should be the sum of squared per-serve revenue when one token brings two orders',
-    { todo: 'FINDING L3' }, async () => {
+  test('lift counts: Q is the sum of squared per-serve revenue when one token brings two orders (fixed L3)', async () => {
       const o = await order();
       const rows = await rpc('fn_record_serves_v2', { p_pid: o.pid, p_host_shop_id: H, p_deal_ids: [dU], p_arms: ['coupon'] });
       const token = rows[0].ref_token;
@@ -194,8 +192,7 @@ describe('redemption matching and attribution', () => {
 });
 
 describe('code pool', () => {
-  test('a retried import marks a code "available" on any "already taken" error, without checking whose code it is',
-    { todo: 'FINDING L2' }, async () => {
+  test('a retried import never marks an "already taken" code available before the owner check (fixed L2)', async () => {
       const coh = (await pool.query(`insert into t_discount_cohort (deal_id, cohort_no, serve_from, serve_until,
           code_expires_at, status, shopify_discount_gid) values ($1, 1, now() - interval '1 day', now() + interval '6 days',
           now() + interval '27 days', 'live', 'gid://shopify/DiscountCodeNode/1') returning id`, [dU])).rows[0].id;
@@ -210,22 +207,28 @@ describe('code pool', () => {
 });
 
 describe('advertiser brand changes after approval', () => {
-  test('changing categories of an approved brand should send it back to review', { todo: 'FINDING H1' }, async () => {
+  test('changing categories of an approved brand waits for review; competitor rules see old AND new (fixed H1)', async () => {
     // Competitor safety depends on the brand's self-declared categories. An approved apparel brand that switches
-    // to "footwear" leaves the same-category tier at apparel hosts and is served there with no human check.
+    // to "footwear" must not leave the same-category tier at apparel hosts without a human check.
     await pool.query(`update t_partner_brand set categories = '{fashion_apparel}' where id = $1`, [U]);
     const r = await rpc('fn_advertiser_brand_put', { p_shop_id: ADV, p_patch: { categories: ['footwear'] } });
     assert.equal(r.error, undefined);
+    assert.deepEqual(r.pendingReview.fields, { categories: ['footwear'] });
     const [b] = (await pool.query('select review_status, categories from t_partner_brand where id = $1', [U])).rows;
-    assert.deepEqual(b.categories, ['footwear']);
-    assert.notEqual(b.review_status, 'approved');
+    assert.deepEqual(b.categories, ['fashion_apparel'], 'live categories keep the approved value');
+    assert.equal(b.review_status, 'approved');
+    const [c] = (await pool.query('select fn_brand_competitor_categories($1) c', [U])).rows;
+    assert.deepEqual(c.c, ['fashion_apparel', 'footwear']);
   });
 
-  test('changing the website of an approved brand should send it back to review', { todo: 'FINDING H1' }, async () => {
-    await rpc('fn_advertiser_brand_put', { p_shop_id: ADV, p_patch: { website: 'https://unrelated-site.example.net/landing' } });
+  test('an approved brand cannot point its website at an unrelated site (fixed H1)', async () => {
+    const r = await rpc('fn_advertiser_brand_put', { p_shop_id: ADV, p_patch: { website: 'https://unrelated-site.example.net/landing' } });
+    assert.equal(r.error, 'website_not_own_domain');
     const [b] = (await pool.query('select review_status, website from t_partner_brand where id = $1', [U])).rows;
-    assert.equal(b.website, 'https://unrelated-site.example.net/landing');
-    assert.notEqual(b.review_status, 'approved');
+    assert.equal(b.website, 'https://rv-adv.example.com');
+    assert.equal(b.review_status, 'approved');
+    const n = (await pool.query('select count(*)::int n from t_brand_revision')).rows[0].n;
+    assert.equal(n, 0);
   });
 });
 
@@ -260,7 +263,7 @@ describe('email and unsubscribe', () => {
     assert.equal(await verifyUnsubToken(undefined, t), null);
   });
 
-  test('the unsubscribe URL carries the unsalted SHA-256 of the email (linkable identifier)', { todo: 'FINDING L1' }, async () => {
+  test('the unsubscribe URL does not carry the SHA-256 of the email (fixed L1)', async () => {
     const email = 'buyer@example.com';
     const t = await signUnsubToken('secret-A', sha(email));
     const first = Buffer.from(t.split('.')[0], 'base64url').toString('hex');

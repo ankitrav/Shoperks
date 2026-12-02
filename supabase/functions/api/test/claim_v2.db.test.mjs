@@ -187,7 +187,8 @@ describe('verified orders for unique codes (closes review M5)', () => {
     assert.equal((await handleClaim(rpc, body(o.pid, dU), {}, miss)).body.error, 'order_unverified');
     assert.equal((await handleClaim(rpc, body(o.pid, dU), {}, miss)).body.error, 'order_unverified');
     assert.equal(calls.length, 1, 'rate key jit:<pid> 1 per 60 s');
-    assert.deepEqual(calls[0], { pid: o.pid, hostShopId: H, shop: HOST, orderId: o.id });
+    // amount and currency from the portal URL go to the hook: the H2 fail-safe compares them with the found order.
+    assert.deepEqual(calls[0], { pid: o.pid, hostShopId: H, shop: HOST, orderId: o.id, amount: null, currency: 'INR' });
     await pool.query('truncate t_api_rate');
     const hit = { jitVerify: async () => { await verify(o); return true; } };
     const r = await handleClaim(rpc, body(o.pid, dU), {}, hit);

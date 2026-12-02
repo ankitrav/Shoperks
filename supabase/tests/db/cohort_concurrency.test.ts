@@ -16,7 +16,7 @@ async function claim(pid: string) {
   const c = await pool.connect();
   try {
     await c.query("set role service_role");
-    const r = await c.query("select * from fn_claim_offer($1, $2, null, $3, $4, '')", [dealId, pid, pid, `${pid}@ex.com`]);
+    const r = await c.query("select * from fn_claim_offer_core($1, $2, null, $3, $4, '')", [dealId, pid, pid, `${pid}@ex.com`]);
     return r.rows[0] as { status: string; code: string; valid_till: Date };
   } finally {
     await c.query("reset role");
