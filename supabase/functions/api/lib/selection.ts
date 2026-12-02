@@ -117,8 +117,8 @@ export interface OfferOut {
     minSubtotal: number; // advertiser's minimum spend, 0 = none
     currency: string | null; // advertiser currency (unit of value for fixed_amount and of minSubtotal)
   };
-  mode: "coupon" | "link"; // WP17 always "coupon"; WP21 (lift test) adds "link" with shopUrl
-  shopUrl?: string; // link arm only (WP21)
+  mode: "coupon" | "link"; // "link" = lift-test control serve: brand with a link, no coupon (WP21)
+  shopUrl?: string; // link arm only: website + sp token (added by handleOffers from fn_record_serves_v2)
   brand: { id: number; name: string; tagline: string | null; logo: string; website: string };
 }
 
@@ -177,6 +177,7 @@ export interface Targeting {
     priceBand: boolean; // targeting_price_band
     performanceTerms: boolean; // ranking_performance_terms (claim-rate term; off = static ranking)
     advertiserLearning: boolean; // advertiser_learning (consent-gated redemption term, WP20)
+    liftTest: boolean; // lift_test (coupon lift test, WP21); off = every new serve is "coupon"
   };
   ranking: { affinityStep: number; affinityMaxWeight: number; redeemNeutral: number; interestBoost: number };
   priceBand: { fullUpto: number; midUpto: number; midFactor: number; lowUpto: number; lowFactor: number };
@@ -185,7 +186,7 @@ export interface Targeting {
 
 /** Same values as the 013 seeds. */
 export const DEFAULT_TARGETING: Targeting = {
-  flags: { affinity: true, priceBand: true, performanceTerms: true, advertiserLearning: true },
+  flags: { affinity: true, priceBand: true, performanceTerms: true, advertiserLearning: true, liftTest: false },
   ranking: { affinityStep: 0.15, affinityMaxWeight: 3, redeemNeutral: 0.25, interestBoost: 1.25 },
   priceBand: { fullUpto: 1.5, midUpto: 3, midFactor: 0.75, lowUpto: 6, lowFactor: 0.5 },
   validity: { minDaysLeftToServe: 14 },
@@ -219,6 +220,7 @@ export function targetingFrom(ctx: Pick<OfferContext, "config" | "flags"> | null
       priceBand: flag("targeting_price_band", D.flags.priceBand),
       performanceTerms: flag("ranking_performance_terms", D.flags.performanceTerms),
       advertiserLearning: flag("advertiser_learning", D.flags.advertiserLearning),
+      liftTest: flag("lift_test", D.flags.liftTest),
     },
     ranking: {
       affinityStep: num(r.affinity_step, D.ranking.affinityStep, 0, 1),
@@ -385,18 +387,81 @@ export function affinityFactor(d: Pick<Candidate, "brand">, ctx: Pick<OfferConte
 }
 
 /**
- * Per-brand redemption term (SCOPE_U2 4.4 and 6.1). HOOK FOR WP20. WP17 ships it as a no-op: every brand
- * gets ranking.redeem_neutral (0.25), the same as a brand-new offer, so nobody is penalised and relative
- * order among brands is the U1 order.
- * WP20 replaces the body with:
- *   (t.flags.advertiserLearning && d.brand.learningConsent === true)
- *     ? (d.stats.redemptions90d + 1) / (d.stats.claims90d + 4)    // that advertiser's own results only
- *     : t.ranking.redeemNeutral
- * Contract: pure; may read only this deal's own `stats` and its brand's `learningConsent`, never another
- * brand's data; returns a number in (0, 1]; selection calls it once per eligible deal.
+ * Prior of the per-brand redemption term (SCOPE_U2 4.4, 6.1). Hand-set constants, never fitted or tuned on any
+ * data: 1 pseudo-redemption in 4 pseudo-claims, so an offer with no results gets 1/4 = 0.25, the same as the
+ * neutral value every non-consenting advertiser gets (no penalty, no boost for having no data).
  */
-export function redeemTerm(_d: Candidate, t: Targeting): number {
-  return t.ranking.redeemNeutral;
+export const REDEEM_PRIOR = { redemptions: 1, claims: 4 } as const;
+
+/**
+ * Per-brand redemption term (SCOPE_U2 4.4 and 6.1, WP20). Consent-gated, explainable, per offer:
+ *
+ *   flag advertiser_learning AND this brand's advertiser has an active advertiser_learning_consent
+ *     ? (redemptions90d + 1) / (claims90d + 4)    -- smoothed redemption rate of THIS offer only
+ *     : ranking.redeem_neutral (0.25)            -- same as a brand-new offer; never a penalty
+ *
+ * Shopify API Terms 2.3.24 (docs/v2/TARGETING.md section 7): this is a fixed formula with hand-set constants
+ * evaluated at request time; nothing is trained, fitted or stored. It reads only this deal's own `stats` (its
+ * advertiser's own redemption results) and its brand's `learningConsent` (fn_legal_active, live on every request,
+ * so a revoke applies to the very next /offers). It never reads another deal, brand or merchant, and it runs only
+ * for deals that already passed every hide (competitor rule included), so it can reorder, never un-hide.
+ * Contract: pure; returns a number in (0, 1].
+ */
+export function redeemTerm(d: Candidate, t: Targeting): number {
+  if (!(t.flags.advertiserLearning && d.brand?.learningConsent === true)) return t.ranking.redeemNeutral;
+  const s = d.stats;
+  const claims = nonNeg(s?.claims90d);
+  // A redemption without a claim in the same window cannot happen; clamping keeps the term in (0, 1] anyway.
+  const redemptions = Math.min(nonNeg(s?.redemptions90d), claims);
+  return (redemptions + REDEEM_PRIOR.redemptions) / (claims + REDEEM_PRIOR.claims);
+}
+
+function nonNeg(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Coupon lift test (SCOPE_U2 7.3, WP21). Randomised measurement, not learning: the arm of a serve is a fixed
+// hash of (pid, deal), the same in every request, and it never looks at any merchant's results.
+// ---------------------------------------------------------------------------------------------
+
+export type Arm = "coupon" | "link";
+export const LIFT_BUCKETS = 10_000;
+/** Same bound as the t_partner_deal.lift_control_bp CHECK (0..2000 basis points, default 500 = 5%). */
+export const LIFT_MAX_CONTROL_BP = 2_000;
+
+/** bucket = hash32("lift:" + pid + ":" + dealId) mod 10000 (FNV-1a 32-bit over UTF-8). */
+export function liftBucket(pid: string, dealId: number | string): number {
+  return hash32(`lift:${pid}:${dealId}`) % LIFT_BUCKETS;
+}
+
+/** The deal's control share in basis points, clamped to 0..2000 (missing or invalid = 0: no control arm). */
+export function liftControlBp(d: Pick<Candidate, "liftControlBp">): number {
+  const n = Number(d.liftControlBp);
+  return Number.isFinite(n) ? Math.min(Math.max(Math.floor(n), 0), LIFT_MAX_CONTROL_BP) : 0;
+}
+
+/**
+ * Arm of a NEW serve: "link" when the deal is in the test (advertiser kept liftTest on), flag lift_test is on and
+ * the bucket falls under the deal's control share; otherwise "coupon".
+ */
+export function assignArm(pid: string, d: Pick<Candidate, "dealId" | "liftTest" | "liftControlBp">, t: Targeting): Arm {
+  return t.flags.liftTest && d.liftTest === true && liftBucket(pid, d.dealId) < liftControlBp(d) ? "link" : "coupon";
+}
+
+/** The arm stored at this order's first serve of the deal (t_offer_serve.arm), if any. */
+export function storedArm(ctx: Pick<OfferContext, "serveArms">, dealId: number): Arm | null {
+  const a = ctx.serveArms?.[String(dealId)];
+  return a === "coupon" || a === "link" ? a : null;
+}
+
+/**
+ * Arm for this order and deal: the stored arm always wins (an order never switches arm, even if the advertiser
+ * changes the share or the flag is turned off later); otherwise the deterministic assignment.
+ */
+export function armFor(ctx: OfferContext, d: Candidate, t: Targeting = targetingFrom(ctx)): Arm {
+  return storedArm(ctx, d.dealId) ?? assignArm(ctx.order?.pid ?? "", d, t);
 }
 
 /** Buyer interests (Update 3, flag buyer_personalisation). Always 1 in U2. */
@@ -457,7 +522,7 @@ export function score(d: Candidate, pid: string, _opts: ScoreOptions = U1_SCORE)
   return scoreDeal(d, ctx, pid, DEFAULT_TARGETING).score;
 }
 
-function toOut(d: Candidate): OfferOut {
+function toOut(d: Candidate, arm: Arm = "coupon"): OfferOut {
   const expiresAt = d.validTill ?? null;
   const value = d.discountValue === null || d.discountValue === undefined ? null : Number(d.discountValue);
   return {
@@ -475,7 +540,8 @@ function toOut(d: Candidate): OfferOut {
       minSubtotal: Number(d.redeemMinSubtotal ?? 0) || 0,
       currency: d.currency ? d.currency.toUpperCase() : null,
     },
-    mode: "coupon",
+    // Link arm: the handler adds shopUrl (website + sp token) once fn_record_serves_v2 has returned the token.
+    mode: arm,
     brand: { id: d.brand.id, name: d.brand.name, tagline: d.brand.tagline, logo: d.brand.logo, website: d.brand.website },
   };
 }
@@ -518,7 +584,7 @@ export function selectOffers(ctx: OfferContext, _opts: ScoreOptions = U1_SCORE, 
       continue;
     }
     seenBrands.add(r.d.brandId);
-    if (offers.length < take) offers.push(toOut(r.d));
+    if (offers.length < take) offers.push(toOut(r.d, armFor(ctx, r.d, t)));
     else excluded[String(r.d.dealId)] = "max_offers";
   }
   return {
@@ -539,8 +605,13 @@ export function isDealClaimable(ctx: OfferContext, dealId: number): { ok: boolea
   if (!hasValidCategories(ctx.host.categories)) return { ok: false, reason: "host_no_category" };
   const d = (ctx.candidates ?? []).find((c) => c.dealId === dealId);
   if (!d) return { ok: false, reason: "not_candidate" };
-  const { reason } = evaluateDeal(d, ctx, settings);
-  return { ok: reason === null, reason };
+  const t = targetingFrom(ctx);
+  const { reason } = evaluateDeal(d, ctx, settings, t);
+  if (reason) return { ok: false, reason };
+  // Lift test link arm (SCOPE_U2 7.3): never claimable, also when the claim arrives before /offers stored the
+  // arm (the assignment is deterministic, so the claim sees the arm the serve would get).
+  if (armFor(ctx, d, t) === "link") return { ok: false, reason: "lift_link" };
+  return { ok: true, reason: null };
 }
 
 // ---------------------------------------------------------------------------------------------
