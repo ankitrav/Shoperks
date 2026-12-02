@@ -331,6 +331,32 @@ await flow('U2 reminder job queues exactly one mock email per claim and respects
   await getJson('/__e2e/flag?key=expiry_reminders&on=0');
 });
 
+await flow('U2 advertiser numbers (WP11): Home "My offers on other shops" and the offer results page, no host names', async () => {
+  // The first buyer opened the brand's store from the portal (shop_click, auto-apply link).
+  const t = await post('/api/track', { event: 'shop_click', pid: buyer.pid, dealId: glowDealId, metadata: { mode: 'auto' } });
+  expectEq(t.status, 201, 'shop_click');
+  await getJson('/__e2e/rollup');
+  const today = new Date().toISOString().slice(0, 10);
+  const adminGet = (path) => page.evaluate(async (p) => (await fetch('/api/admin' + p, { headers: { Authorization: 'Bearer ' + (await window.shopify.idToken()) } })).json(), path);
+  const adv = await adminGet(`/metrics?role=advertiser&groupBy=deal&from=${today}&to=${today}`);
+  const row = adv.rows.find((r) => r.key === String(glowDealId));
+  expectEq([row.claims, row.shopClicks, row.autoApplyShare, row.redemptions, row.reversals, row.attributedOrders],
+    [2, 1, 1, 0, 1, 0], 'advertiser numbers for the Glow offer (refunded order: reversed, not counted)');
+  const kinds = await adminGet(`/metrics?role=advertiser&groupBy=host_category&from=${today}&to=${today}`);
+  for (const r of [adv, kinds]) if (/e2e-host-two|myshopify/.test(JSON.stringify(r))) throw new Error('host identifier in an advertiser response');
+  await page.goto(`${BASE}/app/`);
+  await page.getByRole('button', { name: 'My offers on other shops' }).click();
+  await see('Where your buyers came from');
+  await see('15% off at Glow Skin Co');
+  await shot('23-u2-home-advertiser');
+  await page.goto(`${BASE}/app/my-offers`);
+  await page.getByRole('button', { name: 'Results for 15% off at Glow Skin Co' }).click();
+  await see('Every buyer gets at least 21 days to use their code');
+  await see('Codes for this week:');
+  await see('Coupon test');
+  await shot('24-u2-offer-results');
+});
+
 await browser.close();
 const passed = results.filter((r) => r.ok).length;
 const realErrors = errors.filter((e) => !/Failed to load resource/.test(e));
