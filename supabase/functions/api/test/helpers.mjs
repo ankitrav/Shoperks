@@ -50,8 +50,66 @@ const DATA_TABLES = [
   't_host_category_block', 't_host_settings', 't_partner_deal', 't_partner_brand', 't_shop_install',
   't_metrics_rollup_state',
 ];
+// U2 tables that may or may not exist yet (other WPs add them); truncated when present.
+const OPTIONAL_TABLES = ['t_discount_cohort', 't_legal_acceptance', 't_attributed_order'];
 export async function reset(pool) {
-  await pool.query(`truncate ${DATA_TABLES.join(', ')} restart identity cascade`);
+  const opt = (await pool.query(`select t from unnest($1::text[]) t where to_regclass('public.' || t) is not null`,
+    [OPTIONAL_TABLES])).rows.map((r) => r.t);
+  await pool.query(`truncate ${[...DATA_TABLES, ...opt].join(', ')} restart identity cascade`);
+  // Targeting data back to the migration defaults (tests may edit flags, config and affinity rows).
+  await pool.query(`update t_feature_flag set enabled = key in ('targeting_affinity','targeting_price_band',
+    'ranking_performance_terms','auto_apply_links','advertiser_learning')`);
+  await pool.query(`update t_targeting_config set value = case key
+      when 'ranking' then '{"affinity_step":0.15,"affinity_max_weight":3,"redeem_neutral":0.25,"interest_boost":1.25}'::jsonb
+      when 'price_band' then '{"full_upto":1.5,"mid_upto":3,"mid_factor":0.75,"low_upto":6,"low_factor":0.5}'::jsonb
+      when 'validity' then jsonb_set(value, '{min_days_left_to_serve}', '14') else value end`);
+  if (affinitySeed === null) affinitySeed = (await pool.query('select * from t_category_affinity')).rows;
+  await pool.query('delete from t_category_affinity');
+  await pool.query(`insert into t_category_affinity (host_category, brand_category, weight, note)
+    select x.host_category, x.brand_category, x.weight, x.note from jsonb_to_recordset($1::jsonb)
+      as x(host_category text, brand_category text, weight smallint, note text)`, [JSON.stringify(affinitySeed)]);
+}
+let affinitySeed = null;
+
+/** Feature flag on/off (t_feature_flag, migration 013). */
+export async function flag(pool, key, enabled) {
+  await pool.query('update t_feature_flag set enabled = $2 where key = $1', [key, enabled]);
+}
+
+/** Host granted read_orders: unique-code offers may be served there (canVerifyOrders). */
+export async function verifyHost(pool, shopId, scopes = 'read_orders,write_discounts') {
+  await pool.query('update t_shop_install set granted_scopes = $2 where id = $1', [shopId, scopes]);
+}
+
+/**
+ * Available unique codes for a deal. When migration 015 (discount cohorts) is present, also opens a live
+ * cohort expiring in `expiresInDays` and tags the codes with it (selection reads the current cohort);
+ * without 015 the codes are counted per deal and the deal valid_till is the expiry (U1 behaviour).
+ */
+export async function uniqueCodes(pool, dealId, advertiserShopId, codes, { expiresInDays = 30 } = {}) {
+  await pool.query(`update t_partner_deal set code_mode = 'unique' where id = $1`, [dealId]);
+  let cohortId = null;
+  if ((await pool.query(`select to_regclass('public.t_discount_cohort') t`)).rows[0].t) {
+    const r = await pool.query(
+      `insert into t_discount_cohort (deal_id, cohort_no, serve_from, serve_until, code_expires_at, status)
+       values ($1, coalesce((select max(cohort_no) + 1 from t_discount_cohort where deal_id = $1), 1),
+               now() - interval '1 hour', now() + interval '6 days',
+               greatest(now() + make_interval(days => $2), now() + interval '6 days' + interval '14 days'), 'live')
+       returning id`, [dealId, expiresInDays]);
+    cohortId = Number(r.rows[0].id);
+  } else {
+    await pool.query(`update t_partner_deal set valid_till = now() + make_interval(days => $2) where id = $1`, [dealId, expiresInDays]);
+  }
+  for (const code of codes) {
+    if (cohortId) {
+      await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status, cohort_id) values ($1, $2, $3, 'available', $4)`,
+        [dealId, advertiserShopId, code, cohortId]);
+    } else {
+      await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status) values ($1, $2, $3, 'available')`,
+        [dealId, advertiserShopId, code]);
+    }
+  }
+  return cohortId;
 }
 
 export async function shop(pool, domain, o = {}) {
@@ -77,11 +135,11 @@ export async function brand(pool, name, o = {}) {
 export async function deal(pool, brandId, o = {}) {
   const r = await pool.query(
     `insert into t_partner_deal (brand_id, code, title, valid_till, max_allocations, allocated_count,
-                                 min_order_amount, currency, code_mode)
-     values ($1, $2, $3, coalesce($4, now() + interval '60 days'), $5, $6, $7, $8, $9) returning id`,
+                                 min_order_amount, currency, code_mode, redeem_min_subtotal, discount_type, discount_value)
+     values ($1, $2, $3, coalesce($4, now() + interval '60 days'), $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
     [brandId, o.code ?? `CODE${brandId}${Math.floor(Math.random() * 1e6)}`, o.title ?? `Deal of brand ${brandId}`,
      o.validTill ?? null, o.maxAllocations ?? 1000, o.allocatedCount ?? 0, o.minOrderAmount ?? 0,
-     o.currency ?? null, o.codeMode ?? 'shared']);
+     o.currency ?? null, o.codeMode ?? 'shared', o.redeemMinSubtotal ?? 0, o.discountType ?? null, o.discountValue ?? null]);
   return Number(r.rows[0].id);
 }
 

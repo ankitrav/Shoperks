@@ -1,6 +1,12 @@
-// Shoperks offer selection (SCOPE 7.1). Pure module: no I/O, no Deno or Node APIs.
-// Input is the JSON returned by the SQL function fn_offer_context(pid) (010_metrics_rollup_offer_engine.sql).
+// Shoperks offer selection (SCOPE 7.1, SCOPE_U2 4). Pure module: no I/O, no Deno or Node APIs.
+// Input is the JSON returned by the SQL function fn_offer_context(pid) (migration 019, on fn_host_context_u2).
 // Runs unchanged under Deno (edge function) and Node 22+ (unit tests, type stripping).
+//
+// Targeting layer 1 (WP17) is hand-written rules and data only: the founder-edited affinity table, price-band
+// thresholds and the 14-day rule. Nothing here is learned or fitted from any merchant's data (SCOPE_U2 1).
+// Order of evaluation: hides first (supply, host controls incl. the competitor rule, order level, validity,
+// price band); boosts only reorder what survived; the tier key (same-category opt-ins last) sorts before
+// the score, so no boost can lift a tier-1 offer above a tier-0 offer.
 
 export type Rule = "allow" | "block";
 
@@ -37,6 +43,13 @@ export interface Candidate {
   codeMode: "shared" | "unique";
   availableCodes: number;
   currency: string | null; // advertiser currency (deal.currency or advertiser shop currency)
+  // U2 (fn_host_context_u2). Optional so U1-shaped contexts still evaluate (missing = neutral).
+  redeemMinSubtotal?: number | null; // advertiser's discount minimum (Shopify), in `currency`
+  discountType?: "percentage" | "fixed_amount" | null;
+  discountValue?: number | null;
+  validityDays?: number | null; // unique deals: buyer gets validityDays..validityDays+7 days (cohorts, 015)
+  liftTest?: boolean;
+  liftControlBp?: number;
   brand: {
     id: number;
     name: string;
@@ -51,6 +64,7 @@ export interface Candidate {
     storeIdentifier: string | null;
     advertiserInstalled: boolean; // advertiser shop exists and is not uninstalled (true when shopId is null)
     budgetOk: boolean; // U3 spend cap; always true before U3
+    learningConsent?: boolean; // U2: active advertiser_learning_consent (014); read only by redeemTerm()
   };
   stats: DealStats;
 }
@@ -64,11 +78,17 @@ export interface OfferContext {
     uninstalledAt: string | null;
     categories: string[];
     isDevStore: boolean;
+    canVerifyOrders?: boolean; // U2: host granted read_orders (unique codes need a verified host order)
   } | null;
   settings: HostSettings | null;
   blockedCategories: string[];
   rules: Record<string, Rule>;
-  hostOrder: { totalPrice: number; currency: string } | null;
+  hostOrder: { totalPrice: number; currency: string; verified?: boolean } | null;
+  // U2 targeting input (fn_host_context_u2). All optional: missing = defaults below.
+  affinity?: Record<string, number>; // brand_category -> max weight over the host's categories (t_category_affinity)
+  config?: Partial<Record<"ranking" | "price_band" | "validity", Record<string, unknown>>>; // t_targeting_config
+  flags?: Record<string, boolean>; // t_feature_flag
+  serveArms?: Record<string, "coupon" | "link">; // lift arms already stored for this order (WP21)
   // No code: /offers is public (guessable pid). Codes go back only through /claim (same contact).
   claimed: ClaimedSummary | null;
   candidates: Candidate[];
@@ -81,14 +101,36 @@ export interface ClaimedSummary {
   validTill?: string;
 }
 
+/** One offer in the GET /offers response (contract: docs/v2/CHANGES_wp17.md, consumed by the portal, WP18). */
 export interface OfferOut {
   dealId: number;
   title: string;
   description: string;
   image: string;
   category: string | null;
-  validTill: string;
+  validTill: string | null; // U1 key, kept for the current portal: same value as expiresAt
+  expiresAt: string | null; // ISO time the code stops working: current cohort end (unique) or valid_till (shared)
+  validityDays: number | null; // unique deals: "use within validityDays+ days"; null for legacy shared codes
+  discount: {
+    type: "percentage" | "fixed_amount" | null;
+    value: number | null; // 10 = 10% or 10.00 in `currency`
+    minSubtotal: number; // advertiser's minimum spend, 0 = none
+    currency: string | null; // advertiser currency (unit of value for fixed_amount and of minSubtotal)
+  };
+  mode: "coupon" | "link"; // WP17 always "coupon"; WP21 (lift test) adds "link" with shopUrl
+  shopUrl?: string; // link arm only (WP21)
   brand: { id: number; name: string; tagline: string | null; logo: string; website: string };
+}
+
+/** Why a deal ranked where it did (diagnostics for tests and logs; never sent to buyers). */
+export interface ScoreFactors {
+  claimRate: number;
+  redeemTerm: number;
+  affinityWeight: number;
+  affinity: number;
+  price: number;
+  interest: number;
+  rotation: number;
 }
 
 export interface SelectionResult {
@@ -98,6 +140,8 @@ export interface SelectionResult {
   claimed: ClaimedSummary | null;
   // debug/diagnostics: why each excluded deal was dropped (not returned to buyers)
   excluded: Record<string, string>;
+  // debug/diagnostics: every eligible deal in rank order with its tier, score and factors
+  ranking: { dealId: number; brandId: number; tier: 0 | 1; score: number; factors: ScoreFactors }[];
 }
 
 export const DEFAULT_SETTINGS: HostSettings = {
@@ -107,14 +151,85 @@ export const DEFAULT_SETTINGS: HostSettings = {
   maxOffers: 5, // admin UI range 1 to 5; matches the t_host_settings default (migration 002)
 };
 
-export const MIN_VALIDITY_MS = 3 * 24 * 3600 * 1000; // buyer must have 3 days to use the coupon
 export const EXPLORATION_SERVES = 200;
 export const EXPLORATION_FLOOR = 0.05;
+const DAY_MS = 24 * 3600 * 1000;
 
+/**
+ * Kept for call-site compatibility only. Since U2 the redemption term is the per-brand rule in redeemTerm()
+ * (SCOPE_U2 4.4) and this object is ignored.
+ * @deprecated
+ */
 export interface ScoreOptions {
-  useRedeemRate: boolean; // U2+: include redemption rate; U1 uses redeemRate = 1
+  useRedeemRate?: boolean;
 }
-export const U1_SCORE: ScoreOptions = { useRedeemRate: false };
+/** @deprecated see ScoreOptions */
+export const U1_SCORE: ScoreOptions = {};
+
+// ---------------------------------------------------------------------------------------------
+// Targeting config (t_targeting_config + t_feature_flag, migration 013). Founder-editable numbers;
+// anything missing or out of range falls back to these defaults (a bad edit never breaks /offers).
+// ---------------------------------------------------------------------------------------------
+
+export interface Targeting {
+  flags: {
+    affinity: boolean; // targeting_affinity
+    priceBand: boolean; // targeting_price_band
+    performanceTerms: boolean; // ranking_performance_terms (claim-rate term; off = static ranking)
+    advertiserLearning: boolean; // advertiser_learning (consent-gated redemption term, WP20)
+  };
+  ranking: { affinityStep: number; affinityMaxWeight: number; redeemNeutral: number; interestBoost: number };
+  priceBand: { fullUpto: number; midUpto: number; midFactor: number; lowUpto: number; lowFactor: number };
+  validity: { minDaysLeftToServe: number };
+}
+
+/** Same values as the 013 seeds. */
+export const DEFAULT_TARGETING: Targeting = {
+  flags: { affinity: true, priceBand: true, performanceTerms: true, advertiserLearning: true },
+  ranking: { affinityStep: 0.15, affinityMaxWeight: 3, redeemNeutral: 0.25, interestBoost: 1.25 },
+  priceBand: { fullUpto: 1.5, midUpto: 3, midFactor: 0.75, lowUpto: 6, lowFactor: 0.5 },
+  validity: { minDaysLeftToServe: 14 },
+};
+
+function num(v: unknown, def: number, min: number, max: number): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= min && n <= max ? n : def;
+}
+
+/** Resolves flags and numbers from the context (missing flag key = 013 default, invalid number = default). */
+export function targetingFrom(ctx: Pick<OfferContext, "config" | "flags"> | null | undefined): Targeting {
+  const D = DEFAULT_TARGETING;
+  const f = ctx?.flags ?? {};
+  const flag = (k: string, def: boolean) => (typeof f[k] === "boolean" ? f[k] : def);
+  const r = (ctx?.config?.ranking ?? {}) as Record<string, unknown>;
+  const p = (ctx?.config?.price_band ?? {}) as Record<string, unknown>;
+  const v = (ctx?.config?.validity ?? {}) as Record<string, unknown>;
+  let priceBand = {
+    fullUpto: num(p.full_upto, D.priceBand.fullUpto, 0, 1000),
+    midUpto: num(p.mid_upto, D.priceBand.midUpto, 0, 1000),
+    midFactor: num(p.mid_factor, D.priceBand.midFactor, 0.01, 1),
+    lowUpto: num(p.low_upto, D.priceBand.lowUpto, 0, 1000),
+    lowFactor: num(p.low_factor, D.priceBand.lowFactor, 0.01, 1),
+  };
+  // Bands must be ordered; otherwise use the default table as a whole.
+  if (!(priceBand.fullUpto <= priceBand.midUpto && priceBand.midUpto <= priceBand.lowUpto)) priceBand = { ...D.priceBand };
+  return {
+    flags: {
+      affinity: flag("targeting_affinity", D.flags.affinity),
+      priceBand: flag("targeting_price_band", D.flags.priceBand),
+      performanceTerms: flag("ranking_performance_terms", D.flags.performanceTerms),
+      advertiserLearning: flag("advertiser_learning", D.flags.advertiserLearning),
+    },
+    ranking: {
+      affinityStep: num(r.affinity_step, D.ranking.affinityStep, 0, 1),
+      affinityMaxWeight: num(r.affinity_max_weight, D.ranking.affinityMaxWeight, 0, 3),
+      redeemNeutral: num(r.redeem_neutral, D.ranking.redeemNeutral, 0.01, 1),
+      interestBoost: num(r.interest_boost, D.ranking.interestBoost, 1, 2),
+    },
+    priceBand,
+    validity: { minDaysLeftToServe: Math.round(num(v.min_days_left_to_serve, D.validity.minDaysLeftToServe, 1, 60)) },
+  };
+}
 
 // FNV-1a 32-bit over UTF-8. Deterministic per (pid, deal) for the +/-15% rotation.
 export function hash32(s: string): number {
@@ -159,7 +274,14 @@ export function effectiveSettings(s: Partial<HostSettings> | null | undefined): 
 }
 
 export function orderAmount(ctx: OfferContext): { amount: number | null; currency: string | null } {
-  if (ctx.hostOrder) return { amount: Number(ctx.hostOrder.totalPrice), currency: ctx.hostOrder.currency };
+  // Verified host order (webhook / JIT lookup) first; URL values second.
+  if (ctx.hostOrder) {
+    const t = Number(ctx.hostOrder.totalPrice);
+    return {
+      amount: Number.isFinite(t) && t >= 0 ? t : null,
+      currency: ctx.hostOrder.currency ? String(ctx.hostOrder.currency).toUpperCase() : null,
+    };
+  }
   const a = ctx.order?.amount;
   return {
     amount: a === null || a === undefined || !(Number(a) > 0) ? null : Number(a),
@@ -169,12 +291,19 @@ export function orderAmount(ctx: OfferContext): { amount: number | null; currenc
 
 /**
  * Eligibility of one candidate deal for this host/order. Returns null if eligible, else a reason code.
- * Also returns the tier (1 = same category, opted in, always ranked last).
+ * Also returns the tier (1 = same category, opted in, always ranked last). SCOPE_U2 4.4 order:
+ *   1. supply rules (+ no_codes for a unique deal without a live cohort, host_unverifiable)
+ *   2. host controls (brandRuleReason): the competitor rule ALWAYS wins, before any targeting
+ *   3. order level: currency_mismatch, below_min_order
+ *   4. validity: fewer than validity.min_days_left_to_serve (14) days left -> valid_till_soon
+ *   5. price band: r = redeemMinSubtotal / order amount > price_band.low_upto -> price_band
+ * Boosts (affinity, price factor) never appear here: they cannot un-hide anything.
  */
 export function evaluateDeal(
   d: Candidate,
   ctx: OfferContext,
   settings: HostSettings,
+  t: Targeting = targetingFrom(ctx),
 ): { reason: string | null; tier: 0 | 1 } {
   const host = ctx.host!;
   const now = Date.parse(ctx.now);
@@ -182,15 +311,17 @@ export function evaluateDeal(
   const { amount, currency } = orderAmount(ctx);
   const no = (reason: string) => ({ reason, tier: 0 as const });
 
-  // Supply-side rules (candidates in 7.1)
+  // 1. Supply-side rules (candidates in 7.1)
   if (d.status !== "live" || !d.isActive) return no("not_live");
   if (!b.isActive) return no("brand_inactive");
   if (b.reviewStatus !== "approved") return no("brand_not_approved");
   if (Date.parse(d.startTime) > now) return no("not_started");
   if (Date.parse(d.endTime) <= now) return no("ended");
-  if (Date.parse(d.validTill) <= now + MIN_VALIDITY_MS) return no("valid_till_soon");
   if (Number(d.allocatedCount) >= Number(d.maxAllocations)) return no("sold_out");
-  if (d.codeMode === "unique" && !(Number(d.availableCodes) > 0)) return no("no_codes");
+  // Unique codes: stock and expiry are those of the current cohort; no live cohort = validTill null.
+  if (d.codeMode === "unique" && (d.validTill == null || !(Number(d.availableCodes) > 0))) return no("no_codes");
+  // Unique codes are issued only for webhook-verified host orders, which need read_orders on the host.
+  if (d.codeMode === "unique" && host.canVerifyOrders !== true) return no("host_unverifiable");
   if (b.shopId !== null && b.shopId === host.id) return no("own_brand");
   if (b.storeIdentifier && b.storeIdentifier.toLowerCase() === host.domain.toLowerCase()) return no("own_brand");
   if (b.shopId !== null && !b.advertiserInstalled) return no("advertiser_uninstalled");
@@ -198,13 +329,79 @@ export function evaluateDeal(
   if (b.isDemo && !host.isDevStore) return no("demo");
   if (!/^https:\/\//.test(b.website || "")) return no("no_website"); // v1 rule: CTA must be a real https store
 
-  // Host controls (brand level; shared with the merchant dashboard, see hostBrandList)
+  // 2. Host controls (brand level; shared with the merchant dashboard, see hostBrandList)
   const ruleReason = brandRuleReason(b, ctx, settings);
   if (ruleReason) return no(ruleReason);
-  // Order level
+  // 3. Order level
   if (d.currency && currency && d.currency.toUpperCase() !== currency) return no("currency_mismatch");
   if (amount !== null && Number(d.minOrderAmount) > amount) return no("below_min_order");
+  // 4. Validity: the buyer always gets at least min_days_left_to_serve days (all deals, legacy shared too).
+  const until = d.validTill == null ? NaN : Date.parse(d.validTill);
+  if (!Number.isFinite(until) || until - now < t.validity.minDaysLeftToServe * DAY_MS) return no("valid_till_soon");
+  // 5. Price band
+  if (priceBandFit(d, ctx, t).hide) return no("price_band");
   return { reason: null, tier: intersects(b.categories, host.categories) ? 1 : 0 };
+}
+
+/**
+ * Price-band fit (SCOPE_U2 4.2). r = advertiser minimum spend / host order amount, only when the minimum is
+ * set, the amount is known (verified host order first, URL amount second) and both currencies are known and
+ * equal. r <= full_upto: 1.0; <= mid_upto: mid_factor; <= low_upto: low_factor; above: hidden.
+ * Flag targeting_price_band off: always { factor 1, hide false }.
+ */
+export function priceBandFit(
+  d: Pick<Candidate, "redeemMinSubtotal" | "currency">,
+  ctx: OfferContext,
+  t: Targeting = targetingFrom(ctx),
+): { r: number | null; factor: number; hide: boolean } {
+  const neutral = { r: null, factor: 1, hide: false };
+  if (!t.flags.priceBand) return neutral;
+  const min = Number(d.redeemMinSubtotal ?? 0);
+  if (!(min > 0)) return neutral;
+  const { amount, currency } = orderAmount(ctx);
+  if (amount === null || !(amount > 0) || !currency || !d.currency || d.currency.toUpperCase() !== currency) return neutral;
+  const r = min / amount;
+  const pb = t.priceBand;
+  if (r <= pb.fullUpto) return { r, factor: 1, hide: false };
+  if (r <= pb.midUpto) return { r, factor: pb.midFactor, hide: false };
+  if (r <= pb.lowUpto) return { r, factor: pb.lowFactor, hide: false };
+  return { r, factor: 0, hide: true };
+}
+
+/** Affinity weight w = max over the brand's categories of the host's affinity map (0..affinity_max_weight). */
+export function affinityWeight(d: Pick<Candidate, "brand">, ctx: Pick<OfferContext, "affinity">, t: Targeting): number {
+  const map = ctx.affinity ?? {};
+  let w = 0;
+  for (const c of hasValidCategories(d.brand.categories) ? d.brand.categories : []) {
+    const x = Number(map[c]);
+    if (Number.isFinite(x) && x > w) w = x;
+  }
+  return Math.min(w, t.ranking.affinityMaxWeight);
+}
+
+/** affinityFactor = 1 + affinity_step * w (1.00 to 1.45 with the defaults); 1 when the flag is off. */
+export function affinityFactor(d: Pick<Candidate, "brand">, ctx: Pick<OfferContext, "affinity">, t: Targeting): number {
+  return t.flags.affinity ? 1 + t.ranking.affinityStep * affinityWeight(d, ctx, t) : 1;
+}
+
+/**
+ * Per-brand redemption term (SCOPE_U2 4.4 and 6.1). HOOK FOR WP20. WP17 ships it as a no-op: every brand
+ * gets ranking.redeem_neutral (0.25), the same as a brand-new offer, so nobody is penalised and relative
+ * order among brands is the U1 order.
+ * WP20 replaces the body with:
+ *   (t.flags.advertiserLearning && d.brand.learningConsent === true)
+ *     ? (d.stats.redemptions90d + 1) / (d.stats.claims90d + 4)    // that advertiser's own results only
+ *     : t.ranking.redeemNeutral
+ * Contract: pure; may read only this deal's own `stats` and its brand's `learningConsent`, never another
+ * brand's data; returns a number in (0, 1]; selection calls it once per eligible deal.
+ */
+export function redeemTerm(_d: Candidate, t: Targeting): number {
+  return t.ranking.redeemNeutral;
+}
+
+/** Buyer interests (Update 3, flag buyer_personalisation). Always 1 in U2. */
+export function interestFactor(_d: Candidate, _ctx: OfferContext, _t: Targeting): number {
+  return 1;
 }
 
 /**
@@ -228,33 +425,66 @@ export function brandRuleReason(
   return null;
 }
 
-export function score(d: Candidate, pid: string, opts: ScoreOptions = U1_SCORE): number {
+/**
+ * U2 score (SCOPE_U2 4.4). A fixed, hand-written formula evaluated at request time; nothing is fitted.
+ *   claimRate := flag ranking_performance_terms ? (claims30d + 1) / (serves30d + 20) : 0.05
+ *   base      := claimRate * (0.5 + redeemTerm); exploration floor 0.05 * (0.5 + redeemTerm) under 200 serves
+ *   base      *= affinityFactor * priceFactor * interestFactor
+ *   score     := base * (0.85 + 0.30 * u(pid, deal))      deterministic rotation (fairness)
+ * Only call it for deals evaluateDeal() let through.
+ */
+export function scoreDeal(d: Candidate, ctx: OfferContext, pid: string, t: Targeting = targetingFrom(ctx)): { score: number; factors: ScoreFactors } {
   const s = d.stats ?? { serves30d: 0, claims30d: 0, claims90d: 0, redemptions90d: 0, serves24h: 0 };
-  const claimRate = (Number(s.claims30d) + 1) / (Number(s.serves30d) + 20); // Bayesian, prior 5%
-  const redeemRate = opts.useRedeemRate ? (Number(s.redemptions90d) + 1) / (Number(s.claims90d) + 4) : 1;
-  let base = claimRate * (0.5 + redeemRate);
-  if (Number(s.serves30d) < EXPLORATION_SERVES) base = Math.max(base, EXPLORATION_FLOOR * (0.5 + redeemRate));
-  const u = hash32(`${pid}:${d.dealId}`) / 2 ** 32;
-  return base * (0.85 + 0.3 * u);
+  const claimRate = t.flags.performanceTerms ? (Number(s.claims30d) + 1) / (Number(s.serves30d) + 20) : EXPLORATION_FLOOR;
+  const redeem = redeemTerm(d, t);
+  let base = claimRate * (0.5 + redeem);
+  if (Number(s.serves30d) < EXPLORATION_SERVES) base = Math.max(base, EXPLORATION_FLOOR * (0.5 + redeem));
+  const w = affinityWeight(d, ctx, t);
+  const affinity = affinityFactor(d, ctx, t);
+  const price = priceBandFit(d, ctx, t).factor;
+  const interest = interestFactor(d, ctx, t);
+  const rotation = 0.85 + 0.3 * (hash32(`${pid}:${d.dealId}`) / 2 ** 32);
+  return {
+    score: base * affinity * price * interest * rotation,
+    factors: { claimRate, redeemTerm: redeem, affinityWeight: w, affinity, price, interest, rotation },
+  };
+}
+
+/** Score without host context (no affinity, no price band): U2 formula with default flags. */
+export function score(d: Candidate, pid: string, _opts: ScoreOptions = U1_SCORE): number {
+  const ctx = { now: "", order: null, host: null, settings: null, blockedCategories: [], rules: {}, hostOrder: null,
+    claimed: null, candidates: [] } as OfferContext;
+  return scoreDeal(d, ctx, pid, DEFAULT_TARGETING).score;
 }
 
 function toOut(d: Candidate): OfferOut {
+  const expiresAt = d.validTill ?? null;
+  const value = d.discountValue === null || d.discountValue === undefined ? null : Number(d.discountValue);
   return {
     dealId: d.dealId,
     title: d.title,
     description: d.description,
     image: d.image,
     category: d.category,
-    validTill: d.validTill,
+    validTill: expiresAt,
+    expiresAt,
+    validityDays: d.codeMode === "unique" && d.validityDays != null ? Number(d.validityDays) : null,
+    discount: {
+      type: d.discountType ?? null,
+      value: Number.isFinite(value) ? value : null,
+      minSubtotal: Number(d.redeemMinSubtotal ?? 0) || 0,
+      currency: d.currency ? d.currency.toUpperCase() : null,
+    },
+    mode: "coupon",
     brand: { id: d.brand.id, name: d.brand.name, tagline: d.brand.tagline, logo: d.brand.logo, website: d.brand.website },
   };
 }
 
 /** Full 7.1 pipeline: host checks, eligibility, ranking, brand dedupe, max_offers. */
-export function selectOffers(ctx: OfferContext, opts: ScoreOptions = U1_SCORE, limit?: number): SelectionResult {
+export function selectOffers(ctx: OfferContext, _opts: ScoreOptions = U1_SCORE, limit?: number): SelectionResult {
   const pid = ctx.order?.pid ?? "";
   const empty = (reason: SelectionResult["reason"], hostShopId: number | null = null): SelectionResult => ({
-    reason, hostShopId, offers: [], claimed: publicClaimed(ctx.claimed), excluded: {},
+    reason, hostShopId, offers: [], claimed: publicClaimed(ctx.claimed), excluded: {}, ranking: [],
   });
   if (!ctx.order || !ctx.host || ctx.host.uninstalledAt) return empty("host_unknown");
   const settings = effectiveSettings(ctx.settings);
@@ -262,15 +492,16 @@ export function selectOffers(ctx: OfferContext, opts: ScoreOptions = U1_SCORE, l
   // Competitor safety first: without the host's categories we cannot prove a brand is not a competitor.
   if (!hasValidCategories(ctx.host.categories)) return empty("host_no_category", ctx.host.id);
 
+  const t = targetingFrom(ctx);
   const excluded: Record<string, string> = {};
-  const ranked: { d: Candidate; tier: number; score: number }[] = [];
+  const ranked: { d: Candidate; tier: 0 | 1; score: number; factors: ScoreFactors }[] = [];
   for (const d of ctx.candidates ?? []) {
-    const { reason, tier } = evaluateDeal(d, ctx, settings);
+    const { reason, tier } = evaluateDeal(d, ctx, settings, t);
     if (reason) {
       excluded[String(d.dealId)] = reason;
       continue;
     }
-    ranked.push({ d, tier, score: score(d, pid, opts) });
+    ranked.push({ d, tier, ...scoreDeal(d, ctx, pid, t) });
   }
   ranked.sort((a, b) =>
     a.tier - b.tier ||
@@ -296,6 +527,7 @@ export function selectOffers(ctx: OfferContext, opts: ScoreOptions = U1_SCORE, l
     offers,
     claimed: publicClaimed(ctx.claimed),
     excluded,
+    ranking: ranked.map((r) => ({ dealId: r.d.dealId, brandId: r.d.brandId, tier: r.tier, score: r.score, factors: r.factors })),
   };
 }
 
@@ -364,10 +596,14 @@ export function brandListable(b: Candidate["brand"], host: NonNullable<OfferCont
  * The master on/off switch is host level and NOT folded into each row (the UI shows it separately);
  * a host with no categories gets visible=false everywhere (reason host_no_category), exactly like /offers.
  */
-export function hostBrandList(ctx: HostBrandContext): HostBrandView[] {
+export function hostBrandList(input: HostBrandContext): HostBrandView[] {
+  // A typical order: amount unknown, so min-order and price-band rules never apply here (same as /offers
+  // for an order with no amount). Forced here so a caller cannot make the two views disagree.
+  const ctx: HostBrandContext = { ...input, hostOrder: null, order: input.order ? { ...input.order, amount: null } : input.order };
   const host = ctx.host;
   if (!host || host.uninstalledAt) return [];
   const settings = effectiveSettings(ctx.settings);
+  const t = targetingFrom(ctx);
   const noCategory = !hasValidCategories(host.categories);
   const byBrand = new Map<number, { brand: Candidate["brand"]; deals: Candidate[] }>();
   for (const d of ctx.candidates ?? []) {
@@ -381,7 +617,7 @@ export function hostBrandList(ctx: HostBrandContext): HostBrandView[] {
   for (const { brand: b, deals } of byBrand.values()) {
     if (!brandListable(b, host)) continue;
     const rule = ctx.rules?.[String(b.id)] ?? null;
-    const reasons = deals.map((d) => evaluateDeal(d, ctx, settings).reason);
+    const reasons = deals.map((d) => evaluateDeal(d, ctx, settings, t).reason);
     const eligible = !noCategory && reasons.some((r) => r === null);
     let reason: BrandHiddenReason | undefined;
     if (!eligible) {

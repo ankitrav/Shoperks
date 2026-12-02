@@ -38,15 +38,14 @@ test('hash32 is FNV-1a and deterministic', () => {
   assert.equal(hash32('pid:1'), hash32('pid:1'));
 });
 
-test('score: Bayesian prior, exploration floor and jitter bounds', () => {
+test('score: Bayesian prior, exploration floor and jitter bounds (U2 neutral redeem term 0.25)', () => {
   const fresh = cand(1, ['gifts']);
   const s = score(fresh, 'p');
-  assert.ok(s >= 0.075 * 0.85 - 1e-12 && s <= 0.075 * 1.15 + 1e-12);
+  assert.ok(s >= 0.05 * 0.75 * 0.85 - 1e-12 && s <= 0.05 * 0.75 * 1.15 + 1e-12);
   const mature = cand(2, ['gifts'], { stats: { serves30d: 1000, claims30d: 20 } });
-  assert.ok(score(mature, 'p') < 0.0206 * 1.5 * 1.15 + 1e-9);
-  // U2 redeem rate is off in U1 (= 1); with it on, a deal with no redemptions scores lower
-  const u2 = score(mature, 'p', { useRedeemRate: true });
-  assert.ok(u2 < score(mature, 'p', U1_SCORE));
+  assert.ok(score(mature, 'p') < (21 / 1020) * 0.75 * 1.15 + 1e-9);
+  // The deprecated options object is ignored (the redeem term is per brand since U2).
+  assert.equal(score(mature, 'p', { useRedeemRate: true }), score(mature, 'p', U1_SCORE));
 });
 
 test('settings defaults and clamping', () => {
@@ -61,7 +60,7 @@ test('reasons for every exclusion rule', () => {
   assert.equal(r(cand(1, ['gifts'], { brand: { reviewStatus: 'pending' } })), 'brand_not_approved');
   assert.equal(r(cand(1, ['gifts'], { startTime: day(1) })), 'not_started');
   assert.equal(r(cand(1, ['gifts'], { endTime: day(-1) })), 'ended');
-  assert.equal(r(cand(1, ['gifts'], { validTill: day(3) })), 'valid_till_soon');
+  assert.equal(r(cand(1, ['gifts'], { validTill: day(13) })), 'valid_till_soon');
   assert.equal(r(cand(1, ['gifts'], { allocatedCount: 100 })), 'sold_out');
   assert.equal(r(cand(1, ['gifts'], { codeMode: 'unique', availableCodes: 0 })), 'no_codes');
   assert.equal(r(cand(1, ['gifts'], { brand: { shopId: 1 } })), 'own_brand');

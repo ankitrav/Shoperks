@@ -104,18 +104,20 @@ describe('SCOPE 7.1 offer selection', () => {
   test('8. max_allocations reached or unique pool empty: excluded', async () => {
     await pool.query('update t_partner_deal set allocated_count = max_allocations where id = $1', [dA]);
     await pool.query(`update t_partner_deal set code_mode = 'unique' where id = $1`, [dC]);
+    await h.verifyHost(pool, H); // U2: unique codes only on hosts that can verify orders (case 27)
     let r = await offers(await order());
     assert.deepEqual(r.offers, []);
     assert.equal(r.reason, 'no_eligible');
     // one available code brings C back
-    await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status) values ($1, $2, 'GAMMA-SP00000001', 'available')`, [dC, H]);
+    await h.uniqueCodes(pool, dC, H, ['GAMMA-SP00000001']);
     r = await offers(await order());
     assert.deepEqual(ids(r), [dC]);
   });
 
-  test('9. deal valid_till in 2 days: excluded (4 days: shown)', async () => {
-    await pool.query(`update t_partner_deal set valid_till = now() + interval '2 days' where id = $1`, [dA]);
-    await pool.query(`update t_partner_deal set valid_till = now() + interval '4 days' where id = $1`, [dC]);
+  // U2 (SCOPE_U2 4.4 step 4): the 3-day rule became 14 days, for every deal.
+  test('9. deal valid_till in 13 days: excluded (15 days: shown)', async () => {
+    await pool.query(`update t_partner_deal set valid_till = now() + interval '13 days' where id = $1`, [dA]);
+    await pool.query(`update t_partner_deal set valid_till = now() + interval '15 days' where id = $1`, [dC]);
     assert.deepEqual(ids(await offers(await order())), [dC]);
   });
 
@@ -163,7 +165,10 @@ describe('SCOPE 7.1 offer selection', () => {
     assert.deepEqual(ids(r1).map((id) => pos[id]), [1, 2]);
   });
 
+  // Pure rotation check, so targeting is off here: with the seeded affinity table C (beauty_makeup, w=2 for a
+  // beauty_skincare host) would always beat A (no row). Rotation with targeting on: affinity.db.test.mjs.
   test('14. identical stats: order flips across pids, stable per pid', async () => {
+    await h.flag(pool, 'targeting_affinity', false);
     await h.stats(pool, dA, A, { serves: 500, claims: 25 });
     await h.stats(pool, dC, C, { serves: 500, claims: 25 });
     const seen = new Set();
