@@ -15,6 +15,8 @@ before(async () => {
   H1 = await h.shop(pool, 'h1.myshopify.com', { categories: ['pets'] });
   H2 = await h.shop(pool, 'h2.myshopify.com', { categories: ['books_stationery'] });
   ADV = await h.shop(pool, 'alpha.myshopify.com', { categories: ['fashion_apparel'] });
+  // WP11: the advertiser view needs Publish offers on (fn_advertiser_enabled).
+  await pool.query('update t_shop_install set is_advertiser = true, advertiser_enabled_at = now() where id = $1', [ADV]);
   A = await h.brand(pool, 'Alpha', { categories: ['fashion_apparel'], shopId: ADV });
   C = await h.brand(pool, 'Gamma', { categories: ['gifts'] });
   dA = await h.deal(pool, A, { title: 'Alpha 10%' });
@@ -76,7 +78,10 @@ test('host H1 totals match the fixture exactly', async () => {
   assert.deepEqual(
     { ...m.totals },
     { impressions: 3, clicks: 2, serves: 3, claims: 2, verifiedClaims: 1, redemptions: 1, reversals: 0, redeemedGmv: 1000,
-      hostEarnings: 0, advertiserSpend: null, clickRate: 0.6667, claimRate: 1, redemptionRate: 0.5 });
+      hostEarnings: 0, advertiserSpend: null, clickRate: 0.6667, claimRate: 1, redemptionRate: 0.5,
+      // Update 2 (WP11): shared counters 0 in this U1 fixture, advertiser-only fields null for a host
+      shopClicks: 0, autoApplyShare: null, attributedOrders: 0, remindersSent: null, redeemedAfterReminder: null,
+      redeemedAfterReminderRate: null, expiredClaims: null, expiredUnused: null, expiredUnusedRate: null, daysToRedeem: null });
   assert.deepEqual(m.rows.map((r) => [r.key, r.impressions, r.clicks, r.claims, r.redemptions]), [
     ['2026-11-01', 3, 2, 2, 0], ['2026-11-02', 0, 0, 0, 0], ['2026-11-03', 0, 0, 0, 1]]);
   assert.equal(m.tz, 'UTC');
@@ -118,9 +123,13 @@ test('advertiser by deal never exposes host ids or domains', async () => {
   assert.equal(m.totals.hostEarnings, null);
 });
 
-test('shop without a brand gets an empty advertiser view', async () => {
-  const m = await get(H1, { role: 'advertiser' });
+test('advertiser view: 403 until Publish offers is on; on but without a brand: empty', async () => {
+  const r = await getMetrics(rpc, H1, new URLSearchParams({ ...range, role: 'advertiser' }));
+  assert.deepEqual([r.status, r.body.error], [403, 'advertiser_not_enabled']);
+  await pool.query('update t_shop_install set is_advertiser = true, advertiser_enabled_at = now() where id = $1', [H2]);
+  const m = await get(H2, { role: 'advertiser' });
   assert.equal(m.totals.claims, 0);
+  await pool.query('update t_shop_install set is_advertiser = false, advertiser_enabled_at = null where id = $1', [H2]);
 });
 
 test('bad query is 400', async () => {
