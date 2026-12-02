@@ -6,6 +6,7 @@ import { navigate } from '../lib/router';
 import { catLabel, toast, useApp } from '../store';
 import { CategoryPicker } from '../ui/CategoryPicker';
 import { AppLink, Badge, Banner, Button, Card, ExtLink, Page } from '../ui/kit';
+import { LearningCard } from '../ui/LearningCard';
 
 export function Settings() {
   const app = useApp();
@@ -107,11 +108,14 @@ export function Settings() {
               <p class="help">Show your own offer to buyers on other shops. You'll pay only when someone uses your code.</p>
             </div>
             <div class="role-state">
-              <Badge tone="info">Coming soon</Badge>
+              <Badge tone={boot.roles.advertiser ? 'success' : 'neutral'}>{boot.roles.advertiser ? 'On' : 'Off'}</Badge>
+              <AppLink to="/my-offers">{boot.roles.advertiser ? 'Change' : 'Turn on'}</AppLink>
             </div>
           </li>
         </ul>
       </Card>
+
+      {boot.roles.advertiser && <LearningCard />}
 
       <Card title="Banner" id="banner">
         <p class="row-wrap">

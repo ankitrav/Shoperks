@@ -7,6 +7,7 @@
 //   fail-save  settings and brand changes fail to save
 import { addDays, rangeDays } from '../lib/dates';
 import { brandVisibility } from '../lib/visibility';
+import { mockAdvertiserBoot } from './advertiser/mock';
 import { BRANDS, CATEGORIES, DEFAULT_SETTINGS, SHOP, dailyMetrics } from './fixtures';
 import { AdminApi, ApiError, Bootstrap, Brand, BrandRule, HostSettings, Metrics, MetricsQuery, MetricsResponse } from './types';
 
@@ -59,11 +60,11 @@ export const mockApi: AdminApi = {
     const today = new Date().toISOString().slice(0, 10);
     const b: Bootstrap = {
       shop: clone(state.shop),
-      roles: { host: true, advertiser: false },
+      roles: { host: true, advertiser: mockAdvertiserBoot().advertiser },
       onboarding: { step: state.step, blockSeen: state.blockSeen },
       settings: clone(state.settings),
       summary30d: sumRange(addDays(today, -29), today),
-      scopes: { granted: [], missing: [] },
+      scopes: { granted: mockAdvertiserBoot().granted, missing: [] },
     };
     return b;
   },

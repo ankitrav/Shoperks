@@ -15,6 +15,7 @@ import { SHOP_PROFILE_QUERY, ShopifyGraphqlError, shopifyGraphql } from "../_sha
 import type { FetchFn, TokenService } from "../_shared/tokens.ts";
 import { missingScopes } from "../_shared/tokens.ts";
 import { hostRoutes, syncBanner } from "./host.ts";
+import { advertiserRoutes } from "./advertiser.ts";
 
 export interface AdminDeps {
   db: BackendDb;
@@ -35,6 +36,8 @@ export interface AdminContext {
   shop: string;
   shopId: number;
   idToken: string;
+  /** Shopify staff user id from the ID token `sub` (digits only), or null. Recorded on legal acceptances (WP8). */
+  userId: string | null;
   session: { shopId: number; reinstalled: boolean; hasProfile: boolean };
   deps: AdminDeps;
   /** Lazily obtains (exchanging or refreshing if needed) an access token for Admin API calls. */
@@ -94,6 +97,7 @@ function rate(n: number | undefined, d: number | undefined): number | null {
 export const routes: Record<string, Route> = {
   "GET /bootstrap": bootstrapRoute,
   ...hostRoutes,
+  ...advertiserRoutes,
 };
 
 function match(method: string, path: string, table: Record<string, Route>): { route: Route; params: Record<string, string> } | null {
@@ -163,6 +167,7 @@ export async function handleAdmin(req: Request, deps: AdminDeps, table: Record<s
     };
     const ctx: AdminContext = {
       req, url, shop: verified.shop, shopId: session.shopId, idToken: verified.raw, deps, session,
+      userId: typeof verified.claims.sub === "string" && /^[0-9]{1,20}$/.test(verified.claims.sub) ? verified.claims.sub : null,
       accessToken,
       graphql: async (query, variables = {}) => {
         try {

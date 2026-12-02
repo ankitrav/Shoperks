@@ -11,10 +11,10 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const PORT = 4173;
+const PORT = Number(process.env.CHECK_PORT || 4173); // CHECK_PORT: run next to other checks without a clash
 const BASE = `http://127.0.0.1:${PORT}`;
 const shots = process.env.CHECK_SHOTS_DIR || join(here, '../docs/v2/ui/screenshots'); // test-all.sh points this at a temp dir
-mkdirSync(shots, { recursive: true });
+mkdirSync(join(shots, 'u2'), { recursive: true }); // u2/: Update 2 screens (WP8)
 
 const server = spawn(process.execPath, [join(here, 'serve.mjs'), 'dist-mock'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'pipe' });
 await new Promise((r) => server.stdout.once('data', r));
@@ -86,9 +86,128 @@ const SCREENS = [
       await text(p, 'Peak Sip Coffee blocked');
     },
   },
-  { name: '30-settings', url: '/app/settings?mock=default', ready: (p) => text(p, 'Coming soon') },
+  { name: '30-settings', url: '/app/settings?mock=default', ready: (p) => text(p, 'Publish my offers on other shops') },
   { name: '40-privacy', url: '/app/privacy?mock=default', ready: (p) => text(p, 'The short version') },
   { name: '41-help', url: '/app/help?mock=default', ready: (p) => text(p, 'Common questions') },
+  // ---- Update 2, WP8: Publish offers (screenshots in u2/)
+  { name: 'u2/50-myoffers-off', url: '/app/my-offers?mock=default', ready: (p) => text(p, 'I accept the Shoperks Advertiser Terms') },
+  {
+    name: 'u2/51-turnon-terms-required',
+    url: '/app/my-offers?mock=default',
+    ready: async (p) => {
+      await text(p, 'I accept the Shoperks Advertiser Terms');
+      await p.getByRole('button', { name: 'Turn on Publish offers' }).click();
+      await text(p, 'Tick the box to accept the Advertiser Terms');
+    },
+  },
+  {
+    name: 'u2/52-turnon-scope-step',
+    url: '/app/my-offers?mock=default',
+    ready: async (p) => {
+      await text(p, 'I accept the Shoperks Advertiser Terms');
+      await p.getByLabel('I accept the Shoperks Advertiser Terms').check();
+      await p.getByLabel(/Use my own offers' results/).check();
+      await p.getByRole('button', { name: 'Turn on Publish offers' }).click();
+      await text(p, 'One more step: allow discount codes');
+    },
+  },
+  {
+    name: 'u2/53-turnon-to-brand',
+    url: '/app/my-offers?mock=default',
+    ready: async (p) => {
+      await text(p, 'I accept the Shoperks Advertiser Terms');
+      await p.getByLabel('I accept the Shoperks Advertiser Terms').check();
+      await p.getByRole('button', { name: 'Turn on Publish offers' }).click();
+      await text(p, 'One more step: allow discount codes');
+      await p.getByRole('button', { name: 'Allow discount codes' }).click();
+      await text(p, 'Open my store with the code already applied');
+    },
+  },
+  { name: 'u2/54-myoffers-nolegal', url: '/app/my-offers?mock=nolegal', ready: (p) => text(p, 'Publish offers is not open yet') },
+  { name: 'u2/55-myoffers-list', url: '/app/my-offers?mock=adv', ready: (p) => text(p, '15% off at Pahadi Threads').then(() => text(p, 'Coupons used up')) },
+  {
+    name: 'u2/56-myoffers-paused-toast',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Pause 15% off at Pahadi Threads' }).click();
+      await text(p, 'Offer paused');
+    },
+  },
+  { name: 'u2/57-myoffers-scope-banner', url: '/app/my-offers?mock=adv-scope', ready: (p) => text(p, 'Shoperks needs your OK') },
+  { name: 'u2/58-myoffers-no-brand', url: '/app/my-offers?mock=adv-new', ready: (p) => text(p, 'Add brand details') },
+  { name: 'u2/59-myoffers-pending', url: '/app/my-offers?mock=adv-pending', ready: (p) => text(p, 'Shoperks checks your first offer') },
+  { name: 'u2/60-brand-form', url: '/app/my-offers/brand?mock=adv-new', ready: (p) => text(p, 'After you save, we check') },
+  {
+    name: 'u2/61-brand-errors',
+    url: '/app/my-offers/brand?mock=adv-new',
+    ready: async (p) => {
+      await text(p, 'Store address');
+      await p.getByLabel('Store address').fill('pahadi');
+      await p.getByLabel('Support email (optional)').fill('nope');
+      await p.getByRole('button', { name: 'Save brand' }).click();
+      await text(p, 'starting with https://');
+    },
+  },
+  {
+    name: 'u2/62-offer-create',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Create offer' }).click();
+      await text(p, 'Every buyer gets at least 21 days');
+      await text(p, '10% off at Pahadi Threads');
+    },
+  },
+  {
+    name: 'u2/63-offer-validation',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Create offer' }).click();
+      await text(p, 'Every buyer gets at least 21 days');
+      await p.getByLabel('Discount (%)').fill('95');
+      await p.getByLabel('Only orders over a minimum amount').check();
+      await p.getByRole('button', { name: 'Publish offer' }).click();
+      await text(p, 'Enter a number between 1 and 90');
+    },
+  },
+  {
+    name: 'u2/64-offer-edit-version',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Edit 15% off at Pahadi Threads' }).click();
+      await text(p, 'Version 1');
+      await p.getByLabel('Discount (%)').fill('20');
+      await text(p, 'This starts a new version of the offer');
+    },
+  },
+  {
+    name: 'u2/65-offer-end-confirm',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Edit 15% off at Pahadi Threads' }).click();
+      await text(p, 'Version 1');
+      await p.getByRole('button', { name: 'End offer' }).click();
+      await text(p, 'End this offer?');
+    },
+  },
+  {
+    name: 'u2/66-offer-published',
+    url: '/app/my-offers?mock=adv',
+    ready: async (p) => {
+      await text(p, '15% off at Pahadi Threads');
+      await p.getByRole('button', { name: 'Create offer' }).click();
+      await text(p, 'Every buyer gets at least 21 days');
+      await p.getByRole('button', { name: 'Publish offer' }).click();
+      await text(p, 'Offer published. Making codes now');
+      await text(p, 'Making codes');
+    },
+  },
+  { name: 'u2/67-home-terms', url: '/app/?mock=terms', ready: (p) => text(p, 'Updated terms') },
+  { name: 'u2/68-settings-learning', url: '/app/settings?mock=adv', ready: (p) => text(p, 'On since') },
 ];
 
 const VIEWPORTS = [
@@ -153,7 +272,7 @@ for (const vp of VIEWPORTS) {
     if (m.storage || m.cookie) issues.push('storage/cookie used');
     if (m.h1 !== 1) issues.push(`h1 count ${m.h1}`);
     if (issues.length) failed++;
-    results.push(`${issues.length ? 'FAIL' : 'ok  '} ${vp.tag.padEnd(7)} ${s.name.padEnd(24)} CLS ${m.cls.toFixed(3)} LCP ${m.lcp}ms${issues.length ? '  ' + issues.join('; ') : ''}`);
+    results.push(`${issues.length ? 'FAIL' : 'ok  '} ${vp.tag.padEnd(7)} ${s.name.padEnd(30)} CLS ${m.cls.toFixed(3)} LCP ${m.lcp}ms${issues.length ? '  ' + issues.join('; ') : ''}`);
     await ctx.close();
   }
 }

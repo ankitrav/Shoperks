@@ -11,16 +11,17 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-11-28, after WP15 staging plumbing):
+Last run (2026-12-02, branch v2/wp8, ports via env: PGPORT=5441 CHECK_PORT=4197 E2E_PGPORT=5443 E2E_PORT=4191):
 
 ```
-  backend    PASS  123/123    (+10 WP15: migration 013, env resolution, staging metafield, misconfigured_env)
+  backend    PASS  156/156    (+33 WP8: admin_advertiser.test.ts 25, unit/advertiser.test.ts 8)
   api        PASS  105/105    (includes the 14 independent review tests)
   extension  PASS  43/43      (+10 endpoint table, +14 staging scripts and configs)
-  ui         PASS  39/39 screens, typecheck ok, JS 19.5 KB gzip
+  ui         PASS  77/77 screens, typecheck ok, JS 28.0 KB gzip   (+38 WP8 screens in u2/)
   e2e        PASS  10/10 flows
 ALL SUITES PASSED
 ```
+`admin-app/check.mjs` takes `CHECK_PORT` (default 4173) so parallel worktrees do not clash.
 
 Needs Node 22.18+ (TypeScript by type stripping), `postgresql-16` + `postgresql-16-cron`, Playwright with Chromium
 (`PLAYWRIGHT_PATH`, `CHROME_PATH`). Missing `node_modules` are installed with `npm ci`. Logs go to `/tmp/shoperks-test-all.*`.

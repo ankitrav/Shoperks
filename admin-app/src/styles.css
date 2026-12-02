@@ -217,3 +217,30 @@ details>summary{cursor:pointer;color:var(--blue);min-height:32px;display:list-it
   .toasts{bottom:84px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* WP8: Publish offers (My offers, offer form, brand form, consents) */
+input[type=text],input[type=number],input[type=date],input[type=url],input[type=email]{font:inherit;color:var(--ink);background:#fff;border:1px solid #8a8a8a;border-radius:8px;min-height:36px;padding:6px 10px;width:100%;max-width:420px}
+input[aria-invalid=true]{border-color:var(--crit)}
+input:disabled,select:disabled{background:#f7f7f7}
+.checkline{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:4px 0}
+.checkline input{width:18px;height:18px;margin:1px 0 0;flex-shrink:0;accent-color:#303030}
+.indent{margin-left:28px}
+.radios{border:0;margin:0;padding:0}
+.err{color:var(--crit);font-size:13px;font-weight:550}
+.warn-text{color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:6px 10px;font-size:13px;margin-top:8px}
+.status-line{margin-bottom:12px}
+.form-actions{margin:4px 0 16px}
+.empty{padding:8px 0}
+.linkish{background:none;border:0;color:var(--blue);cursor:pointer;font:inherit;font-weight:600;padding:0;min-height:0;text-align:left;white-space:normal;text-decoration:underline;text-underline-offset:2px}
+.offer-list{margin-top:8px}
+.offer-row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.offer-row:last-child{border-bottom:0}
+.offer-main{display:flex;flex-direction:column;min-width:0}
+.offer-num{font-size:13px}
+.offer-act{justify-self:end}
+.offer-err{grid-column:1/-1}
+@media (min-width:768px){
+  .offer-row{grid-template-columns:minmax(0,1fr) 150px 120px 70px 100px}
+  .side{position:sticky;top:16px}
+}
+.side .preview-card{margin-bottom:16px}

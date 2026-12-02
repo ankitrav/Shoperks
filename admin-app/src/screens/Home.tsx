@@ -8,6 +8,7 @@ import { HEALTH_TEXT, bannerHealth } from '../lib/health';
 import { navigate } from '../lib/router';
 import { toast, useApp } from '../store';
 import { AppLink, Badge, Banner, BrandMark, Button, Card, ExtLink, Page, Skel } from '../ui/kit';
+import { TermsCard } from '../ui/TermsCard';
 
 interface Data {
   totals: Metrics;
@@ -161,6 +162,7 @@ export function Home() {
         <ClaimsChart days={data?.days ?? null} long={range !== '7'} />
         <TopBrands rows={data?.brands ?? null} />
       </div>
+      <TermsCard />
     </Page>
   );
 }
