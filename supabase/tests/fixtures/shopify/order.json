@@ -1,0 +1,14 @@
+{
+  "data": {
+    "order": {
+      "id": "gid://shopify/Order/148977776",
+      "legacyResourceId": "148977776",
+      "createdAt": "2026-11-28T10:00:00Z",
+      "displayFinancialStatus": "PAID",
+      "cancelledAt": null,
+      "currentTotalPriceSet": { "shopMoney": { "amount": "1499.00", "currencyCode": "INR" } }
+    }
+  },
+  "extensions": { "cost": { "requestedQueryCost": 3, "actualQueryCost": 3,
+    "throttleStatus": { "maximumAvailable": 1000.0, "currentlyAvailable": 997, "restoreRate": 50.0 } } }
+}

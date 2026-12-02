@@ -116,10 +116,13 @@ test("processing failure: receipt kept as failed, 200 returned, retry job reproc
   assert.deepEqual(await q(pool, "select status, attempts from t_webhook_receipt where webhook_id = 'wh-flaky'"), [{ status: "processed", attempts: 2 }]);
 });
 
-test("unsubscribed / U2 topics are stored and marked ignored", async () => {
-  const res = await handleWebhook(await webhookRequest({ topic: "orders/create", id: "wh-order", body: { id: 1 } }), deps());
+test("unsubscribed topics are stored and marked ignored; U2 order topics are processed (WP10)", async () => {
+  const res = await handleWebhook(await webhookRequest({ topic: "products/update", id: "wh-product", body: { id: 1 } }), deps());
   assert.equal(res.status, 200);
-  assert.deepEqual(await q(pool, "select status from t_webhook_receipt where webhook_id = 'wh-order'"), [{ status: "ignored" }]);
+  assert.deepEqual(await q(pool, "select status from t_webhook_receipt where webhook_id = 'wh-product'"), [{ status: "ignored" }]);
+  const o = await handleWebhook(await webhookRequest({ topic: "orders/create", id: "wh-order", body: { id: 1, total_price: "10.00" } }), deps());
+  assert.equal(o.status, 200);
+  assert.deepEqual(await q(pool, "select status from t_webhook_receipt where webhook_id = 'wh-order'"), [{ status: "processed" }]);
 });
 
 test("receipt store failure returns 500 so Shopify retries", async () => {

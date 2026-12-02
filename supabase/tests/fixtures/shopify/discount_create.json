@@ -1,0 +1,13 @@
+{
+  "data": {
+    "discountCodeBasicCreate": {
+      "codeDiscountNode": {
+        "id": "gid://shopify/DiscountCodeNode/2429471",
+        "codeDiscount": { "codes": { "nodes": [ { "id": "gid://shopify/DiscountRedeemCode/18213617", "code": "MARKET20OFF" } ] } }
+      },
+      "userErrors": []
+    }
+  },
+  "extensions": { "cost": { "requestedQueryCost": 10, "actualQueryCost": 10,
+    "throttleStatus": { "maximumAvailable": 1000.0, "currentlyAvailable": 990, "restoreRate": 50.0 } } }
+}

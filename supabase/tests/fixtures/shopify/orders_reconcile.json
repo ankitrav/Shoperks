@@ -1,0 +1,23 @@
+{
+  "data": {
+    "orders": {
+      "nodes": [
+        {
+          "id": "gid://shopify/Order/148977776",
+          "legacyResourceId": "148977776",
+          "createdAt": "2026-11-28T10:00:00Z",
+          "updatedAt": "2026-11-28T10:05:00Z",
+          "displayFinancialStatus": "PAID",
+          "cancelledAt": null,
+          "discountCodes": [ "GLOW-SP7K3M9QXR" ],
+          "totalPriceSet": { "shopMoney": { "amount": "1499.00", "currencyCode": "INR" } },
+          "currentTotalPriceSet": { "shopMoney": { "amount": "1499.00", "currencyCode": "INR" } },
+          "refunds": []
+        }
+      ],
+      "pageInfo": { "hasNextPage": false, "endCursor": null }
+    }
+  },
+  "extensions": { "cost": { "requestedQueryCost": 352, "actualQueryCost": 12,
+    "throttleStatus": { "maximumAvailable": 1000.0, "currentlyAvailable": 988, "restoreRate": 50.0 } } }
+}

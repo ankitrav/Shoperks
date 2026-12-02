@@ -217,6 +217,9 @@ describe('M5 claim codes go only to the claiming contact', () => {
     await pool.query(`insert into t_issued_code (deal_id, advertiser_shop_id, code, status)
                       values ($1, $2, 'UNIQ-1', 'available'), ($1, $2, 'UNIQ-2', 'available')`, [dU, adv]);
     const pid = (await ingest()).body.pid;
+    // WP10: unique codes only for orders the host's store confirmed (signed orders/create webhook).
+    await pool.query(`insert into t_host_order (shop_id, order_id, order_public_id, total_price, currency, order_created_at)
+                      values ($1, $2, $3, 100, 'INR', now())`, [H, seq, pid]);
     const c = await claim(pid, dU, 'u@example.com');
     assert.equal(c.body.code, 'UNIQ-1');
     const r = await handleOffers(rpc, new URLSearchParams({ pid }));

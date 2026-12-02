@@ -4,6 +4,7 @@
 import type { BackendDb } from "../_shared/db.ts";
 import { verifyShopifyWebhook } from "../_shared/hmac.ts";
 import { errorJson, json, logError } from "../_shared/http.ts";
+import { scrubWebhookBody } from "../_shared/orders.ts";
 import { normalizeShopDomain } from "../_shared/shop.ts";
 import { processWebhook } from "../_shared/webhook_process.ts";
 
@@ -31,6 +32,9 @@ export async function handleWebhook(req: Request, deps: WebhookDeps): Promise<Re
     const parsed = JSON.parse(new TextDecoder().decode(raw));
     if (parsed && typeof parsed === "object") body = parsed;
   } catch { /* keep empty */ }
+  // WP10: order bodies are reduced to an allowlist and landing_site to our sp token BEFORE anything is stored
+  // (HMAC was checked on the raw bytes above). The raw landing URL is never stored or logged.
+  body = scrubWebhookBody(topic, body);
 
   const triggeredAt = parseTime(req.headers.get("x-shopify-triggered-at"));
 
