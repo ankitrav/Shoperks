@@ -32,6 +32,8 @@ if (/supabase/.test(PG_CONFIG.host)) throw new Error("refusing to run against Su
 
 await resetDb({ seed: false });
 const pool = newPool(10);
+// U2 (WP18): versioned buyer consent texts, needed by /claim v2 (inserted at publication in production).
+await pool.query(readFileSync(resolve(here, "../docs/v2/compliance/t_legal_doc.sql"), "utf8"));
 await pool.query(`do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobname) from cron.job where jobname like 'shoperks_%';

@@ -47,7 +47,7 @@ test('claim answered 409 already_claimed: dialog closes and the existing coupon 
   });
   doc.querySelector('#grid button').click();
   doc.getElementById('em').value = 'a@b.co';
-  doc.getElementById('cs').checked = true;
+  doc.getElementById('cs').click(); // U2: the button stays disabled until the box is ticked
   doc.getElementById('go').click();
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(doc.getElementById('dlg').open, false);
@@ -97,7 +97,7 @@ test('claim answered 409 already_have: shows the existing coupon with the earlie
   });
   doc.querySelector('#grid button').click();
   doc.getElementById('em').value = 'a@b.co';
-  doc.getElementById('cs').checked = true;
+  doc.getElementById('cs').click(); // U2: the button stays disabled until the box is ticked
   doc.getElementById('go').click();
   await new Promise((r) => setTimeout(r, 30));
   assert.match(doc.querySelector('.hero').textContent, /earlier order/);
@@ -111,7 +111,7 @@ test('claim answered 429: a plain "wait and try again" message', async () => {
   });
   doc.querySelector('#grid button').click();
   doc.getElementById('em').value = 'a@b.co';
-  doc.getElementById('cs').checked = true;
+  doc.getElementById('cs').click(); // U2: the button stays disabled until the box is ticked
   doc.getElementById('go').click();
   await new Promise((r) => setTimeout(r, 30));
   assert.match(doc.getElementById('er').textContent, /Too many tries/);

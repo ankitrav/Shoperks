@@ -152,7 +152,7 @@ await flow('home: numbers from the rollup after a real order (impression, portal
   await fetch(`${BASE}/api/track`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'portal_view', pid: ing.pid }) });
   const offers = await fetch(`${BASE}/api/offers?pid=${ing.pid}`).then((r) => r.json());
   const claim = await fetch(`${BASE}/api/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dealId: offers.offers[0].dealId, pid: ing.pid, email: 'buyer@example.com', consent: true }) });
+    body: JSON.stringify({ dealId: offers.offers[0].dealId, pid: ing.pid, email: 'buyer@example.com', consent: true, consentVersion: '2026-12-01' }) });
   expectEq(claim.status, 200, 'claim');
   await fetch(`${BASE}/__e2e/rollup`);
   await page.goto(`${BASE}/app/`);

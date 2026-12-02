@@ -5,12 +5,19 @@
 // the final files. Server: PGHOST/PGPORT/PGDATABASE (default 127.0.0.1:5437/shoperks_test, the
 // pg_cron-enabled server started by supabase/tests/run.sh). Test files run serially and each rebuilds it.
 import pg from 'pg';
+import { readFileSync } from 'node:fs';
 import { PG_CONFIG, resetDb } from '../../../tests/lib/pg.ts';
+
+/** Buyer consent versions shown by the portal (docs/v2/compliance/legal-docs.lock.json). */
+export const CONSENT_VERSION = '2026-12-01';
+export const LEGAL_DOCS_SQL = new URL('../../../../docs/v2/compliance/t_legal_doc.sql', import.meta.url);
 
 if (/supabase\.(co|com)/.test(PG_CONFIG.host)) throw new Error('refusing to run tests against Supabase');
 
 export async function setupDb() {
   await resetDb({ seed: false });
+  // U2: the versioned legal texts (t_legal_doc, migration 014). In production they are inserted at publication.
+  { const c = new pg.Client(PG_CONFIG); await c.connect(); try { await c.query(readFileSync(LEGAL_DOCS_SQL, 'utf8')); } finally { await c.end(); } }
   // Session time zone deliberately NOT UTC, to prove the rollup buckets by UTC explicitly.
   const pool = new pg.Pool({ ...PG_CONFIG, max: 8, options: '-c TimeZone=Asia/Kolkata' });
   // Stop the pg_cron rollup from rewriting t_daily_metrics fixtures mid-test.

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoperks: Stop reminder emails</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<style>
+:root{--ink:#111827;--muted:#4b5563;--brand:#15803d;--bg:#f8fafc;--card:#ffffff;--ring:#e5e7eb}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+header{background:var(--card);border-bottom:1px solid var(--ring);padding:16px 20px;display:flex;align-items:center;gap:10px}
+header img{width:34px;height:34px;border-radius:8px}
+header h1{font-size:18px}
+main{max-width:460px;margin:0 auto;padding:32px 16px 64px}
+.card{background:var(--card);border:1px solid var(--ring);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px}
+h2{font-size:22px}
+p{font-size:14px;color:var(--muted)}
+button{background:var(--brand);color:#fff;border:0;border-radius:9px;padding:12px;font-size:15px;font-weight:700;cursor:pointer}
+button:disabled{background:#9ca3af;cursor:wait}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.done{font-size:15px;color:var(--ink)}
+footer{text-align:center;font-size:12px;color:var(--muted);padding:24px}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<header><img src="/logo-final.png" alt="Shoperks logo" onerror="this.onerror=null;this.src='https://www.shoperks.in/logo-final.png'"><h1>Shoperks</h1></header>
+<main>
+<div class="card" id="box">
+  <h2>Stop reminder emails</h2>
+  <p>You asked Shoperks for one reminder before a coupon expires. Press the button and we will not email this address again.</p>
+  <button id="go" type="button">Unsubscribe</button>
+  <p class="done" id="done" role="status" hidden></p>
+</div>
+</main>
+<footer>© Shoperks Private Limited · <a href="mailto:shoperks.tech@gmail.com">shoperks.tech@gmail.com</a> · <a href="/rewards-privacy.html">Privacy</a></footer>
+<script>
+const API = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/api";
+// Same words for every outcome, like the API (no way to learn whether an address or token exists).
+const DONE = "Done. Shoperks will not email this address again. You can still use any coupon you already have.";
+const token = new URLSearchParams(location.search).get("t") || "";
+const go = document.getElementById("go"), done = document.getElementById("done");
+go.addEventListener("click", async () => {
+  go.disabled = true;
+  try {
+    if (token) await fetch(API + "/unsubscribe?t=" + encodeURIComponent(token), { method: "POST" });
+  } catch (e) { /* same answer */ }
+  go.hidden = true;
+  done.textContent = DONE;
+  done.hidden = false;
+});
+</script>
+</body>
+</html>

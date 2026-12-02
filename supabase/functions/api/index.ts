@@ -1,10 +1,11 @@
-// Shoperks runtime API v6 (v2 Update 1): ingest, px (impression + editor preview ping), offers
+// Shoperks runtime API v7 (v2 Update 2: claim v2, shop_click, unsubscribe; was v6 in Update 1): ingest, px (impression + editor preview ping), offers
 // (competitor rule, host controls, fairness ranking, serve log), track (host stamp), claim (one per order).
 // Thin Deno wrapper: all logic lives in ./lib (unit and DB tested under Node), all writes in SQL
 // functions from supabase/migrations_v2_draft/010_metrics_rollup_offer_engine.sql.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  handleClaim, handleIngest, handleOffers, handlePx, handleTrack, ipHashFrom, MAX_BODY, type Result, type Rpc,
+  handleClaim, handleIngest, handleOffers, handlePx, handleTrack, handleUnsubscribe, ipHashFrom, MAX_BODY, type Result,
+  type Rpc,
 } from "./lib/handlers.ts";
 import type { OrderLookup } from "./lib/verify.ts";
 import { importAesKey } from "../_shared/crypto.ts";
@@ -12,6 +13,9 @@ import { BackendDb } from "../_shared/db.ts";
 import { lookupHostOrder } from "../_shared/orders.ts";
 import { ShopifyClient } from "../_shared/shopify.ts";
 import { parseScopes, TokenService } from "../_shared/tokens.ts";
+
+// U2 (WP19): HMAC secret of the unsubscribe tokens in reminder emails (same value as in the jobs function).
+const UNSUB_SECRET = Deno.env.get("UNSUB_SECRET");
 
 // Salt for the IP hash used by the /ingest and /claim volume limits. Any secret value works; if
 // IP_HASH_SALT is not set, JOBS_SECRET (already a secret on the project) is used.
@@ -49,6 +53,9 @@ const CORS: Record<string, string> = {
 };
 
 function respond(r: Result): Response {
+  if (r.text !== undefined) {
+    return new Response(r.text, { status: r.status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...CORS } });
+  }
   if (r.location) {
     return new Response(null, { status: r.status, headers: { Location: r.location, "Cache-Control": "no-store", ...CORS } });
   }
@@ -74,7 +81,7 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, "") || "/";
   try {
-    if (path === "/health") return respond({ status: 200, body: { ok: true, service: "shoperks-api", v: 6 } });
+    if (path === "/health") return respond({ status: 200, body: { ok: true, service: "shoperks-api", v: 7 } });
     if (path === "/px" && req.method === "GET") {
       return respond(await handlePx(rpc, url.searchParams, { ipHash: await ipHashFrom(req.headers, IP_SALT) }));
     }
@@ -85,6 +92,10 @@ Deno.serve(async (req: Request) => {
     if (path === "/track" && req.method === "POST") return respond(await handleTrack(rpc, await readBody(req)));
     if (path === "/claim" && req.method === "POST") {
       return respond(await handleClaim(rpc, await readBody(req), { ipHash: await ipHashFrom(req.headers, IP_SALT), orderLookup }));
+    }
+    if (path === "/unsubscribe" && req.method === "POST") {
+      // RFC 8058 one-click: the token is in the URL; the form body (List-Unsubscribe=One-Click) is not needed.
+      return respond(await handleUnsubscribe(rpc, url.searchParams.get("t"), { ipHash: await ipHashFrom(req.headers, IP_SALT) }, UNSUB_SECRET));
     }
     return respond({ status: 404, body: { error: "not found" } });
   } catch (e) {

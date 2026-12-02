@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
-import { MIGRATIONS_DIR, migrationFiles, newPool, PG_CONFIG, q, resetDb } from "../lib/pg.ts";
+import { MIGRATIONS_DIR, migrationFiles, migrationSeq, newPool, PG_CONFIG, q, resetDb } from "../lib/pg.ts";
 
 let pool: pg.Pool;
 before(async () => {
@@ -19,9 +19,12 @@ const V1_TABLES = ["t_coupon_allocation", "t_event_log", "t_gdpr_request", "t_or
 
 test("each migration applies cleanly in order on the v1 schema", async () => {
   const files = migrationFiles();
-  // 001..008, 010..013, then Update 2 files (014 WP8, 015 WP9, 016 WP10, ...): at least the U1 set, no duplicate number.
-  assert.ok(files.length >= 12, `files: ${files.length}`);
-  assert.equal(new Set(files.map((f) => f.slice(0, 14))).size, files.length);
+  // 001..008, then 010 onwards with no gap (009 never existed). Counted by sequence number, not file count,
+  // because Update 2 work packages add 014..019 in parallel (unfinished ones are applied from their drafts).
+  const seqs = files.map(migrationSeq);
+  assert.deepEqual(seqs.slice(0, 11), [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]);
+  for (let i = 1; i < seqs.length; i++) assert.ok(seqs[i] > seqs[i - 1], `strict order at ${files[i]}`);
+  if (seqs.length > 11) assert.deepEqual(seqs.slice(11), Array.from({ length: seqs.length - 11 }, (_, i) => 13 + i));
   for (const f of files) {
     await assert.doesNotReject(pool.query(readFileSync(join(MIGRATIONS_DIR, f), "utf8")), `apply ${f}`);
   }

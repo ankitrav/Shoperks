@@ -35,7 +35,7 @@ run() { # name, counter, command...
   if [ $status -eq 0 ]; then RESULTS+=("PASS  $counts"); else RESULTS+=("FAIL  $counts  (log: $log)"); FAILED=1; tail -25 "$log"; fi
 }
 
-ui_counts() { # typecheck + budget + check.mjs screens
+ui_counts() { # typecheck + budget + check.mjs screens + portal-check.mjs screens
   local ok total
   ok=$(grep -cE '^ok ' "$1"); total=$(grep -cE '^(ok|FAIL|fail) ' "$1")
   local budget; budget=$(grep -m1 -oE '[0-9.]+ KB gzip \(budget' "$1" | awk '{print $1}')
@@ -55,6 +55,7 @@ ui() {
   npm run --silent typecheck &&
   node build.mjs &&                                         # production build, fails over 60 KB gzip
   node build.mjs --mock && node check.mjs &&
+  node "$REPO/e2e/portal-check.mjs" &&                     # WP18: buyer portal pages (rewards, unsubscribe), 1280 + 390 px
   git -C "$REPO" diff --quiet -- portal-site/app || { echo "note: portal-site/app rebuilt (commit it)"; true; }
 }
 e2e() { e2e/run.sh; }

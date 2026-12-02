@@ -3,6 +3,8 @@
 // index.ts wires `rpc` to supabase-js; tests wire it to a local Postgres.
 import { hash32, isDealClaimable, type OfferContext, publicClaimed, selectOffers, type SelectionResult, U1_SCORE } from "./selection.ts";
 import { type OrderLookup, uniqueCodeGate } from "./verify.ts";
+import { shopLink } from "../../_shared/links.ts";
+import { verifyUnsubToken } from "../../_shared/unsub.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -10,6 +12,7 @@ export interface Result {
   status: number;
   body?: unknown;
   location?: string;
+  text?: string; // plain-text answer (U2 /unsubscribe)
 }
 
 /** Request facts the Deno wrapper knows (index.ts). ipHash: salted hash of the client IP, never the IP. */
@@ -35,6 +38,10 @@ export const RATE_LIMITS = {
   revealPerIp: [10, 3600],
   // /px impressions (review R4). Over the limit the icon still loads; nothing is recorded.
   pxPerIp: [120, 3600],
+  // U2 (WP18): just-in-time Admin API order lookup, at most once per order per minute (SCOPE_U2 3.5).
+  jitPerPid: [1, 60],
+  // U2 (WP19): one-click unsubscribe (SCOPE_U2 10.1).
+  unsubPerIp: [30, 3600],
 } as const;
 
 /** Claims a host may get per UTC day on top of its impressions that day (fn_host_claim_cap, review R1). */
@@ -74,7 +81,9 @@ export const MAX_BODY = 8_192;
 export const MAX_PID = 128;
 const MAX_STR = 256;
 export const DOMAIN_RE = /^[a-z0-9][a-z0-9.-]{2,254}\.[a-z]{2,}$/;
-export const VALID_EVENTS = ["impression", "click", "portal_view", "deal_selected", "coupon_allocated", "redemption"];
+export const VALID_EVENTS = ["impression", "click", "portal_view", "deal_selected", "coupon_allocated", "redemption", "shop_click"];
+/** shop_click metadata.mode (SCOPE_U2 10.1): auto-apply link, plain link + copy code, or lift-test link arm. */
+export const SHOP_CLICK_MODES = ["auto", "copy", "link"];
 // Neutral gift icon (SCOPE 4.1: no Shoperks branding in checkout). Served by shoperks.in.
 export const ICON_URL = "https://www.shoperks.in/gift-icon.png";
 
@@ -254,6 +263,13 @@ export async function handleTrack(rpc: Rpc, body: Record<string, unknown> | null
     const s = JSON.stringify(body.metadata);
     if (s.length <= 2048) metadata = JSON.parse(s);
   }
+  if (event === "shop_click") {
+    // Only the link kind is kept: no URL, no code.
+    const mode = (metadata as { mode?: unknown }).mode;
+    if (typeof mode !== "string" || !SHOP_CLICK_MODES.includes(mode)) return { status: 400, body: { error: "invalid metadata" } };
+    if (!pid || !asId(body.dealId)) return { status: 400, body: { error: "invalid event" } };
+    metadata = { mode };
+  }
   await rpc("fn_api_track", {
     p_event: event,
     p_pid: pid,
@@ -270,23 +286,62 @@ interface ClaimRow {
   deal_title: string | null;
   brand_name: string | null;
   brand_website: string | null;
-  valid_till: string | null;
+  valid_till: string | Date | null;
+  // v2 (fn_claim_offer_v2, fn_claim_reveal_v2, migration 017)
+  expires_at?: string | Date | null;
+  link_mode?: string | null;
+  link_host?: string | null;
+  ref_token?: string | null;
 }
 
-function claimView(r: ClaimRow) {
-  // code is null when the claim belongs to another contact (the order's claim is not theirs to see).
-  return { code: r.code ?? null, title: r.deal_title, brand: { name: r.brand_name, website: r.brand_website }, validTill: r.valid_till };
+const iso = (v: string | Date | null | undefined) => (v == null ? null : new Date(v).toISOString());
+
+/**
+ * What the buyer sees for a claim. code is null when the claim belongs to another contact (not theirs to see);
+ * then there is no expiry, no token and only the plain brand link. An auto-apply link contains the code, so it
+ * exists only next to the code (links.ts shopLink).
+ */
+export function claimView(r: ClaimRow) {
+  const code = r.code ?? null;
+  const link = shopLink({
+    mode: r.link_mode, host: r.link_host, code, website: r.brand_website, token: code ? r.ref_token ?? null : null,
+  });
+  return {
+    code,
+    title: r.deal_title,
+    brand: { name: r.brand_name, website: r.brand_website },
+    validTill: iso(r.valid_till),
+    expiresAt: code ? iso(r.expires_at ?? r.valid_till) : null,
+    linkMode: link?.mode ?? "copy",
+    shopUrl: link?.url ?? null,
+  };
 }
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** Same pattern as t_legal_doc.version (014). The DB decides whether the version exists. */
+export const CONSENT_VERSION_RE = /^\d{4}-\d{2}-\d{2}(\.\d+)?$/;
+/** Seconds the portal waits before asking again while the host order is being confirmed (SCOPE_U2 3.5). */
+export const ORDER_RETRY_AFTER = 4;
+
+export interface ClaimDeps {
+  /**
+   * WP10 hook: just-in-time Admin API lookup of the host order (GraphQL order(id:) on the host store, 2 s timeout),
+   * which upserts t_host_order like the orders/create webhook would. Resolves true when the order was found.
+   * Called at most once per order per minute (RATE_LIMITS.jitPerPid). Absent: the portal retries until the webhook lands.
+   */
+  jitVerify?: (o: { pid: string; hostShopId: number; shop: string; orderId: string }) => Promise<boolean>;
+}
 
 /**
- * POST /claim {pid, dealId, email, name, consent:true}: one claim per order.
- * POST /claim {pid, email, reveal:true}: show this order's existing claim again, only when the email is
- * the one that claimed it (no consent needed: nothing new is stored). Both are volume limited per pid
- * and per IP hash.
+ * POST /claim {pid, dealId, email, name, consent:true, consentVersion, reminder?, reminderVersion?}: one claim per
+ * order (Update 2: versioned consent stored with its hash, optional reminder consent, verified orders for unique
+ * codes, expiry and shop link in the answer).
+ * POST /claim {pid, email, reveal:true}: show this order's existing claim again, only when the email is the one
+ * that claimed it (no consent needed: nothing new is stored). Both are volume limited per pid and per IP hash.
  */
-export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null, meta: RequestMeta = {}): Promise<Result> {
+export async function handleClaim(
+  rpc: Rpc, body: Record<string, unknown> | null, meta: RequestMeta = {}, deps: ClaimDeps = {},
+): Promise<Result> {
   if (!body) return { status: 400, body: { error: "invalid body" } };
   const dealId = asId(body.dealId);
   const email = clip(body.email, 254).trim().toLowerCase();
@@ -297,6 +352,14 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
   if (!pid) return { status: 400, body: { error: "pid_required" } };
   if (!EMAIL_RE.test(email)) return { status: 400, body: { error: "valid email is required" } };
   if (!reveal && body.consent !== true) return { status: 400, body: { error: "consent is required" } };
+  const consentVersion = clip(body.consentVersion, 20);
+  const reminder = body.reminder === true;
+  const reminderVersion = reminder ? clip(body.reminderVersion, 20) : null;
+  if (!reveal) {
+    if (body.reminder !== undefined && typeof body.reminder !== "boolean") return { status: 400, body: { error: "invalid reminder" } };
+    if (!CONSENT_VERSION_RE.test(consentVersion)) return { status: 400, body: { error: "consent_version_unknown" } };
+    if (reminder && !CONSENT_VERSION_RE.test(reminderVersion ?? "")) return { status: 400, body: { error: "consent_version_unknown" } };
+  }
 
   const ok = await withinLimits(rpc, [
     [`claim:pid:${pid}`, RATE_LIMITS.claimPerPid],
@@ -312,7 +375,7 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
   ]);
   if (reveal) {
     if (!(await revealBudget())) return RATE_LIMITED;
-    const data = await rpc("fn_claim_reveal", { p_pid: pid, p_contact_hash: await sha256Hex(email) });
+    const data = await rpc("fn_claim_reveal_v2", { p_pid: pid, p_contact_hash: await sha256Hex(email) });
     const row = (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
     if (!row || row.status !== "ok" || !row.code) return { ...NO_MATCH };
     return { status: 200, body: claimView(row) };
@@ -326,6 +389,9 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
   if (ctx.claimed) {
     if (!(await revealBudget())) return RATE_LIMITED;
   } else {
+    // Lift test link arm (SCOPE_U2 7.3): shown without a coupon, never claimable (also enforced in SQL).
+    const arms = (ctx as unknown as { serveArms?: Record<string, string> }).serveArms;
+    if (arms && arms[String(dealId)] === "link") return { status: 409, body: { error: "not_available" } };
     const chk = isDealClaimable(ctx, dealId);
     if (!chk.ok) return { status: 409, body: { error: "not_available" } };
     // Review R1: per-host daily cap tied to that host's impressions. Real claims follow a banner view;
@@ -338,20 +404,58 @@ export async function handleClaim(rpc: Rpc, body: Record<string, unknown> | null
   }
 
   const contactHash = await sha256Hex(email);
-  const data = await rpc("fn_claim_offer", {
-    p_deal_id: dealId,
-    p_pid: pid,
-    p_host_shop_id: ctx.host.id,
-    p_contact_hash: contactHash,
-    p_email: email,
-    p_name: name,
-  });
-  const row = (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
+  const host = ctx.host;
+  const order = ctx.order;
+  const claimOnce = async () => {
+    const data = await rpc("fn_claim_offer_v2", {
+      p_deal_id: dealId,
+      p_pid: pid,
+      p_host_shop_id: host.id,
+      p_contact_hash: contactHash,
+      p_email: email,
+      p_name: name,
+      p_consent_version: consentVersion,
+      p_reminder: reminder,
+      p_reminder_version: reminderVersion,
+      p_require_verified: true,
+    });
+    return (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
+  };
+  let row = await claimOnce();
+  if (row?.status === "order_unverified" && deps.jitVerify
+      && await withinLimits(rpc, [[`jit:${pid}`, RATE_LIMITS.jitPerPid]])) {
+    let found = false;
+    try {
+      found = await deps.jitVerify({ pid, hostShopId: host.id, shop: order.shop, orderId: order.orderId });
+    } catch (_e) { /* treated as not found: the portal retries */ }
+    if (found) row = await claimOnce();
+  }
   if (!row || row.status === "not_found") return { status: 404, body: { error: "deal_not_available" } };
   if (row.status === "pid_required") return { status: 400, body: { error: "pid_required" } };
+  if (row.status === "consent_version_unknown") return { status: 400, body: { error: "consent_version_unknown" } };
+  if (row.status === "order_unverified") return { status: 409, body: { error: "order_unverified", retryAfter: ORDER_RETRY_AFTER } };
   if (row.status === "already_claimed") return { status: 409, body: { error: "already_claimed", claimed: claimView(row) } };
   // Same contact already holds this deal from an earlier order: their code again, this order stays unclaimed.
   if (row.status === "already_have") return { status: 409, body: { error: "already_have", claimed: claimView(row) } };
   if (row.status !== "ok") return { status: 409, body: { error: row.status } };
   return { status: 200, body: claimView(row) };
+}
+
+/** Same words for every outcome (no oracle). */
+export const UNSUB_TEXT = "Done. Shoperks will not email this address again. You can still use any coupon you already have.";
+
+/**
+ * POST /unsubscribe?t=<token> (RFC 8058 one-click, and the unsubscribe.html button). Always 200 plain text: a valid
+ * token adds the contact hash to the suppression list; a tampered, unknown or rate-limited request changes nothing.
+ */
+export async function handleUnsubscribe(
+  rpc: Rpc, token: string | null, meta: RequestMeta = {}, secret?: string,
+): Promise<Result> {
+  const done: Result = { status: 200, text: UNSUB_TEXT };
+  try {
+    if (!(await withinLimits(rpc, [[meta.ipHash ? `unsub:ip:${meta.ipHash}` : null, RATE_LIMITS.unsubPerIp]]))) return done;
+    const hash = await verifyUnsubToken(secret, token);
+    if (hash) await rpc("fn_email_unsubscribe", { p_contact_hash: hash, p_reason: "unsubscribe" });
+  } catch (_e) { /* same answer */ }
+  return done;
 }

@@ -22,7 +22,38 @@ export function newPool(max = 10, extra: Partial<pg.PoolConfig> = {}): pg.Pool {
   return new pg.Pool({ ...PG_CONFIG, max, ...extra });
 }
 
+export const U2_DRAFT_DIR = join(SUPABASE_DIR, "migrations_v2_draft_u2");
+
+/** Sequence number of a migration file name: "20261128000017_u2_claim_consent.sql" -> 17. */
+export function migrationSeq(f: string): number {
+  const m = /(?:^|\/)\d{8}(\d{6})_/.exec(f);
+  return m ? Number(m[1]) : NaN;
+}
+const slug = (f: string) => f.replace(/^.*\//, "").replace(/^\d{14}_/, "");
+
+/**
+ * Final migrations in order, plus (WP18/19, Update 2 parallel work) any U2 DRAFT migration that has no final
+ * file yet and sorts below the newest final one. Example: 017 and 018 are final while 014 to 016 are still
+ * drafts owned by other work packages, so the drafts are applied in their place. A draft drops out as soon
+ * as a final file with the same sequence number or the same name exists. Drafts come back as paths relative
+ * to MIGRATIONS_DIR ("../migrations_v2_draft_u2/<file>"), so join(MIGRATIONS_DIR, f) works for every entry.
+ */
 export function migrationFiles(): string[] {
+  const finals = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
+  const maxFinal = Math.max(0, ...finals.map(migrationSeq).filter((n) => Number.isFinite(n)));
+  const finalSeqs = new Set(finals.map(migrationSeq));
+  const finalSlugs = new Set(finals.map(slug));
+  let drafts: string[] = [];
+  try {
+    drafts = readdirSync(U2_DRAFT_DIR).filter((f) => f.endsWith(".sql"))
+      .filter((f) => migrationSeq(f) < maxFinal && !finalSeqs.has(migrationSeq(f)) && !finalSlugs.has(slug(f)))
+      .map((f) => `../migrations_v2_draft_u2/${f}`);
+  } catch { /* no draft folder */ }
+  return [...finals, ...drafts].sort((a, b) => migrationSeq(a) - migrationSeq(b) || a.localeCompare(b));
+}
+
+/** Only the files in supabase/migrations/ (what a deploy would apply). */
+export function finalMigrationFiles(): string[] {
   return readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
 }
 
