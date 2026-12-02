@@ -4,8 +4,10 @@ import { useEffect, useState } from 'preact/hooks';
 
 export const BASE = '/app';
 export type Route = '/' | '/onboarding' | '/offers' | '/settings' | '/privacy' | '/help'
-  | '/my-offers' | '/my-offers/offer' | '/my-offers/brand'; // WP8
-const ROUTES: Route[] = ['/', '/onboarding', '/offers', '/settings', '/privacy', '/help', '/my-offers', '/my-offers/offer', '/my-offers/brand'];
+  | '/my-offers' | '/my-offers/offer' | '/my-offers/brand' // WP8
+  | '/my-offers/results'; // WP11
+const ROUTES: Route[] = ['/', '/onboarding', '/offers', '/settings', '/privacy', '/help', '/my-offers', '/my-offers/offer', '/my-offers/brand',
+  '/my-offers/results'];
 
 export function currentRoute(): Route {
   let p = location.pathname.startsWith(BASE) ? location.pathname.slice(BASE.length) : location.pathname;

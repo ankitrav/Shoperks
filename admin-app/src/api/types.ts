@@ -32,6 +32,19 @@ export interface Metrics {
   serves?: number;
   verifiedClaims?: number; // U2
   redemptions?: number; // U2
+  // Update 2, WP11 (supabase/functions/api/lib/metrics.ts). Advertiser-only fields are null in the host view.
+  reversals?: number;
+  redeemedGmv?: number;
+  shopClicks?: number;
+  autoApplyShare?: number | null;
+  attributedOrders?: number;
+  remindersSent?: number | null;
+  redeemedAfterReminder?: number | null;
+  redeemedAfterReminderRate?: number | null;
+  expiredClaims?: number | null;
+  expiredUnused?: number | null;
+  expiredUnusedRate?: number | null;
+  daysToRedeem?: number | null;
 }
 
 /** ASSUMPTION (optional): server-side banner health. If absent the UI derives it. */
@@ -88,10 +101,13 @@ export interface MetricsResponse {
 }
 
 export interface MetricsQuery {
-  role: 'host';
+  role: 'host' | 'advertiser';
   from: string; // YYYY-MM-DD
   to: string; // YYYY-MM-DD
-  groupBy: 'day' | 'brand';
+  /** deal = offer rows; host_category (advertiser only): kinds of stores, never store names. */
+  groupBy: 'day' | 'brand' | 'deal' | 'host_category';
+  /** One offer only (advertiser offer page). */
+  dealId?: string;
 }
 
 export interface AdminApi {

@@ -1,4 +1,7 @@
 // Home: banner health, setup progress, 4 numbers (U1), claims chart, top partner offers.
+// WP11: with Publish offers on, a view switch "On my store" / "My offers on other shops" (UX 4.1); the second view is
+// screens/AdvertiserHome.tsx.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../api';
 import type { Metrics, MetricsRow } from '../api/types';
@@ -9,6 +12,7 @@ import { navigate } from '../lib/router';
 import { toast, useApp } from '../store';
 import { AppLink, Badge, Banner, BrandMark, Button, Card, ExtLink, Page, Skel } from '../ui/kit';
 import { TermsCard } from '../ui/TermsCard';
+import { AdvertiserHome } from './AdvertiserHome';
 
 interface Data {
   totals: Metrics;
@@ -18,7 +22,31 @@ interface Data {
   at: Date;
 }
 
+type View = 'store' | 'offers';
+
 export function Home() {
+  const { boot } = useApp();
+  // Publish-offers-only merchants (Show offers setup not finished) land on their offers view.
+  const [view, setView] = useState<View>(boot.roles.advertiser && boot.onboarding.step < 3 ? 'offers' : 'store');
+  const switcher = boot.roles.advertiser ? <ViewSwitch view={view} onChange={setView} /> : null;
+  return view === 'offers' && boot.roles.advertiser ? <AdvertiserHome switcher={switcher} /> : <StoreHome switcher={switcher} />;
+}
+
+function ViewSwitch(props: { view: View; onChange: (v: View) => void }) {
+  const opts: [View, string][] = [['store', 'On my store'], ['offers', 'My offers on other shops']];
+  return (
+    <div class="viewswitch" role="group" aria-label="Show numbers for">
+      {opts.map(([v, label]) => (
+        <button key={v} type="button" class={'tab' + (props.view === v ? ' tab-on' : '')} aria-pressed={props.view === v ? 'true' : 'false'}
+          onClick={() => props.onChange(v)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StoreHome(props: { switcher: ComponentChildren }) {
   const { boot, setBoot } = useApp();
   const [range, setRange] = useState<RangeKey>('30');
   // Last 30 days renders instantly from the bootstrap summary (one request on first paint).
@@ -92,6 +120,7 @@ export function Home() {
 
   return (
     <Page title="Home" primary={primary}>
+      {props.switcher}
       {step < 3 && (
         <Card title={`Finish setup (${3 - step} ${3 - step === 1 ? 'step' : 'steps'} left)`} class="card-setup">
           <ol class="checklist">

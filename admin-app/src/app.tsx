@@ -15,6 +15,7 @@ import { Help } from './screens/Help';
 import { MyOffers } from './screens/MyOffers';
 import { OfferForm } from './screens/OfferForm';
 import { BrandForm } from './screens/BrandForm';
+import { OfferResults } from './screens/OfferResults';
 
 const NAV: { route: Route; label: string }[] = [
   { route: '/', label: 'Home' },
@@ -102,7 +103,7 @@ export function App() {
   }, [categories]);
 
   useEffect(() => {
-    document.title = `Shoperks: ${route === '/onboarding' ? 'Setup' : NAV.find((n) => n.route === route)?.label || (route === '/my-offers/offer' ? 'Offer' : route === '/my-offers/brand' ? 'Brand details' : route === '/privacy' ? 'What we share' : 'Help')}`;
+    document.title = `Shoperks: ${route === '/onboarding' ? 'Setup' : NAV.find((n) => n.route === route)?.label || (route === '/my-offers/offer' ? 'Offer' : route === '/my-offers/results' ? 'Offer results' : route === '/my-offers/brand' ? 'Brand details' : route === '/privacy' ? 'What we share' : 'Help')}`;
   }, [route]);
 
   if (error && !boot) {
@@ -147,6 +148,7 @@ export function App() {
     route === '/my-offers' ? <MyOffers /> :
     route === '/my-offers/offer' ? <OfferForm /> :
     route === '/my-offers/brand' ? <BrandForm /> :
+    route === '/my-offers/results' ? <OfferResults /> :
     route === '/settings' ? <Settings /> :
     route === '/privacy' ? <Privacy /> :
     route === '/help' ? <Help /> :

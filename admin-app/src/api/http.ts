@@ -50,5 +50,6 @@ export const httpApi: AdminApi = {
   brands: (filter: BrandFilter = 'all') => req('GET', `/host/brands?filter=${filter}`),
   setBrandRule: (brandId: string, rule: BrandRule) => req('PUT', `/host/brands/${encodeURIComponent(brandId)}`, { rule }),
   metrics: (q: MetricsQuery) =>
-    req('GET', `/metrics?role=${q.role}&from=${q.from}&to=${q.to}&groupBy=${q.groupBy}`),
+    req('GET', `/metrics?role=${q.role}&from=${q.from}&to=${q.to}&groupBy=${q.groupBy}` +
+      (q.dealId ? `&dealId=${encodeURIComponent(q.dealId)}` : '')),
 };
