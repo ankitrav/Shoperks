@@ -54,7 +54,9 @@ project ref from `.env.staging`.
 2. Rehearse sections 2 to 11 of this file against staging, in the same order, writing down how long each step takes and
    anything that differs. The staging versions of each command:
    - Vault and secrets: STAGING.md section 2 (`SHOPERKS_ENV=staging`, `EMAIL_PROVIDER=mock`, `EMAIL_ALLOWLIST` set).
-   - Migrations: `scripts/guard-prod.sh supabase db push` (linked to `STG`), 014 to 022 (013 is already there from the U1 setup).
+   - Migrations: `scripts/guard-prod.sh supabase db push` (linked to `STG`), 014 to 022 (013 is already there from the U1 setup,
+     possibly with the old seed: then set the flags off explicitly as in STAGING.md section 3 and check that only
+     `ranking_performance_terms` is on).
    - `t_legal_doc.sql`: SQL editor on `STG` (the draft texts are fine on staging).
    - Functions: `scripts/guard-prod.sh supabase functions deploy gdpr webhooks jobs admin --project-ref STG`, later `api`.
    - Vercel: `scripts/build-staging.sh`, then `VERCEL_ORG_ID=... VERCEL_PROJECT_ID=<staging> scripts/guard-prod.sh vercel deploy dist-staging --prod`.
@@ -112,7 +114,16 @@ Do: apply, in file order, in one session (`supabase db push`, or `apply_migratio
 
 Flags: migration 013 seeds every U2 behaviour flag OFF (review U2 L9); only `ranking_performance_terms` (the U1
 claim-rate term, unchanged behaviour; LEGAL_REVIEW L1 may turn it off) starts on. They are turned on one by one in
-section 11. No manual flag step is needed; the check below confirms it.
+section 11. On a fresh production project no manual flag step is needed; the check below confirms it (if it shows any
+other flag on, run `update t_feature_flag set enabled = (key = 'ranking_performance_terms'), updated_at = now();`).
+
+**Order (re-review R4): 022 is applied here, in step 4, together with 013 to 021, before api v7 (step 8).** Never deploy
+api v7 on a database without 022: v7 calls `fn_record_serves_v2` with `p_excluded`, `fn_host_order_state` and
+`fn_serve_release_link`, which only 022 creates. The other direction is safe: api v6 (live until step 8) keeps working on
+the schema after 022. 022 drops no function v6 or v7 calls (the old `fn_record_serves_v2` signature stays as a wrapper),
+`fn_offer_context` only gains keys, and `fn_claim_offer` gains refusals that v6 shows as an error (pinned by
+`review_u2_fixes.db.test.mjs` "R4", which runs a frozen copy of the v6 handlers on the final schema). If 022 is ever
+applied on its own while an api is live, run `notify pgrst, 'reload schema';` afterwards (CLAUDE.md lesson 5).
 
 Known effects while api `v6` is still live (until step 8): new jobs (`code_pool_refill`, `reconcile_orders`,
 `discount_link_probe`, `email_reminders`) are scheduled and call the U1 `jobs` function, which does not know them:
@@ -294,13 +305,15 @@ After a brand is approved, changes to its name, line, logo, website or categorie
 or image, do not go live: they wait in `t_brand_revision` and the live row keeps its approved values. While a category
 change waits, competitor rules use the old AND the new categories, so the brand can only be hidden more. The website must
 be on the advertiser's own store (its myshopify domain or its verified primary domain, with or without `www.`); any other
-address is refused (`website_not_own_domain`). New offers of an approved brand still go live at once (SCOPE_U2: only the
-first offer waits), so their copy is checked afterwards. Daily, in the SQL editor:
+address is refused (`website_not_own_domain`) when the website is changed (an unchanged legacy address can stay). A new
+offer of an approved brand goes live at once only when its title, description and image are copy Shoperks already
+approved for that brand; any other wording waits as `pending_review` (re-review R1: ending an offer and republishing it
+reworded cannot skip the review, and pause plus resume cannot either). Daily, in the SQL editor:
 ```sql
 select * from fn_review_queue();                       -- kind: brand_first_review | brand_revision | offer_revision | new_offer_copy
 select fn_advertiser_review(<brand_id>, true|false);   -- first review of a brand (unchanged)
 select fn_review_revision(<item_id>, true|false, 'note');  -- apply or reject a held change (item_id from the queue)
-select fn_review_offer(<deal_id>, true|false);         -- new offer copy: ok, or pause the offer
+select fn_review_offer(<deal_id>, true|false);         -- new offer copy: ok (goes live), or pause the offer
 ```
 Check before approving a category change: does the brand really sell that now (its own store)? A brand that tries to
 leave its real category to reach competitors' stores: reject, and consider `fn_advertiser_review(<brand_id>, false)`.

@@ -11,15 +11,15 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-12-03, branch `v2/integration` after the Update 2 review fixes, migration 022;
+Last run (2026-12-03, branch `v2/integration` after the Update 2 review and re-review fixes, migration 022;
 ports via env: PGPORT=5500 E2E_PGPORT=5501 CHECK_PORT=4300 E2E_PORT=4301):
 
 ```
   backend    PASS  227/227    (+1: code pool owner check of "taken" codes, review U2 L2; flag seeds all off, L9)
-  api        PASS  307/307    (+19 review_u2.db (the reviewer's attack tests, moved from docs/v2/review/tests, none todo);
-                               +20 review_u2_fixes.db; +8 review_u2_fixes (pure))
+  api        PASS  311/311    (+19 review_u2.db (the reviewer's attack tests, moved from docs/v2/review/tests, none todo);
+                               +24 review_u2_fixes.db (incl. re-review R1, R2, R4 with a frozen api v6, R5); +8 pure)
   extension  PASS  43/43
-  ui         PASS  117/117 screens, typecheck ok, JS 32.4 KB gzip
+  ui         PASS  117/117 screens, typecheck ok, JS 32.5 KB gzip
   e2e        PASS  18/18 flows   (the e2e server turns the U2 flags on, as after ROLLOUT_U2 step 11)
 ALL SUITES PASSED
 ```

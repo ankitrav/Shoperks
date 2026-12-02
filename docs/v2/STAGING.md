@@ -65,7 +65,17 @@ select vault.create_secret('https://STG.supabase.co/functions/v1/', 'functions_b
 ```
 
 ## 3. Database on staging
-Apply, in order, on the **staging** project only: the v1 schema (from a schema-only dump of production, or `supabase/tests/sql/01_v1_schema.sql` if a dump is not wanted), then `supabase/migrations/` 001 to 013 (013 is final since WP15), then (for U2) `supabase/migrations/` 014 to 021 (final since the wave 3 integration). No migration contains a project ref any more: the job URLs come from the Vault secret `functions_base` at run time (007 and 013), and a job sends nothing while that secret is missing.
+Apply, in order, on the **staging** project only: the v1 schema (from a schema-only dump of production, or `supabase/tests/sql/01_v1_schema.sql` if a dump is not wanted), then `supabase/migrations/` 001 to 013 (013 is final since WP15), then (for U2) `supabase/migrations/` 014 to 022 (021 final since the wave 3 integration, 022 holds the review fixes).
+
+**U2 feature flags off on staging (re-review R3).** A staging project that applied 013 before its seed was changed
+still has some U2 flags on (013 inserts with `on conflict do nothing`, so re-applying it does not reset them). Right
+after the U2 migrations, set every U2 flag off explicitly and check it; `ROLLOUT_U2.md` section 11 turns them on one by
+one:
+```sql
+update t_feature_flag set enabled = (key = 'ranking_performance_terms'), updated_at = now();
+select key, enabled from t_feature_flag order by key;   -- only ranking_performance_terms is true
+```
+ No migration contains a project ref any more: the job URLs come from the Vault secret `functions_base` at run time (007 and 013), and a job sends nothing while that secret is missing.
 Seed: two test brands linked to store B with categories that do not clash with store A, plus one legacy shared-code brand (to test U1 behaviour). Never copy production rows (they contain a buyer email).
 Command form, always through the guard (4.8). `supabase db push` has no `--project-ref`; it uses the linked project or `--db-url`, and the guard checks either:
 ```
@@ -147,7 +157,7 @@ As built, it also allow-lists per CLI from `.env.staging` (and refuses all three
 4. `scripts/guard-prod.sh supabase functions deploy api gdpr webhooks jobs admin --project-ref STG`; `VERCEL_ORG_ID=... VERCEL_PROJECT_ID=... scripts/guard-prod.sh vercel deploy dist-staging --prod`.
 5. `cd shopify-app && npm run deploy:staging` (Node 22.8+); install "Shoperks Dev" on store A; add the block on the Thank You page.
 6. Run 6.1 and 6.2 (U1). Record in `docs/v2/SPIKES.md`.
-7. Switch the dev toml to profile U2, apply 014 to 022 on `STG`, deploy U2 functions and build, install on store B too, run 6.3 and 6.4. Follow the order of `ROLLOUT_U2.md` (its section 1 is this rehearsal).
+7. Switch the dev toml to profile U2, apply 014 to 022 on `STG`, set the U2 flags off (section 3), deploy U2 functions and build, install on store B too, run 6.3 and 6.4. Follow the order of `ROLLOUT_U2.md` (its section 1 is this rehearsal).
 
 ## 6. Checklists (record yes/no and evidence in `docs/v2/SPIKES.md`)
 

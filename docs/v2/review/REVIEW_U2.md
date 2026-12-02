@@ -287,3 +287,13 @@ These match TESTING.md. After the run I queried the test DB. No function in `pub
 1. R2 / H2: U2-1 to U2-8 pass on staging, with the raw ids side by side, and no `host_order_mismatch` lines.
 2. R8 / M6: the positioning checklist is done, and the U1 5.6.3 outcome is known before U2 is submitted.
 3. Founder review routine (`fn_review_queue()`) in place before 11.1.
+
+### Re-review items: fix status (fixer, 2026-12-03)
+
+| # | Status | Fix |
+|---|---|---|
+| R1 | Fixed | `fn_advertiser_offer_create` (022): a new offer of an approved brand is live only when its title, description and image equal copy already reviewed for that brand (`copy_reviewed_at`); otherwise `pending_review` until `fn_review_offer(id, true)` (which now also puts it live) or `fn_advertiser_review`. `fn_advertiser_offer_action` resume goes live only with reviewed copy. Tests: `review_u2_fixes.db` "R1", `admin_advertiser.test.ts`, `u2_integration.test.ts`. |
+| R2 | Fixed | `selectOffers`: when only stored link serves are left, the best-ranked becomes a claimable coupon, released in SQL (`fn_serve_release_link`: arm coupon, `lift_excluded`), counted in neither arm; `/claim` releases it the same way. Tests: "R2" (DB) and the pure arm tests. |
+| R3 | Fixed | STAGING 3 lists 014 to 022 and sets every U2 flag off explicitly with a check; ROLLOUT 1 and 4 say the same. |
+| R4 | Fixed | 022 keeps the 4-argument `fn_record_serves_v2` (wrapper) and the 5-argument one has no default, so nothing a running api calls is dropped. ROLLOUT 4 states 022 goes in step 4, before api v7. A frozen copy of the v6 handlers (`api/test/fixtures/api_v6/`) runs ingest, offers, claim and reveal on the final schema, and gets no unique code for an unverified order. |
+| R5 | Fixed | `fn_advertiser_brand_put` checks the website only when it changes (not equal to the live or pending value); a changed off-domain address still gets `website_not_own_domain` with the "Use your own store address" message. Test "R5". |
