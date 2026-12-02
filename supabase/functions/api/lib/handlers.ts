@@ -269,6 +269,8 @@ export async function handleOffers(rpc: Rpc, params: URLSearchParams): Promise<R
       p_host_shop_id: sel.hostShopId,
       p_deal_ids: sel.offers.map((o) => o.dealId),
       p_arms: sel.offers.map((o) => o.mode),
+      // Review U2 M2: serves kept out of the lift test so the order still has an offer to claim.
+      p_excluded: sel.offers.map((o) => (sel.liftExcluded ?? []).includes(o.dealId)),
     });
     applyServeArms(sel.offers, rows);
   }
@@ -458,6 +460,8 @@ export async function handleClaim(
   if (row.status === "pid_required") return { status: 400, body: { error: "pid_required" } };
   if (row.status === "consent_version_unknown") return { status: 400, body: { error: "consent_version_unknown" } };
   if (row.status === "order_unverified") return { status: 409, body: { error: "order_unverified", retryAfter: ORDER_RETRY_AFTER } };
+  // Review U2 M3: the host order was cancelled, voided, fully refunded or is too old: final, no retry.
+  if (row.status === "order_cancelled") return { status: 409, body: { error: "not_available" } };
   if (row.status === "already_claimed") return { status: 409, body: { error: "already_claimed", claimed: claimView(row) } };
   // Same contact already holds this deal from an earlier order: their code again, this order stays unclaimed.
   if (row.status === "already_have") return { status: 409, body: { error: "already_have", claimed: claimView(row) } };

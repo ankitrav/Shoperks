@@ -65,6 +65,9 @@ export interface Candidate {
     advertiserInstalled: boolean; // advertiser shop exists and is not uninstalled (true when shopId is null)
     budgetOk: boolean; // U3 spend cap; always true before U3
     learningConsent?: boolean; // U2: active advertiser_learning_consent (014); read only by redeemTerm()
+    // Review U2 H1 (022): live categories plus those of a category change waiting for review. Competitor rules
+    // (blocked category, same category, tier) use these, so a pending change can only hide a brand more.
+    competitorCategories?: string[];
   };
   stats: DealStats;
 }
@@ -83,7 +86,7 @@ export interface OfferContext {
   settings: HostSettings | null;
   blockedCategories: string[];
   rules: Record<string, Rule>;
-  hostOrder: { totalPrice: number; currency: string; verified?: boolean } | null;
+  hostOrder: { totalPrice: number; currency: string; verified?: boolean; state?: "verified" | "cancelled" | "stale" } | null;
   // U2 targeting input (fn_host_context_u2). All optional: missing = defaults below.
   affinity?: Record<string, number>; // brand_category -> max weight over the host's categories (t_category_affinity)
   config?: Partial<Record<"ranking" | "price_band" | "validity", Record<string, unknown>>>; // t_targeting_config
@@ -142,6 +145,8 @@ export interface SelectionResult {
   excluded: Record<string, string>;
   // debug/diagnostics: every eligible deal in rank order with its tier, score and factors
   ranking: { dealId: number; brandId: number; tier: 0 | 1; score: number; factors: ScoreFactors }[];
+  /** Review U2 M2: offers of this order kept out of the lift test (shown as coupons, not counted in either arm). */
+  liftExcluded?: number[];
 }
 
 export const DEFAULT_SETTINGS: HostSettings = {
@@ -342,7 +347,7 @@ export function evaluateDeal(
   if (!Number.isFinite(until) || until - now < t.validity.minDaysLeftToServe * DAY_MS) return no("valid_till_soon");
   // 5. Price band
   if (priceBandFit(d, ctx, t).hide) return no("price_band");
-  return { reason: null, tier: intersects(b.categories, host.categories) ? 1 : 0 };
+  return { reason: null, tier: intersects(competitorCategories(b), host.categories) ? 1 : 0 };
 }
 
 /**
@@ -464,6 +469,39 @@ export function armFor(ctx: OfferContext, d: Candidate, t: Targeting = targeting
   return storedArm(ctx, d.dealId) ?? assignArm(ctx.order?.pid ?? "", d, t);
 }
 
+/**
+ * Arms for the offers one order is shown, in rank order (review U2 M2). The banner promises one offer to claim, so the
+ * lift test may never leave an order with nothing claimable:
+ *   - a stored arm always wins (an order never switches arm);
+ *   - if the order has an offer that is surely a coupon (not in the test, or stored as coupon), every other offer
+ *     follows its own assignment;
+ *   - otherwise the best-ranked offer that is in the test is shown as a coupon and marked excluded (counted in
+ *     neither arm by fn_lift_counts); the others follow their own assignment.
+ * Whether an offer is in the test depends on the offers' test settings and ranks only, never on any lift bucket, so
+ * among included serves the arm is exactly the deal's own randomised assignment (control share unchanged). A lone
+ * offer is therefore never in the test.
+ */
+export function orderArms(
+  ctx: Pick<OfferContext, "serveArms" | "order">, deals: Candidate[], t: Targeting,
+): { arms: Map<number, Arm>; excluded: Set<number> } {
+  const pid = ctx.order?.pid ?? "";
+  const arms = new Map<number, Arm>();
+  const excluded = new Set<number>();
+  const inTest = (d: Candidate) => t.flags.liftTest && d.liftTest === true && liftControlBp(d) > 0;
+  const stored = deals.map((d) => storedArm(ctx, d.dealId));
+  const sureCoupon = deals.some((d, i) => stored[i] === "coupon" || (!stored[i] && !inTest(d)));
+  const anchor = sureCoupon ? -1 : deals.findIndex((d, i) => !stored[i] && inTest(d));
+  deals.forEach((d, i) => {
+    if (stored[i]) arms.set(d.dealId, stored[i]!);
+    else if (!inTest(d)) arms.set(d.dealId, "coupon");
+    else if (i === anchor) {
+      arms.set(d.dealId, "coupon");
+      excluded.add(d.dealId);
+    } else arms.set(d.dealId, assignArm(pid, d, t));
+  });
+  return { arms, excluded };
+}
+
 /** Buyer interests (Update 3, flag buyer_personalisation). Always 1 in U2. */
 export function interestFactor(_d: Candidate, _ctx: OfferContext, _t: Targeting): number {
   return 1;
@@ -474,8 +512,15 @@ export function interestFactor(_d: Candidate, _ctx: OfferContext, _t: Targeting)
  * competitor rule, uncategorised). Used by evaluateDeal (buyers) and hostBrandList (merchant),
  * so the dashboard and /offers can never disagree.
  */
+/** Categories the competitor rules use: live plus pending (022), never fewer than the live ones. */
+export function competitorCategories(b: Pick<Candidate["brand"], "categories" | "competitorCategories">): string[] {
+  const live = b.categories ?? [];
+  const pending = Array.isArray(b.competitorCategories) ? b.competitorCategories : [];
+  return pending.length ? [...new Set([...live, ...pending])] : live;
+}
+
 export function brandRuleReason(
-  b: Pick<Candidate["brand"], "id" | "categories">,
+  b: Pick<Candidate["brand"], "id" | "categories" | "competitorCategories">,
   ctx: Pick<OfferContext, "rules" | "blockedCategories" | "host">,
   settings: HostSettings,
 ): null | "blocked_brand" | "not_approved" | "blocked_category" | "same_category" | "uncategorised" {
@@ -485,8 +530,10 @@ export function brandRuleReason(
   // Before the overlap checks: a list with a NULL or non-string element can never "intersect", so it
   // would otherwise slip past the competitor rule (review M1).
   if (!hasValidCategories(b.categories)) return "uncategorised";
-  if (intersects(b.categories, ctx.blockedCategories)) return "blocked_category";
-  if (intersects(b.categories, ctx.host?.categories) && !settings.allowSameCategory) return "same_category";
+  const cats = competitorCategories(b);
+  if (!hasValidCategories(cats)) return "uncategorised";
+  if (intersects(cats, ctx.blockedCategories)) return "blocked_category";
+  if (intersects(cats, ctx.host?.categories) && !settings.allowSameCategory) return "same_category";
   return null;
 }
 
@@ -577,16 +624,18 @@ export function selectOffers(ctx: OfferContext, _opts: ScoreOptions = U1_SCORE, 
   );
   const seenBrands = new Set<number>();
   const take = Math.min(settings.maxOffers, limit && limit > 0 ? limit : 12);
-  const offers: OfferOut[] = [];
+  const chosen: Candidate[] = [];
   for (const r of ranked) {
     if (seenBrands.has(r.d.brandId)) {
       excluded[String(r.d.dealId)] = "brand_dedupe";
       continue;
     }
     seenBrands.add(r.d.brandId);
-    if (offers.length < take) offers.push(toOut(r.d, armFor(ctx, r.d, t)));
+    if (chosen.length < take) chosen.push(r.d);
     else excluded[String(r.d.dealId)] = "max_offers";
   }
+  const { arms, excluded: liftExcluded } = orderArms(ctx, chosen, t);
+  const offers = chosen.map((d) => toOut(d, arms.get(d.dealId) ?? "coupon"));
   return {
     reason: offers.length ? null : "no_eligible",
     hostShopId: ctx.host.id,
@@ -594,6 +643,7 @@ export function selectOffers(ctx: OfferContext, _opts: ScoreOptions = U1_SCORE, 
     claimed: publicClaimed(ctx.claimed),
     excluded,
     ranking: ranked.map((r) => ({ dealId: r.d.dealId, brandId: r.d.brandId, tier: r.tier, score: r.score, factors: r.factors })),
+    liftExcluded: [...liftExcluded],
   };
 }
 
@@ -609,8 +659,10 @@ export function isDealClaimable(ctx: OfferContext, dealId: number): { ok: boolea
   const { reason } = evaluateDeal(d, ctx, settings, t);
   if (reason) return { ok: false, reason };
   // Lift test link arm (SCOPE_U2 7.3): never claimable, also when the claim arrives before /offers stored the
-  // arm (the assignment is deterministic, so the claim sees the arm the serve would get).
-  if (armFor(ctx, d, t) === "link") return { ok: false, reason: "lift_link" };
+  // arm (the assignment is deterministic, so the claim sees the arm the serve would get: the order's arms as
+  // selectOffers gives them, review U2 M2; a deal outside the offered set falls back to its own assignment).
+  const arm = storedArm(ctx, d.dealId) ?? selectOffers(ctx).offers.find((o) => o.dealId === dealId)?.mode ?? armFor(ctx, d, t);
+  if (arm === "link") return { ok: false, reason: "lift_link" };
   return { ok: true, reason: null };
 }
 
@@ -704,7 +756,7 @@ export function hostBrandList(input: HostBrandContext): HostBrandView[] {
       logo: b.logo || null,
       tagline: b.tagline ?? "",
       categories: b.categories ?? [],
-      sameCategory: intersects(b.categories, host.categories),
+      sameCategory: intersects(competitorCategories(b), host.categories),
       rule,
       visible: eligible,
       ...(reason ? { reason } : {}),
