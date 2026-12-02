@@ -67,3 +67,28 @@ Nothing deployed, no Shopify, email, Supabase or Vercel call. Builder notes: `CH
   columns (016) but the rollup does not fill them yet. `/metrics?role=advertiser` still answers 403.
 - Open (not wave 2): `/host/brands` shows `host_unverifiable` as `no_live_offer` (a dedicated reason would change the
   admin contract); `fn_shop_redact` keeps `t_legal_acceptance` rows (WP24).
+
+## 6. Wave 3 (WP11, WP20/21), merged 2026-12-02
+
+Merged in this order with `--no-ff`: `v2/wp11`, then `v2/wp20-21`. Builder notes: `CHANGES_wp11.md`, `CHANGES_wp20-21.md`.
+
+| Item | Resolution |
+|---|---|
+| Two migrations numbered 020 | WP11 keeps `20261128000020_u2_advertiser_analytics.sql`. WP21's file is now `20261128000021_u2_lift_report.sql` (header, `TARGETING.md` 8, `CHANGES_wp20-21.md`, the `admin_advertiser` function-count comment). They touch different functions (020: rollup, `fn_metrics_rows_v2`, `fn_redeem_days`, `fn_metrics_advertiser_on`, `fn_internal_metrics`; 021: `fn_advertiser_lift`), so the order between them does not matter. `migrations.test.ts` requires 013..021 and pins 020 and 021 by name; the whole set applies on the v1 schema and re-applies as a no-op. |
+| Two lift reports | WP21's card (`ui/LiftReport.tsx`) renders only inside WP11's `LiftReportSlot` on the offer results page: the slot body was replaced, its props and `#lift-report[data-slot="lift-report"]` wrapper are unchanged, and nothing renders when `offer.liftTest` is false. The report now asks for the page's date range (`advApi.lift(id, {from, to})` -> `?from&to`). The duplicate card on `OfferForm.tsx` is gone. |
+| `admin-app/check.mjs` conflict | WP11 screens kept (74 now expects "What your coupon adds"); WP21's screens moved to the results page as `u2/78`, `u2/79`; new `u2/80` asserts the edit form has no report. |
+| `portal-site/app` | rebuilt from `admin-app`: 32.1 KB gzip (budget 60 KB). |
+| e2e flow 18 | the results page shows the real lift report ("Not enough data yet", exactly one `#lift-report`). |
+
+**Metrics vs lift report.** Same definitions: a serve is one `t_offer_serve` row (the lift splits it by arm), a claim is a
+`t_coupon_allocation` on a served order (never on a link-arm serve), and only confirmed orders count (reversed and pending never).
+New test `api/test/metrics_lift_consistency.db.test.mjs` (7) runs `/metrics?role=advertiser` and the real lift route on one
+fixture: serves = coupon + link serves, claims equal, `attributedOrders` = lift `ordersAny`, code redemptions = confirmed
+code-matched attributed orders, and a later refund moves both sides by one. Two differences are on purpose and pinned:
+metrics put facts on their own UTC day while the lift is a serve cohort (they differ only at a range edge), and the lift counts
+converting serves (0 or 1 per serve, for the proportion) while metrics count every attributed order. WP20's note holds: the
+rollup still counts `redemptions` as confirmed `t_redemption` rows per deal, so `stats.redemptions90d` is unchanged.
+
+Rollout: `ROLLOUT_U2.md` (staging rehearsal first; Vault, migrations 013 to 021 with flags reset, `t_legal_doc.sql`, functions,
+Vercel, api v7, app deploy with the U2 scopes and webhooks, block re-added, then unique codes, targeting, lift test,
+advertiser learning and expiry reminders one at a time).

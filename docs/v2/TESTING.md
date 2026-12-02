@@ -1,4 +1,4 @@
-# Shoperks v2 testing (Update 1 and Update 2 wave 2, integration)
+# Shoperks v2 testing (Update 1 and Update 2 through wave 3, integration)
 
 Everything here is local. No command talks to Supabase (project `uaokecumrzewyrtxzxov`), Shopify, Vercel or the dev store.
 The staging scripts are tested in dry-run mode only (`GUARD_DRY_RUN=1`); no Shopify, Supabase or Vercel CLI is executed.
@@ -11,18 +11,18 @@ SKIP=e2e,ui scripts/test-all.sh     # skip suites: backend, api, extension, ui, 
 UPDATE_SHOTS=1 scripts/test-all.sh  # also refresh the committed screenshots (docs/v2/ui, docs/v2/e2e)
 ```
 
-Last run (2026-12-02, branch `v2/wp11`: wave 2 + WP11 advertiser analytics;
-ports via env: PGPORT=5460 E2E_PGPORT=5461 CHECK_PORT=4260 E2E_PORT=4261):
+Last run (2026-12-02, branch `v2/integration` after wave 3 of Update 2: WP11 and WP20/21 merged;
+ports via env: PGPORT=5480 E2E_PGPORT=5481 CHECK_PORT=4280 E2E_PORT=4281):
 
 ```
-  backend    PASS  226/226    (+2 admin_metrics_advertiser)
-  api        PASS  219/219    (+15 advertiser_metrics.db, +2 metrics unit)
+  backend    PASS  226/226    (migrations.test.ts now requires 013..021)
+  api        PASS  260/260    (+34 WP20/21: lift, lift_learning.db, targeting cases 28/29; +7 metrics_lift_consistency.db)
   extension  PASS  43/43
-  ui         PASS  111/111 screens, typecheck ok, JS 31.2 KB gzip   (+16: 8 WP11 screens x 2 viewports)
-  e2e        PASS  18/18 flows   (10 Update 1 + 8 Update 2)
+  ui         PASS  117/117 screens, typecheck ok, JS 32.1 KB gzip   (+6: lift report on the results page x 2 viewports)
+  e2e        PASS  18/18 flows   (10 Update 1 + 8 Update 2; flow 18 also checks the lift report)
 ALL SUITES PASSED
 ```
-WP11 details: `CHANGES_wp11.md`.
+Wave 3 details: `CHANGES_wp11.md`, `CHANGES_wp20-21.md`, `CHANGES_u2_integration.md` section 6. Rollout: `ROLLOUT_U2.md`.
 `admin-app/check.mjs` takes `CHECK_PORT` (default 4173) so parallel worktrees do not clash.
 
 Update 2 coverage by builder (details in each `CHANGES_*.md`): WP8 `admin_advertiser.test.ts`, `unit/advertiser.test.ts`;
@@ -31,7 +31,11 @@ built from recorded response shapes: `supabase/tests/fixtures/shopify/`, `supaba
 `targeting.test.mjs` (SCOPE_U2 4.5 cases 17 to 33) and `affinity.db.test.mjs`; WP18/19 `claim_v2.db`,
 `email_reminders.db`, `portal_v2`, `unit/u2_portal_email`, `e2e/portal-check.mjs`; integration
 `db/u2_integration.test.ts` (WP8 end/replace -> WP9 job voids and deletes codes, cohort in the offer JSON, defaults).
-Migrations are checked by sequence number (001..008, 010..019, no gap), applied in order on the v1 schema and re-applied.
+WP11 `advertiser_metrics.db`, `db/admin_metrics_advertiser`; WP20/21 `lift.test.mjs`, `lift_learning.db`; wave 3 integration
+`metrics_lift_consistency.db` (advertiser metrics and the lift report agree on one fixture: serves, claims, confirmed orders,
+a later refund; the two intended differences, range edge and repeat order, are pinned).
+Migrations are checked by sequence number (001..008, 010..021, no gap; 020 advertiser analytics, 021 lift report), applied in
+order on the v1 schema and re-applied (every file twice).
 
 e2e Update 2 flows (`e2e/flows.mjs`, real handlers on Node, fake Shopify, mock email): advertiser turns on Publish offers
 (terms and learning consent stored with version, text hash in `t_legal_doc`), allows discount codes, saves the brand
