@@ -1,5 +1,6 @@
 // Playwright flows for the local e2e (started by e2e/run.sh). Each flow drives the real production SPA
 // against the real admin handler, then checks that /offers for a fresh test order reflects the change.
+import { createHmac } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -11,6 +12,9 @@ const PW = process.env.PLAYWRIGHT_PATH || (existsSync('/opt/node-tools/node_modu
 const { chromium } = require(PW);
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:4180';
 const SHOP = 'e2e-glow-skin.myshopify.com';
+const HOST2 = 'e2e-host-two.myshopify.com';
+const CONSENT = '2026-12-01';
+const WEBHOOK_SECRET = 'test-client-secret-not-real'; // FAKE_SECRET in supabase/tests/lib/fixtures.ts (test only)
 const SHOTS = process.env.E2E_SHOTS_DIR || join(here, '../docs/v2/e2e/screenshots');
 mkdirSync(SHOTS, { recursive: true });
 
@@ -34,7 +38,10 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, d
 // Fake App Bridge: the real script is on Shopify's CDN. The stub only provides idToken(), backed by a test
 // endpoint that signs a short-lived ID token for the e2e shop with the test secret.
 await ctx.route(/^https:\/\/cdn\.shopify\.com\/shopifycloud\/app-bridge\.js/, (r) =>
-  r.fulfill({ status: 200, contentType: 'text/javascript', body: "window.shopify={idToken:()=>fetch('/__e2e/token').then(r=>r.text())};" }));
+  r.fulfill({ status: 200, contentType: 'text/javascript', body:
+    "window.shopify={idToken:()=>fetch('/__e2e/token').then(r=>r.text())," +
+    // Update 2: Shopify's optional-scope prompt; the merchant approves and the fake token exchange then grants it.
+    "scopes:{request:()=>fetch('/__e2e/grant-discounts').then(()=>({result:'granted-all'}))}};" }));
 await ctx.route(/^https:\/\/admin\.shopify\.com\//, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'checkout editor (stub)' }));
 const page = await ctx.newPage();
 const errors = [];
@@ -160,6 +167,168 @@ await flow('home: numbers from the rollup after a real order (impression, portal
   await see('Top partner offers');
   await page.getByText(offers.offers[0].brand.name).first().waitFor();
   await shot('09-home-with-numbers');
+});
+
+// ------------------------------------------------------------------------------------------------ Update 2 flows
+const post = (path, body) => fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const getJson = (path) => fetch(`${BASE}${path}`).then((r) => r.json());
+const qry = (name, a) => getJson(`/__e2e/q/${name}?a=${encodeURIComponent(a)}`);
+async function webhook(topic, shop, body) {
+  const raw = JSON.stringify(body);
+  const r = await fetch(`${BASE}/api/webhooks`, { method: 'POST', body: raw, headers: {
+    'Content-Type': 'application/json', 'X-Shopify-Topic': topic, 'X-Shopify-Shop-Domain': shop,
+    'X-Shopify-Webhook-Id': `e2e-${topic}-${body.id}-${Math.random()}`,
+    'X-Shopify-Hmac-SHA256': createHmac('sha256', WEBHOOK_SECRET).update(raw).digest('base64') } });
+  expectEq(r.status, 200, `webhook ${topic}`);
+}
+const orderBody = (id, o = {}) => ({ id, admin_graphql_api_id: `gid://shopify/Order/${id}`, created_at: new Date().toISOString(),
+  currency: 'INR', total_price: '1499.00', current_total_price: '1499.00', financial_status: 'paid', cancelled_at: null,
+  discount_codes: [], landing_site: '/', ...o });
+let host2Seq = 7_100_000_000;
+async function host2Order(amount = 1499) {
+  const id = ++host2Seq;
+  const ing = await post('/api/ingest', { storeType: 'shopify', shopDomain: HOST2, orderIdentifier: String(id), amount, currency: 'INR' }).then((r) => r.json());
+  return { id, pid: ing.pid };
+}
+const claimBody = (pid, dealId, email, extra = {}) => ({ pid, dealId, email, name: 'E2E', consent: true, consentVersion: CONSENT, ...extra });
+let glowDealId = null;
+let buyer = null; // { pid, code, shopUrl, token }
+
+await flow('U2 advertiser: turn on Publish offers (terms + learning consent), allow discount codes, brand, first offer', async () => {
+  await page.goto(`${BASE}/app/my-offers`);
+  await see('Publish your offers on other shops');
+  await page.locator('#acc-terms').check();
+  await page.locator('#acc-learning').check();
+  await page.getByRole('button', { name: 'Turn on Publish offers' }).click();
+  await see('One more step: allow discount codes');
+  await page.getByRole('button', { name: 'Allow discount codes' }).click();
+  await see('Brand details');
+  const acc = await qry('acceptances', SHOP);
+  expectEq(acc.map((a) => [a.doc, a.version, /^[0-9]+$/.test(a.accepted_by), a.revoked_at, /^[0-9a-f]{64}$/.test(a.text_sha256)]),
+    [['advertiser_learning_consent', CONSENT, true, null, true], ['advertiser_terms', CONSENT, true, null, true]], 'acceptances (version + text hash)');
+  await page.locator('#b-name').fill('Glow Skin Co');
+  await page.locator('#b-website').fill(`https://glow-skin.example`);
+  const skincare = page.getByRole('button', { name: /Skincare/ }).first();
+  if ((await skincare.getAttribute('aria-pressed')) !== 'true') await skincare.click();
+  await page.getByRole('button', { name: 'Save brand' }).click();
+  await see('Create offer');
+  expectEq((await state()).probes, 1, 'discount link probed right after the brand was saved');
+  await page.getByRole('button', { name: 'Create offer' }).first().click();
+  await see('Create offer');
+  await page.locator('#f-value').fill('15');
+  await page.getByRole('button', { name: 'Publish offer' }).click();
+  await see('Shoperks checks your first offer');
+  await shot('20-u2-offer-pending-review');
+  const offers = await page.evaluate(async () => (await fetch('/api/admin/advertiser/offers', { headers: { Authorization: 'Bearer ' + (await window.shopify.idToken()) } })).json());
+  expectEq(offers.map((o) => [o.status, o.discountValue, o.validityDays, o.liftTest]), [['pending_review', 15, 21, true]], 'offer defaults');
+  glowDealId = Number(offers[0].id);
+  // Shoperks approves the brand; the code pool job creates the cohort discount and imports codes on the fake store.
+  await getJson('/__e2e/approve');
+  for (let i = 0; i < 2; i++) await getJson('/__e2e/job/code_pool_refill');
+  const s = await state();
+  if (!s.discountCalls.includes('ShoperksCohortDiscount') || !s.discountCalls.includes('ShoperksBulkAdd')) throw new Error(`discount calls ${s.discountCalls}`);
+  await page.reload();
+  await see('Live');
+  await shot('21-u2-offer-live');
+});
+
+await flow('U2 host order verified by webhook: claim waits (order_unverified) until orders/create arrives', async () => {
+  const o = await host2Order();
+  const offers = await getJson(`/api/offers?pid=${encodeURIComponent(o.pid)}`);
+  const glow = offers.offers.find((x) => x.dealId === glowDealId);
+  if (!glow) throw new Error(`Glow offer not served on host two: ${offers.offers.map((x) => x.brand.name)}`);
+  expectEq([glow.mode, glow.validityDays, glow.discount.type, glow.discount.value], ['coupon', 21, 'percentage', 15], 'v2 offer shape');
+  expectEq((await qry('serves', o.pid)).every((r) => r.token_ok && r.arm === 'coupon'), true, 'serves carry ref tokens (fn_record_serves_v2)');
+  const early = await post('/api/claim', claimBody(o.pid, glowDealId, 'buyer.one@example.com'));
+  expectEq([early.status, (await early.json()).error], [409, 'order_unverified'], 'claim before the webhook');
+  await webhook('orders/create', HOST2, orderBody(o.id));
+  expectEq((await qry('host_order', o.pid)).length, 1, 'host order stored by the webhook');
+  buyer = { ...o };
+});
+
+await flow('U2 buyer claims a unique code: auto-apply link with code and token, consent version and hash stored', async () => {
+  const r = await post('/api/claim', claimBody(buyer.pid, glowDealId, 'buyer.one@example.com'));
+  const b = await r.json();
+  expectEq(r.status, 200, 'claim');
+  if (!/^[A-Z0-9-]{6,}$/.test(b.code ?? '')) throw new Error(`unique code ${b.code}`);
+  expectEq(b.linkMode, 'auto', 'auto-apply link mode');
+  const m = /^https:\/\/glow-skin\.example\/discount\/([^?]+)\?redirect=%2F%3Fsp%3D([0-9a-f]{16})$/.exec(b.shopUrl ?? '');
+  if (!m || decodeURIComponent(m[1]) !== b.code) throw new Error(`auto-apply link ${b.shopUrl}`);
+  const [a] = await qry('claim', buyer.pid);
+  expectEq([a.status, a.consent_version, /^[0-9a-f]{64}$/.test(a.consent_sha256), !!a.verified_at, a.ref_token], ['claimed', CONSENT, true, true, m[2]], 'stored claim');
+  if (Date.parse(b.expiresAt) < Date.now() + 21 * 86400e3) throw new Error(`expiry ${b.expiresAt} is less than 21 days away`);
+  buyer = { ...buyer, code: b.code, token: m[2] };
+});
+
+await flow('U2 advertiser order with that code arrives by webhook: redemption confirmed, attributed by token and code', async () => {
+  buyer.advOrder = 7_200_000_001;
+  await webhook('orders/create', SHOP, orderBody(buyer.advOrder, { total_price: '2400.00', current_total_price: '2400.00',
+    discount_codes: [{ code: buyer.code.toLowerCase(), amount: '360.00', type: 'percentage' }], landing_site: `/?sp=${buyer.token}&utm_source=x` }));
+  expectEq((await qry('redemption', buyer.advOrder)).map((r) => r.status), ['confirmed'], 'redemption');
+  expectEq((await qry('attributed', buyer.advOrder)).map((r) => [r.status, r.matched_by, r.arm]), [['confirmed', 'token_and_code', 'coupon']], 'attributed order');
+  expectEq((await qry('claim', buyer.pid))[0].status, 'redeemed', 'claim redeemed');
+});
+
+await flow('U2 a full refund reverses the redemption and the attributed order', async () => {
+  await webhook('refunds/create', SHOP, { id: 99001, order_id: buyer.advOrder, created_at: new Date().toISOString(),
+    transactions: [{ amount: '2400.00', kind: 'refund', status: 'success', currency: 'INR' }] });
+  expectEq((await qry('redemption', buyer.advOrder)).map((r) => [r.status, r.reverse_reason]), [['reversed', 'refunded_full']], 'redemption');
+  expectEq((await qry('attributed', buyer.advOrder)).map((r) => [r.status, r.reverse_reason]), [['reversed', 'refunded_full']], 'attributed order');
+});
+
+await flow('U2 targeting: affinity boost and price-band hide agree between /offers and /host/brands', async () => {
+  await getJson('/__e2e/seed-targeting');
+  await getJson('/__e2e/flag?key=ranking_performance_terms&on=0'); // pure affinity x rotation for this check
+  try {
+    for (let i = 0; i < 6; i++) {
+      const o = await offersForNewOrder(); // INR 1,499 from the URL: Pricey Perfume needs 20,000 (r > 6)
+      expectEq(o.names[0], 'Halo Hair', 'affinity 3 ranks first');
+      if (o.names.includes('Pricey Perfume')) throw new Error('price band should hide Pricey Perfume at INR 1,499');
+    }
+    const ing = await post('/api/ingest', { storeType: 'shopify', shopDomain: SHOP, orderIdentifier: String(++orderSeq) }).then((r) => r.json());
+    const unknown = (await getJson(`/api/offers?pid=${encodeURIComponent(ing.pid)}`)).offers.map((x) => x.brand.name);
+    if (!unknown.includes('Pricey Perfume')) throw new Error('amount unknown: price band must not apply');
+    const list = await page.evaluate(async () => (await fetch('/api/admin/host/brands?filter=all', { headers: { Authorization: 'Bearer ' + (await window.shopify.idToken()) } })).json());
+    const visible = list.filter((b) => b.visible).map((b) => b.name).sort();
+    expectEq(visible, [...unknown].sort(), '/host/brands visible == /offers with amount unknown');
+    expectEq([list.find((b) => b.name === 'Halo Hair').visible, list.find((b) => b.name === 'Pricey Perfume').reason ?? null], [true, null], 'brand view');
+    await page.goto(`${BASE}/app/offers`);
+    await see('Halo Hair');
+    await shot('22-u2-targeting-brands');
+  } finally {
+    await getJson('/__e2e/flag?key=ranking_performance_terms&on=1');
+  }
+});
+
+await flow('U2 reminder job queues exactly one mock email per claim and respects unsubscribe', async () => {
+  await getJson('/__e2e/flag?key=expiry_reminders&on=1');
+  const email = 'buyer.two@example.com';
+  const o = await host2Order();
+  await getJson(`/api/offers?pid=${encodeURIComponent(o.pid)}`);
+  await webhook('orders/create', HOST2, orderBody(o.id));
+  const r = await post('/api/claim', claimBody(o.pid, glowDealId, email, { reminder: true, reminderVersion: CONSENT }));
+  expectEq(r.status, 200, 'claim with reminder');
+  expectEq((await getJson('/__e2e/reminders-due')).due, 1, 'one reminder queued');
+  for (let i = 0; i < 2; i++) await getJson('/__e2e/job/email_reminders');
+  let box = await getJson('/__e2e/outbox');
+  expectEq(box.sent.map((m) => m.to), [email], 'exactly one mock email after two runs');
+  if (!/Code: /.test(box.sent[0].text) || box.sent[0].text.includes(HOST2)) throw new Error('reminder content');
+  // The buyer unsubscribes with the one-click link from that email, then claims another offer with a reminder.
+  const unsub = /^<([^>]+)>$/.exec(box.sent[0].headers['List-Unsubscribe'])[1];
+  const t = new URL(unsub).searchParams.get('t');
+  const u = await fetch(`${BASE}/api/unsubscribe?t=${encodeURIComponent(t)}`, { method: 'POST' });
+  expectEq(u.status, 200, 'unsubscribe');
+  const o2 = await host2Order();
+  const offers2 = await getJson(`/api/offers?pid=${encodeURIComponent(o2.pid)}`);
+  const other = offers2.offers.find((x) => x.dealId !== glowDealId);
+  const r2 = await post('/api/claim', claimBody(o2.pid, other.dealId, email, { reminder: true, reminderVersion: CONSENT }));
+  expectEq(r2.status, 200, 'second claim');
+  await getJson('/__e2e/reminders-due');
+  await getJson('/__e2e/job/email_reminders');
+  box = await getJson('/__e2e/outbox');
+  expectEq(box.sent.length, 1, 'no email after unsubscribe');
+  expectEq(box.rows.map((x) => x.status), ['sent', 'skipped'], 'outbox rows');
+  await getJson('/__e2e/flag?key=expiry_reminders&on=0');
 });
 
 await browser.close();
