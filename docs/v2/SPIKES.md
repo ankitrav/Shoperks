@@ -1,0 +1,97 @@
+# Staging spikes and checks (WP16)
+
+Evidence for `docs/v2/STAGING.md` section 6. Each item: PASS / FAIL / NEEDS BROWSER, with the query and a result summary.
+No secret, token or buyer data is recorded here.
+
+## Run 1: database side, 2026-12-03 (agent, SQL only)
+
+Target: staging project `xkzvpkompvtdgudtxmls` only (every call). Production (`uaokecumrzewyrtxzxov`) not touched.
+State at start: migrations 001 to 022 recorded in `supabase_migrations.schema_migrations`; flags: only
+`ranking_performance_terms` on; 0 brands, 0 deals; 2 installs; Vault `functions_base` names the staging ref.
+
+### Seed loaded: `supabase/staging/seed_u1.sql`
+
+Guarded (refuses unless Vault `functions_base` names `xkzvpkompvtdgudtxmls`, no Vault secret names the production ref,
+the reviewer store is absent and `shoperks-staging.myshopify.com` is installed) and re-runnable (run twice: still 4
+brands, 4 deals). Legacy shared-code brands (`shop_id` null), `is_demo = false` (staging stores are dev stores, where demo
+brands show anyway, so `true` would test nothing), deals live from yesterday, `valid_till` +45 days, `end_time` +60 days,
+cap 50, no minimum, currency null.
+
+| Brand (id) | Categories | Deal (id) / code | Expected on Clothing host |
+|---|---|---|---|
+| Stride Shoes (Staging) (1) | footwear | 1 / STGSHOES15 | shown, tier 0 |
+| Brew Lab (Staging) (2) | beverages | 2 / STGBREW20 | shown, tier 0 |
+| Thread Co (Staging) (3) | fashion_apparel | 3 / STGTHREAD10 | hidden (same category); shown LAST with allow same category |
+| Plain Goods (Staging) (4) | none | 4 / STGNOCAT10 | always hidden (uncategorised, SCOPE 7.1) |
+
+The same file also inserts the two buyer consent texts (`buyer_claim_consent`, `buyer_reminder_consent`, version
+2026-12-01, copied verbatim from `docs/v2/compliance/t_legal_doc.sql`, `on conflict do nothing`). See finding F1.
+
+### Findings
+
+- **F1 (blocker for the claim check, fixed on staging by the seed).** `t_legal_doc` was empty. The deployed api claims
+  through `fn_claim_offer_v2`, which answers `consent_version_unknown` (HTTP 400) unless the portal's consent version
+  (`rewards.html` sends `2026-12-01`) is in `t_legal_doc`. So every claim on staging would have failed. ROLLOUT_U2
+  section 1 runs `t_legal_doc.sql` on staging only in the U2 rehearsal, but the U1 checks already need the two buyer
+  rows. Production impact: api v7 must not go live before `t_legal_doc.sql` (ROLLOUT_U2 section 5 already orders this;
+  worth a line in ROLLOUT_U1 / STAGING_RUNBOOK too). The host and advertiser terms rows were NOT inserted (not needed
+  for U1; they turn on the "Updated terms" card).
+- **F2 (known, fix pending deploy).** Banner image broken: px redirected to `www.shoperks.in/gift-icon.png` (404).
+  Fixed in commit 2b6b464 (PORTAL_BASE), api redeploy pending. The seed uses
+  `https://shoperks-staging.vercel.app/gift-icon.png` as the brand logo; if that file is not on the staging Vercel
+  output, logos in the portal will also 404 (STAGING.md 4.4 says `gift-icon.png` is copied only if present).
+- No webhook has arrived yet (`t_webhook_receipt` empty, `t_gdpr_request` empty): expected with scopes `""` and no
+  uninstall so far.
+
+### 6.1 WP0 real-store checks (store A, scopes "")
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | `metafieldsSet` on `$app:shoperks/config` works with scopes `""` and the extension reads it | PASS | `t_shop_install` id 1: `granted_scopes = ''`, `banner_synced = true` at 10:59:58 (`fn_banner_synced` runs only after `setConfigMetafield` succeeds, `admin/host.ts` `writeBanner`). The real order's impression (`t_event_log` id 1, 11:04:58) reached STG, which the banner only does after reading `{"enabled":true,"env":"staging"}` (also evidence for U2-8). |
+| 2 | `orderConfirmation.order.id` equals the webhook order id | NEEDS U2 PROFILE | Portal link `order=6765812646043` recorded (`t_order_ingest_log.order_identifier`). No `orders/create` webhook with scopes `""`; run as U2-1. |
+| 3 | Editor preview pings `/px?...&preview=1` (metafield present) | PASS (half) | `block_seen_at = 11:01:28`, before the first order (11:04:58), set only by the preview ping (`fn_api_px` with no order, migration 012). The no-metafield half (plain icon, no ping): NEEDS BROWSER. |
+| 4 | Editor deep link opens Thank You with the block | NEEDS BROWSER | Lead placed the block and the admin showed "We can see your banner" (consistent with item 3). |
+| 5 | Offers off: no banner; on: banner back | NEEDS BROWSER | Selection with `offersEnabled=false` returns `host_disabled` (below). The banner side needs two Bogus orders. |
+| 6 | Store that never opened the admin shows no banner | NEEDS BROWSER | Store B already opened the admin (`banner_synced = false`, so its metafield is `{"enabled":false,...}`); a true no-metafield case needs a fresh dev store or a reinstall before the first admin open. |
+| + | pg_net jobs succeed | PASS | `cron.job_run_details`: code_pool_refill, metrics_rollup, reconcile_orders, webhook_retry all `succeeded`; `net._http_response`: 10 x HTTP 200, 0 errors. |
+| + | Token stored encrypted | PASS | `app_private.shop_token` for shops 1 and 3: `access_token_enc` 66 bytes (12 nonce + 38 + 16 tag), does not start with `shp`; expiring offline token (access ~1 h, refresh 90 days). Values not read. |
+| + | `is_dev_store` from Shopify | PASS | Both installs `is_dev_store = true`, `shop_gid` set, currency USD, tz America/New_York. |
+| + | `app/uninstalled`, `app/scopes_update` signed and processed; uninstall/reinstall; ID token, toasts, 401, incognito, Lighthouse, frame-ancestors, CF-Connecting-IP | NEEDS BROWSER | Nothing in `t_webhook_receipt` yet. |
+
+### 6.2 U1 regression
+
+| Check | Result | Evidence |
+|---|---|---|
+| Onboarding state of store A | PASS | categories `{fashion_apparel}` (Clothing), `onboarding_step = 3`, `t_host_settings`: offers on, same category off, approval auto, max 5; `fn_banner_state` live. |
+| Real order ingest and events (order 6765812646043) | PASS | `t_order_ingest_log` id 1, pid `c2hvcGlmeTo2NzY1ODEyNjQ2MDQzOnNob3BlcmtzLXN0YWdpbmcubXlzaG9waWZ5LmNvbQ` (base64url of `shopify:6765812646043:shoperks-staging.myshopify.com`), amount 630 USD, store type shopify. `t_event_log`: impression 11:04:58, portal_view 11:05:16.919, click 11:05:16.955, all `host_shop_id = 1`. No serves yet (portal ran before the seed). |
+| Selection for that order (what `/offers` will return) | PASS | `select fn_offer_context('<pid>')` (the exact context the api loads), fed to the real `supabase/functions/api/lib/selection.ts` `selectOffers` under Node 22. Default: **Stride Shoes, Brew Lab** (both tier 0, scores 0.03688 / 0.03675, rotation only); excluded: 3 `same_category`, 4 `uncategorised`. With `allowSameCategory = true`: Stride, Brew Lab, **Thread Co last** (tier 1, although its score 0.03679 beats Brew Lab). Block brand 1: Brew Lab only. Block category beverages: Stride only. Offers off: `host_disabled`. Another pid: same two, same order here (rotation can flip close scores across pids). |
+| Portal lists offers, claim, reload "already claimed", reveal by email | NEEDS BROWSER | Data ready (F1 fixed). |
+| `/offers?pid=` of a claimed order has `claimed` without `code` | NEEDS BROWSER (then SQL) | `fn_offer_context` builds `claimed` with no code field (migration 022). |
+| Block brand / category / allow same category: `/offers` and admin agree | NEEDS BROWSER | Expected results in the selection row above. |
+| Rollup after 10 minutes | PARTIAL | `shoperks_metrics_rollup` runs every 10 min (succeeded); `t_daily_metrics` has 1 row. Compare with Home after orders. |
+| Env key and network requests only to STG / shoperks-staging.vercel.app | PARTIAL | The impression landed on STG (item 1). Devtools check: NEEDS BROWSER. |
+
+### Advisors (staging)
+
+- Security: 42 x INFO "RLS enabled, no policy" (intended: deny by default, access only through the service role and
+  functions). 2 x WARN mutable `search_path`: `public.fn_order_status`, `public.fn_status_forward` (migrations 016/022);
+  low risk, add `set search_path = public` in a later migration.
+- Performance: WARN duplicate index on `t_email_outbox` (`idx_outbox_sent` from 020 equals `idx_outbox_sent_day` from
+  018; drop one later). INFO: 19 unindexed foreign keys, 17 unused indexes (empty database), Auth connection setting.
+  Nothing serious.
+
+### Still to click in the browser (founder or lead)
+
+1. After the api redeploy with 2b6b464: check the banner image loads on a new Thank You page.
+2. Reload `https://shoperks-staging.vercel.app/rewards.html` for order 6765812646043 (the "View my rewards" link of that
+   order): expect exactly **Stride Shoes (Staging)** then **Brew Lab (Staging)**; no Thread Co, no Plain Goods.
+3. Claim Stride Shoes with your own allowlisted email: code `STGSHOES15` shown. Reload: "already claimed"; the reveal
+   with the same email shows the code, another email does not.
+4. Admin on store A, Settings: allow same-category brands. Reload the portal for a NEW order (the claimed order shows
+   the claim): Thread Co (Staging) appears last. Then turn it off again.
+5. Admin: block Brew Lab (or block category Coffee, tea and drinks), new order: only Stride. The admin brand list must
+   say the same. Undo.
+6. Admin: offers off, place a Bogus order (card 1): no banner. Offers on, new order: banner back.
+7. Checkout editor: deep link opens Thank You with the block; devtools Network on the Thank You page and portal: no
+   request to `uaokecumrzewyrtxzxov`.
+8. Then tell the agent: it re-checks in SQL (`t_offer_serve` positions, `t_coupon_allocation`, events, rollup).
