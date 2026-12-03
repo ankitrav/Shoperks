@@ -131,3 +131,18 @@ Still needs the founder (checkout or personal data):
 | Offers switched back on, new order: banner back; icon after api redeploy | PASS (founder confirmed "all passed") |
 
 Update 1 is verified on real Shopify stores. Remaining U1 items: low findings above (staging logo URL, preview order label, uninstall the live app from shoperks-staging) and H3 (a real partner brand before submitting U1).
+
+## Update 2 platform spikes (staging, 2026-12-03, profile U2: read_orders, optional write_discounts)
+
+Setup notes: `npm run deploy:staging` first failed with "not approved to subscribe to webhook topics containing protected customer data"; fixed by saving a Level 1 declaration (reasons: App functionality, Analytics; no Level 2 fields) in Dev Dashboard, Shoperks Dev, Settings, Protected customer data. Dev stores need no Shopify review. Released shoperks-dev-3. Staging seeded with draft host and advertiser terms (supabase/staging/seed_u2.sql).
+
+| Item | Result | Evidence |
+|---|---|---|
+| U2-1 Thank You order id = webhook order id | PASS | Portal link `order=6766823145627` (t_order_ingest_log id 10); `orders/create` and `orders/paid` receipts 12:45:10 UTC on shoperks-staging; t_host_order order_id 6766823145627, order_public_id = base64 `shopify:6766823145627:shoperks-staging.myshopify.com`. Earlier orders 6765812646043 and 6766005584027 also matched (picked up by reconcile_orders). |
+| U2-2 orders webhooks with include_fields on dev stores before PCD review | PASS (delivery); landing_site with sp token PENDING (needs an order via a /discount/ link) | Receipts processed first attempt, about 2 s after checkout. |
+| U2-4 discount link probe | PASS for the fail-safe (`copy` on a password-locked dev store, /discount redirects to /password); `auto` not provable on a locked dev store | t_partner_brand 9: discount_link_mode copy. |
+| U2-5 optional write_discounts request and new required read_orders on existing installs | PASS | Both stores showed Shopify's update screen for read_orders on admin open; `app/scopes_update` processed for both. "Allow discount codes" opened the in-admin request for Edit discounts only; app showed "Discount codes allowed". |
+| U2-6 cohort discount and bulk codes | IN PROGRESS | After approval: cohort 1 live, discount gid://shopify/DiscountCodeNode/1395076530199, serve 7 days, codes expire 2026-12-31 (28 days); 1 code available, 99 pending bulk import. |
+
+Feature checks so far: Publish offers needs the terms tick; t_legal_acceptance row (advertiser_terms 2026-12-01, user, time); learning consent unticked by default, no row. First offer `pending_review`, not served until approved.
+Finding (fixed in ROLLOUT_U2 11.1): cohorts open only after the brand is approved; the doc had "wait for cohort" before "approve".
