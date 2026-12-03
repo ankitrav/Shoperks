@@ -4,7 +4,7 @@
 // functions from supabase/migrations_v2_draft/010_metrics_rollup_offer_engine.sql.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  type ClaimDeps, handleClaim, handleIngest, handleOffers, handlePx, handleTrack, handleUnsubscribe, ipHashFrom, MAX_BODY, type Result,
+  type ClaimDeps, handleClaim, handleIngest, handleOffers, handlePx, handleTrack, handleUnsubscribe, ICON_URL, ipHashFrom, MAX_BODY, type Result,
   type Rpc,
 } from "./lib/handlers.ts";
 import { jitFromLookup, type OrderLookup } from "./lib/verify.ts";
@@ -20,6 +20,11 @@ const UNSUB_SECRET = Deno.env.get("UNSUB_SECRET");
 // Salt for the IP hash used by the /ingest and /claim volume limits. Any secret value works; if
 // IP_HASH_SALT is not set, JOBS_SECRET (already a secret on the project) is used.
 const IP_SALT = Deno.env.get("IP_HASH_SALT") ?? Deno.env.get("JOBS_SECRET") ?? "shoperks";
+
+// Gift icon the px beacon redirects to. Production keeps ICON_URL (shoperks.in); staging sets PORTAL_BASE to its
+// own Vercel origin so the banner image never depends on the live website.
+const PORTAL_BASE = (Deno.env.get("PORTAL_BASE") ?? "").replace(/\/+$/, "");
+const PX_ICON_URL = /^https:\/\//.test(PORTAL_BASE) ? `${PORTAL_BASE}/gift-icon.png` : ICON_URL;
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -59,7 +64,8 @@ function respond(r: Result): Response {
     return new Response(r.text, { status: r.status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...CORS } });
   }
   if (r.location) {
-    return new Response(null, { status: r.status, headers: { Location: r.location, "Cache-Control": "no-store", ...CORS } });
+    const location = r.location === ICON_URL ? PX_ICON_URL : r.location;
+    return new Response(null, { status: r.status, headers: { Location: location, "Cache-Control": "no-store", ...CORS } });
   }
   return new Response(JSON.stringify(r.body ?? {}), {
     status: r.status,
