@@ -1,7 +1,7 @@
 # CLAUDE.md — Shoperks
 
 > Project memory for the Shoperks Shopify app. Read this first when resuming work.
-> Last updated: 2026-08-13
+> Last updated: 2026-12-03
 
 ## What Shoperks is
 
@@ -62,8 +62,8 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
    simply wasn't on the page. Always verify block placement after deploy.
 
 3. **Shopify API versions expire (~12 months).** `2025-01` was already dead. Extension is pinned to
-   API `2025-07` with `@shopify/ui-extensions[-react] 2025.7.x` (the `2026.x` library line is a different
-   package generation — don't assume it maps to an api_version). Check supported versions before bumping.
+   API `2026-10` (v1 as submitted, branch `v2/baseline`, and v2; branch `main` is stale at `2025-07`, never
+   deploy from it). Metafield `owner_type` becomes required in `2027-01`. Check supported versions before bumping.
 
 4. **Shopify CLI needs Node 22.8+** (uses `enableCompileCache`). Node 20 crashes it.
 
@@ -80,19 +80,60 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
 8. **Store password is a visitor gate, not a credential** — it's shown in plaintext at admin →
    Online Store → Preferences. Current code: `utwewm`.
 
-## Current status (2026-08-13)
-- ✅ Extension released (`shoperks-rewards-3`), verified end-to-end on a real order.
-- ✅ Full funnel captured in DB; portal + claim working on live domain.
-- ✅ Test data cleaned; DB pristine. 3 demo brands + 3 demo deals seeded.
-- ⏳ NOT yet submitted to App Store.
+9. **Order webhooks need a protected customer data declaration, even for a test app on dev stores.**
+   `deploy` fails with "not approved to subscribe to webhook topics containing protected customer data"
+   until Dev Dashboard → app → Settings → Protected customer data has Level 1 saved (we use reasons App
+   functionality + Analytics, no Level 2 fields). Dev stores need no Shopify review; production does.
 
-## Before App Store submission (blockers)
-1. **Upgrade Supabase to Pro** (~$25/mo) — free tier pausing = review rejection.
-2. **Re-set `SHOPIFY_API_SECRET`** in Supabase to the *current* client secret (verify not rotated),
-   else GDPR webhooks fail HMAC: `supabase secrets set SHOPIFY_API_SECRET=<secret> --project-ref uaokecumrzewyrtxzxov`
-3. Listing assets: icon 1200×1200, 3–5 screenshots (banner, portal, coupon reveal), descriptions.
-4. Review notes: dev store + visitor code `utwewm` + "add the app block to the Thank You page first".
-5. Replace "(Demo)" offers with real partner-brand deals before real installs.
+10. **Adding a required scope prompts each existing install on its next admin open** (Shopify's "Update"
+    screen), and `app/scopes_update` arrives. Optional scopes (`write_discounts`) are requested in-app via
+    `shopify.scopes.request`. Both approvals are the merchant's click, never ours without consent.
+
+11. **Unique-code cohorts open only after the brand is approved** (`fn_advertiser_review`), then
+    `code_pool_refill` (every 10 min) creates the Shopify discount and bulk-adds codes. Approve first,
+    then wait. To run a job now: replay its `cron.job.command` (net.http_post with the vault secret).
+
+12. **Password-locked dev stores force discount links to `copy` mode**: `/discount/X` redirects to
+    `/password`, so the probe refuses `auto`. Auto-apply and the `sp` token in `landing_site` can only be
+    proven on a store without the password page.
+
+13. **`t_legal_doc` must hold every consent and terms version before the matching code runs**, or claims
+    fail (`consent_version_unknown`) and "Publish offers" shows "not open yet". Staging seeds:
+    `supabase/staging/seed_u1.sql`, `seed_u2.sql`. Production loads `docs/v2/compliance/t_legal_doc.sql`
+    only after each text is published at its URL.
+
+14. **Never install the LIVE app on a staging store.** It happened once: the live block was saved on
+    shoperks-staging and would have sent test traffic to production. Staging uses only "Shoperks Dev"
+    (client `638b85987e4955599379b57b398ed873`); every staging command goes through `scripts/guard-prod.sh`.
+
+15. **Shopify rules change fast and with short notice.** IP allowlists became mandatory for public apps on
+    2026-11-20 with 15 days' notice (no allowlist = delisted, no new installs); expiring offline tokens are
+    required from 2027-01-01. Weekly scheduled task "Shoperks Shopify rules watch" (Mondays 9:34 IST)
+    diffs against `docs/v2/compliance/SHOPIFY_RULES_AUDIT_2026-12-03.md`. Read its latest note first.
+
+16. **Supabase CLI 3.5 outside a terminal needs `--yes` (secrets) and `--remote` (db/migration).** On the
+    founder's Mac, pasting a line of three backticks opens a hidden subshell that swallows output: open a
+    new Terminal window. Login fails at the 20-token limit: delete old CLI tokens.
+
+17. **Real-store facts now proven (staging, 2026-12-03):** Thank You `order.id` equals the webhook order
+    `id` (the pid formula holds); order webhooks arrive about 2 s after checkout with `include_fields`;
+    app-created codes are single use (Shopify enforces "usage limit"); redemption is matched under 1 s.
+    Evidence: `docs/v2/SPIKES.md`.
+
+## Current status (2026-12-03)
+- v1 submitted to the App Store 2026-11-28, in review. Production frozen during review: never touch the
+  review store `shoperks-dtpxf0et`, production Supabase `uaokecumrzewyrtxzxov` or live client `f8fafa26...`.
+- v2 on branch `v2/integration`: Update 1 verified on real staging stores; Update 2 core loop (webhook-
+  verified claim, unique code, single use, redemption matching) verified. Open checks and blockers:
+  project doc `claude/Shoperks_v2_Progress_2026-11-28.md`, `docs/v2/ROLLOUT_U1.md`, `ROLLOUT_U2.md`.
+- Staging: Supabase `xkzvpkompvtdgudtxmls` (delete after testing), stores `shoperks-staging` (host) and
+  `shoperks-staging-brand` (advertiser), Vercel `shoperks-staging.vercel.app`.
+
+## Before v2 goes live (blockers)
+1. IP allowlist on the production app (Supabase ASNs plus India), see lesson 15.
+2. Remaining staging checks, then a real partner brand and deal.
+3. Protected customer data Level 1 for the production app; lawyer review of `docs/v2/compliance/LEGAL_REVIEW.md`.
+4. Add `gift-icon.png` to shoperks.in and load `t_legal_doc.sql` before the api deploy (ROLLOUT_U1).
 
 Full runbook: `docs/SHOPIFY_SUBMISSION.md`. Architecture: `docs/ARCHITECTURE.md`. Context: `docs/SHOPERKS_CONTEXT.md`.
 
