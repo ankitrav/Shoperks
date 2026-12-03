@@ -146,3 +146,12 @@ Setup notes: `npm run deploy:staging` first failed with "not approved to subscri
 
 Feature checks so far: Publish offers needs the terms tick; t_legal_acceptance row (advertiser_terms 2026-12-01, user, time); learning consent unticked by default, no row. First offer `pending_review`, not served until approved.
 Finding (fixed in ROLLOUT_U2 11.1): cohorts open only after the brand is approved; the doc had "wait for cohort" before "approve".
+
+### Full loop on real stores (2026-12-03, 18:19 to 18:21 IST)
+| Step | Result | Evidence |
+|---|---|---|
+| Claim on host order 6766862008475 | PASS | Webhook `orders/create` 12:48:51 UTC, claim 12:49:01: verified by webhook (no JIT); allocation 3 `claimed`, unique code SP3ZAGZBNM assigned (t_issued_code 1), consent version and SHA-256 stored. |
+| U2-6 bulk codes | PASS (bulk add, single use) | 99 codes imported to `available` after `discountRedeemCodeBulkAdd`. Code gave exactly 10% (USD 62.99 on 629.95). Second order with the same code refused by Shopify: "This discount has reached its usage limit". Bulk delete of unassigned codes and `endsAt` across bulk codes: not yet exercised. |
+| Redemption matching | PASS | Brand store order 7616541294615 at 12:50:47; webhook 12:50:52; t_redemption 1 `confirmed` (allocation 3, host shop 1, discount 62.99); t_attributed_order 1 `confirmed`, arm `coupon`, matched_by `code` (copy mode, so no sp token); code and allocation `redeemed`; event `redemption` logged. Under 1 s from webhook to confirmed. |
+
+Still open for U2: U2-2 landing_site keeps the sp token and U2-3 auto-apply (need a store without the password page), U2-7 JIT lookup timing, U2-6 endsAt and bulk delete, refund and cancel reversals, lift test, targeting and reminder flags (all off).
