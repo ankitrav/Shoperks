@@ -2,6 +2,15 @@
 
 Patterns to avoid repeating. Technical facts live in CLAUDE.md "HARD-WON LESSONS"; this log records what went wrong, why, and the rule that prevents it. Newest first.
 
+## 2026-12-03 (brand and website)
+
+| # | What happened | Root cause | Rule |
+| --- | --- | --- | --- |
+| 11 | Live website claimed AI matching on buyer profiles, pay-on-redemption pricing, 3 months free and a 7% fee, while the v1 listing under review says Free, no billing, no customer data. | Website copy written before the product and listing settled; nobody compared surfaces. | One source of truth (`docs/marketing/MESSAGE_SOURCES.md`); weekly consistency check in the content desk task; Shopify-facing copy wins conflicts. |
+| 12 | Founder himself misread "the brand giving the gift pays". | Role names that depend on who you think is giving. | Name roles by what the buyer sees: "the store you bought from" and "the brand on the coupon", or use named examples (Stride, Brew Lab). |
+| 13 | Cold readers misread the first story ("free coffee coupon" vs 15% off; thought the host pays). | Copy tested only by its writer. | Test every new message on independent cold readers (teen and sceptical founder) before it goes anywhere public. |
+| 14 | A full website rewrite was ready but the site was frozen for review. | Mixing a risky big change with an urgent small fix. | During review: ship only the smallest fix that removes untrue claims, verify portal and privacy pages unchanged, park the big change as a draft PR. |
+
 ## 2026-12-03 (v2 staging, Update 1 and Update 2 real-store checks)
 
 | # | What happened | Root cause | Rule |

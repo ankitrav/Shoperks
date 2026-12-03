@@ -120,6 +120,13 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
     app-created codes are single use (Shopify enforces "usage limit"); redemption is matched under 1 s.
     Evidence: `docs/v2/SPIKES.md`.
 
+18. **Every public surface must match the Shopify listing.** On 2026-12-03 shoperks.in still said
+    "AI-recommended", "AI matches on buyer profile", "only pay on redemptions", "3 months free" and a 7% fee
+    calculator while v1's listing says Free, no billing, no customer data. Mismatches like that invite review
+    questions (off-platform billing, data use). Fixed by a minimal hotfix (shoperks-website PR #2). Source of
+    truth for every claim: `docs/marketing/MESSAGE_SOURCES.md`; update it on every release or pricing
+    decision. The Monday "Shoperks content desk" task checks all surfaces against it.
+
 ## Current status (2026-12-03)
 - v1 submitted to the App Store 2026-11-28, in review. Production frozen during review: never touch the
   review store `shoperks-dtpxf0et`, production Supabase `uaokecumrzewyrtxzxov` or live client `f8fafa26...`.
