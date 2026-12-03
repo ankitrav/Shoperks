@@ -132,9 +132,10 @@ missing ones.
 
 Clear the clipboard afterwards (copy any other text).
 
-## Step 7. Check the database (normally loaded by the lead)
+## Step 7. Load and check the database
 
-The lead loads the database before this step. Check it:
+The database is only partly loaded (v1 schema and migration 001). Do appendix A now, then come back here. It is one
+command with a Y to confirm, instead of 15 separate confirmations in chat. Then check:
 ```bash
 scripts/guard-prod.sh supabase db query --remote --read-only "select key, enabled from t_feature_flag order by key"
 ```
