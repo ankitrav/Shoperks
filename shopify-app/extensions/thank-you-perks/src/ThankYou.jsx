@@ -27,7 +27,7 @@ export const ENDPOINTS = {
   // STAGING_SUPABASE_REF is filled in by scripts/staging-fill.sh from .env.staging (docs/v2/STAGING.md 2).
   // Until then this entry is invalid and a staging metafield renders nothing.
   staging: {
-    api: "https://STAGING_SUPABASE_REF.supabase.co/functions/v1",
+    api: "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1",
     portal: "https://shoperks-staging.vercel.app/rewards.html",
     icon: "https://shoperks-staging.vercel.app/gift-icon.png",
   },

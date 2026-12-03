@@ -27,10 +27,10 @@ ORIGIN="$(env_get STAGING_PORTAL_ORIGIN)"; ORIGIN="${ORIGIN:-$DEFAULT_ORIGIN}"; 
 
 for f in "$TOML" "$JSX"; do
   [ -f "$f" ] || die "missing $f"
-  sed -i -e "s#https://STAGING_SUPABASE_REF\.supabase\.co#https://$REF.supabase.co#g" \
-         -e "s#$DEFAULT_ORIGIN#$ORIGIN#g" "$f"
+  sed -i.bak -e "s#https://STAGING_SUPABASE_REF\.supabase\.co#https://$REF.supabase.co#g" \
+         -e "s#$DEFAULT_ORIGIN#$ORIGIN#g" "$f" && rm -f "$f.bak"  # -i.bak: GNU and macOS sed
 done
-sed -i -E "s#^client_id = \".*\"#client_id = \"$KEY\"#" "$TOML"
+sed -i.bak -E "s#^client_id = \".*\"#client_id = \"$KEY\"#" "$TOML" && rm -f "$TOML.bak"
 grep -q "https://$REF.supabase.co/functions/v1\"" "$JSX" || die "ThankYou.jsx staging entry does not use $REF (already filled with another ref? edit it by hand)"
 grep -q "https://$REF.supabase.co/functions/v1/" "$TOML" || die "$TOML webhooks do not use $REF (edit by hand)"
 echo "staging-fill: ok (ref $REF, origin $ORIGIN). Review: git diff -- shopify-app"

@@ -26,22 +26,22 @@ redirect_urls = [ "https://shoperks-staging.vercel.app/app" ]
 api_version = "2026-10"
 
   [[webhooks.subscriptions]]
-  uri = "https://STAGING_SUPABASE_REF.supabase.co/functions/v1/gdpr"
+  uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/gdpr"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
   [[webhooks.subscriptions]]
-  uri = "https://STAGING_SUPABASE_REF.supabase.co/functions/v1/webhooks"
+  uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/webhooks"
   topics = [ "app/uninstalled", "app/scopes_update" ]
 
   # Profile U2 only (needs scopes = "read_orders"):
   # [[webhooks.subscriptions]]
-  # uri = "https://STAGING_SUPABASE_REF.supabase.co/functions/v1/webhooks"
+  # uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/webhooks"
   # topics = [ "orders/create", "orders/paid", "orders/cancelled" ]
   # include_fields = [ "id", "admin_graphql_api_id", "created_at", "currency", "total_price", "current_total_price",
   #                    "financial_status", "cancelled_at", "discount_codes", "landing_site" ]
   #
   # [[webhooks.subscriptions]]
-  # uri = "https://STAGING_SUPABASE_REF.supabase.co/functions/v1/webhooks"
+  # uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/webhooks"
   # topics = [ "refunds/create" ]
   # include_fields = [ "id", "order_id", "created_at", "transactions" ]
 

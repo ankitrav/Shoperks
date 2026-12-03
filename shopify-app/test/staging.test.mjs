@@ -38,8 +38,12 @@ const guard = (args, env = {}) => run(S('guard-prod.sh'), args, { GUARD_DRY_RUN:
 // Filled copies of the two placeholder files (what staging-fill.sh produces).
 const filledToml = join(tmp, 'shopify.app.filled.toml');
 const filledJsx = join(tmp, 'ThankYou.filled.jsx');
-copyFileSync(DEV_TOML, filledToml);
-copyFileSync(JSX, filledJsx);
+// The committed files may already be filled with the real staging ref (STAGING.md 2: the filled diff is
+// committed), so the copies are reset to the placeholder first; the production ref is never touched.
+const unfill = (src, dst) => writeFileSync(dst, readFileSync(src, 'utf8')
+  .replace(/https:\/\/(?!uaokecumrzewyrtxzxov)[a-z]{20}\.supabase\.co/g, 'https://STAGING_SUPABASE_REF.supabase.co'));
+unfill(DEV_TOML, filledToml);
+unfill(JSX, filledJsx);
 const fill = run(S('staging-fill.sh'), [], { SHOPERKS_STAGING_ENV: ENV, STAGING_TOML: filledToml, STAGING_JSX: filledJsx });
 
 test('guard: any production identifier on the command line is refused', () => {

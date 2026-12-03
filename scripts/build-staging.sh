@@ -43,7 +43,7 @@ for f in rewards.html rewards-privacy.html unsubscribe.html gift-icon.png logo-f
   if [ -f "$ROOT/portal-site/$f" ]; then cp "$ROOT/portal-site/$f" "$OUT/$f"; else echo "note: portal-site/$f not in the repo, skipped"; fi
 done
 for f in "$OUT"/*.html; do
-  sed -i "s#https://$PROD_REF\.supabase\.co/functions/v1/#https://$REF.supabase.co/functions/v1/#g" "$f"
+  sed -i.bak "s#https://$PROD_REF\.supabase\.co/functions/v1/#https://$REF.supabase.co/functions/v1/#g" "$f" && rm -f "$f.bak"  # -i.bak: GNU and macOS sed
 done
 grep -q "\"https://$REF.supabase.co/functions/v1/api\"" "$OUT/rewards.html" || die "rewards.html API URL was not rewritten"
 
