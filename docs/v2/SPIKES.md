@@ -120,3 +120,14 @@ Still needs the founder (checkout or personal data):
 1. Redeploy api on staging, then check the banner image on a new order.
 2. Claim one offer on the rewards page with his own email; reload shows already claimed; reveal works only with the same email.
 3. Offers switched off in the admin, new order: no banner; switched on, new order: banner back.
+
+## Founder checks (2026-12-03, real stores)
+
+| Check | Result |
+|---|---|
+| Claim an offer on the real order with his email: code STGSHOES15 shown, expiry date, copy button, shop link | PASS |
+| Reload: "already claimed"; reveal with a different email refused ("That email does not match"); same email reveals the code | PASS |
+| Offers switched off in admin, new order (#803GDPUQW): no banner on the Thank You page | PASS |
+| Offers switched back on, new order: banner back; icon after api redeploy | PASS (founder confirmed "all passed") |
+
+Update 1 is verified on real Shopify stores. Remaining U1 items: low findings above (staging logo URL, preview order label, uninstall the live app from shoperks-staging) and H3 (a real partner brand before submitting U1).
