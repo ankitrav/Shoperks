@@ -95,3 +95,28 @@ The same file also inserts the two buyer consent texts (`buyer_claim_consent`, `
 7. Checkout editor: deep link opens Thank You with the block; devtools Network on the Thank You page and portal: no
    request to `uaokecumrzewyrtxzxov`.
 8. Then tell the agent: it re-checks in SQL (`t_offer_serve` positions, `t_coupon_allocation`, events, rollup).
+
+## Browser checks by the lead (2026-12-03, real stores, Chrome)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Shoperks Dev installs on both staging stores, loads embedded in admin (App Bridge, token exchange) | PASS | onboarding rendered inside admin on both stores; t_shop_install rows with is_dev_store from Shopify |
+| Onboarding category step saves (Clothing) | PASS | step advanced; host settings show Clothing |
+| "Open the editor" deep link opens checkout editor on Thank you with apps panel | PASS | URL .../checkout/editor/profiles/...?page=thank-you&context=apps |
+| Editor preview ping detected by the app ("We can see your banner") | PASS | block_seen_at set |
+| Banner shows to a real buyer once live (opt-in metafield read by the extension) | PASS | founder's order 6765812646043 Thank You page |
+| Portal on staging lists the right offers for that order, in order: Stride, Brew Lab; Clothing brand and no-category brand hidden | PASS | rewards.html for order 6765812646043 |
+| Allow same-category: Thread Co appears last on the real order | PASS | Stride, Brew Lab, Thread Co |
+| Block Brew Lab: admin list and portal agree (portal shows Stride, Thread Co) | PASS | then unblocked and same-category switched off again |
+| Portal and api requests go only to staging | PASS (data) | api calls only to xkzvpkompvtdgudtxmls; one static logo request to www.shoperks.in/logo-final.png (no data) |
+| Banner image | FAIL then FIXED in code | px redirected to www.shoperks.in/gift-icon.png (missing); api now uses PORTAL_BASE (commit 2b6b464); staging api redeploy pending |
+
+Findings to fix (low):
+- build-staging.sh / rewards.html: logo-final.png still loads from www.shoperks.in on staging; copy the logo into the staging build and rewrite the URL.
+- Admin live preview lists Brew Lab before Stride while the real order shows Stride first. Expected if the fairness rotation is per order; confirm and, if so, label the preview "order varies per buyer".
+- The LIVE Shoperks app was also installed on shoperks-staging by mistake and its block was saved there; the lead removed the block. Uninstall the live app from shoperks-staging (dev store only; the review store is untouched).
+
+Still needs the founder (checkout or personal data):
+1. Redeploy api on staging, then check the banner image on a new order.
+2. Claim one offer on the rewards page with his own email; reload shows already claimed; reveal works only with the same email.
+3. Offers switched off in the admin, new order: no banner; switched on, new order: banner back.
