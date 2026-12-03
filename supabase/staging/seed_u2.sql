@@ -1,0 +1,6 @@
+-- STAGING ONLY (xkzvpkompvtdgudtxmls). Draft host and advertiser terms so the advertiser flow can be tested.
+-- Production loads these only after each text is published at its url (docs/v2/compliance/t_legal_doc.sql, WP24).
+-- Applied on staging 2026-12-03. Re-running is a no-op.
+insert into public.t_legal_doc (doc, version, text_sha256, url, grants) values ('host_terms', '2026-12-01', 'e550f07108fb29f8d42879766e4bc736c8632f13671bfb207296475ba5520010', 'https://www.shoperks.in/legal/host-terms-2026-12-01.html', '{"customer_contact":true}'::jsonb) on conflict (doc, version) do nothing;
+insert into public.t_legal_doc (doc, version, text_sha256, url, grants) values ('advertiser_terms', '2026-12-01', '107aed37307d6b0b954a2414800295c11165d835268a083109eba3c927bec5f5', 'https://www.shoperks.in/legal/advertiser-terms-2026-12-01.html', '{}'::jsonb) on conflict (doc, version) do nothing;
+insert into public.t_legal_doc (doc, version, text_sha256, url, grants) values ('advertiser_learning_consent', '2026-12-01', 'ecbc13faef4396e4dba4c6da57d468394737840f028901249f3c70eca75f8bb0', 'https://www.shoperks.in/legal/advertiser-terms-2026-12-01.html#learning', '{"advertiser_learning":true}'::jsonb) on conflict (doc, version) do nothing;
