@@ -285,9 +285,11 @@ lines on the first real claims; many of them mean U2-1 does not hold: pause the 
 Do:
 1. A real partner brand enables Publish offers on its own store (terms accepted, `write_discounts` granted), saves its
    brand (link probe runs) and publishes an offer.
-2. Wait until `code_pool_refill` made the first cohort: `select * from t_discount_cohort where deal_id = <id>;` is
-   `live` with codes `available` in `t_issued_code`, and the discount exists in the brand's Shopify admin.
-3. Approve: `select fn_advertiser_review(<brand_id>, true);`
+2. Approve: `select fn_advertiser_review(<brand_id>, true);` (cohorts open only for approved brands with a live deal,
+   `fn_cohorts_to_open`; found on staging 2026-12-03, the old order here waited forever).
+3. Wait until `code_pool_refill` made the first cohort (at most 10 minutes): `select * from t_discount_cohort where
+   deal_id = <id>;` is `live` with codes `available` in `t_issued_code`, and the discount exists in the brand's Shopify
+   admin. Until then the offer is live but has no code to give, so claims answer `not_available`.
 4. Later, after the first redemption has worked in copy mode: `update t_feature_flag set enabled = true, updated_at = now() where key = 'auto_apply_links';`
 
 Verify: on a host with `read_orders`, a new order gets the offer; the claim returns a unique code with `expiresAt`
