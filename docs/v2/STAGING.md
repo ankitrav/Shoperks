@@ -1,6 +1,6 @@
 # Shoperks staging: a second app, two dev stores, a staging backend
 
-Status: written 2026-11-28 with `docs/v2/SCOPE_U2.md`. WP15 (section 4, the code side) is implemented on `v2/integration`. Created so far: the "Shoperks Dev" app (client id `638b85987e4955599379b57b398ed873`, Dev Dashboard app id 453141069825) and store A `shoperks-staging.myshopify.com`. **Nothing has been deployed or run against any store or project.**
+Status: written 2026-11-28 with `docs/v2/SCOPE_U2.md`. WP15 (section 4, the code side) is implemented on `v2/integration`. Created so far (2026-12-03): the "Shoperks Dev" app (client id `638b85987e4955599379b57b398ed873`, Dev Dashboard app id 453141069825), store A `shoperks-staging.myshopify.com`, store B `shoperks-staging-brand.myshopify.com`, and the staging Supabase project `xkzvpkompvtdgudtxmls` (section 2.1 has what is loaded on it). The staging Vercel project is created by the founder with the Vercel CLI on the first deploy (`docs/v2/STAGING_RUNBOOK.md`). Founder steps from a Mac: `docs/v2/STAGING_RUNBOOK.md`.
 Goal: test Update 1 (the H2 checks) and Update 2 on real Shopify stores without touching anything that is live or in review.
 
 ## 1. What must never be touched by testing
@@ -19,12 +19,34 @@ Hazard (fixed in WP15): the production toml had `automatically_update_urls_on_de
 | # | Create | Name / value | Notes |
 |---|---|---|---|
 | 1 | Dev store A (host) | `shoperks-staging` (created) (Partner Dashboard, Stores, Add store, development store) | Bogus Gateway (card `1` approves, CLAUDE.md lesson 7). Theme with the Online Store. Note its visitor password. |
-| 2 | Dev store B (advertiser) | `sp-stg-adv` | Same. Add a custom domain only if one is spare (to test auto-apply on a custom domain); otherwise the myshopify domain is fine. |
+| 2 | Dev store B (advertiser) | `shoperks-staging-brand` (created) | Same. Add a custom domain only if one is spare (to test auto-apply on a custom domain); otherwise the myshopify domain is fine. |
 | 3 | Test app | "Shoperks Dev" (created: client id `638b85987e4955599379b57b398ed873`). Copy its client secret into the staging Supabase secrets only. | Separate app, separate secret. Request protected customer data Level 1 on this app too (dev stores can be used for testing; WP16 item U2-2 confirms delivery). |
 | 4 | App config file | `shopify-app/shopify.app.shoperks-dev.toml` (committed in WP15, client id filled, profile U1 active) | The staging ref is filled by `scripts/staging-fill.sh` (below). Profile U2: see the comments in the file. |
-| 5 | Staging Supabase project | `shoperks-staging`, region ap-south-1 (Mumbai), free tier is fine | Free tier pauses after about a week idle (CLAUDE.md lesson 5): restore before a test session and wait 2 minutes. Note its ref (call it `STG`). |
-| 6 | Staging Vercel project | `shoperks-staging` (default domain `shoperks-staging.vercel.app`) | Deploys only the output of `scripts/build-staging.sh` (section 4.4). Not connected to the shoperks-website repo, so pushes never deploy it. Note its project id. |
+| 5 | Staging Supabase project | `shoperks-staging` (created: ref `xkzvpkompvtdgudtxmls`), region ap-south-1 (Mumbai), free tier is fine | Free tier pauses after about a week idle (CLAUDE.md lesson 5): restore before a test session and wait 2 minutes. Note its ref (call it `STG`). |
+| 6 | Staging Vercel project | `shoperks-staging` (default domain `shoperks-staging.vercel.app`), created and linked with `vercel link` inside `dist-staging/` on the first deploy, under the founder's personal Vercel account (STAGING_RUNBOOK step 9) | Deploys only the output of `scripts/build-staging.sh` (section 4.4). Not connected to the shoperks-website repo, so pushes never deploy it. Note its project id. |
 | 7 | Email (U2) | Resend account; API key restricted to "sending access"; domain `mail.shoperks.in` verified (SPF, DKIM) when ready | Until the domain is verified, staging uses `EMAIL_PROVIDER=mock`. |
+
+### 2.1 Staging resources (as created, 2026-12-03)
+
+| Thing | Value |
+|---|---|
+| Supabase project | `shoperks-staging`, ref `xkzvpkompvtdgudtxmls`, ap-south-1, URL `https://xkzvpkompvtdgudtxmls.supabase.co` |
+| App | Shoperks Dev, client id `638b85987e4955599379b57b398ed873` |
+| Store A (host) | `shoperks-staging.myshopify.com` |
+| Store B (advertiser) | `shoperks-staging-brand.myshopify.com` (`STAGING_ADV_STORE`) |
+| Vercel | `shoperks-staging`, ids in `.env.staging` after `vercel link` |
+| `.env.staging` | `cp .env.staging.example .env.staging`: the example now carries the staging ref and both stores; only the two Vercel ids are added later |
+| Tracked files | `scripts/staging-fill.sh` has been run and committed: the dev toml webhooks and `ENDPOINTS.staging` use `xkzvpkompvtdgudtxmls` |
+
+Database on `xkzvpkompvtdgudtxmls` (state at hand-back of the staging setup agent, 2026-12-03): the v1 schema
+(`supabase/tests/sql/01_v1_schema.sql`, recorded as migration `v1_schema`) and migration 001 (`v2_shop_auth`) are applied
+with the Supabase MCP `apply_migration`. 002 to 022 are NOT applied yet: the MCP asks a person to confirm any statement
+with `drop`, and that confirmation cannot be given from an unattended agent. The lead finishes 002 to 022 (MCP, with the
+founder confirming) or the founder does it with the CLI (STAGING_RUNBOOK appendix A). The local harness applied v1 schema
+plus 001 to 022 without the v1 seed cleanly, ending with only `ranking_performance_terms` on. No seed is loaded (section 3:
+two test brands on store B plus one legacy brand, never the production demo rows).
+Edge functions: `gdpr` deployed (MCP, verify_jwt off). `api`, `admin`, `webhooks`, `jobs` (and `gdpr` again) are deployed
+from the branch with the CLI (STAGING_RUNBOOK step 8), which bundles the repo code byte for byte.
 
 ### Staging Supabase secrets
 ```
@@ -58,7 +80,20 @@ Read by `scripts/guard-prod.sh`, `scripts/build-staging.sh` and `scripts/staging
 
 Then run `scripts/staging-fill.sh`: it writes the staging ref (and the portal origin if different) into the two tracked files that cannot read env vars, `shopify-app/shopify.app.shoperks-dev.toml` and `ENDPOINTS.staging` in `ThankYou.jsx`. Review and commit that diff (it contains no secret). Until then `npm run dev` / `deploy:staging` refuse and a staging metafield renders no banner.
 
-Vault (SQL editor on the staging project, before migration 007 and 013):
+**`scripts/staging-set-secrets.sh` does all of this block and the Vault step below** (founder, on his Mac):
+`scripts/staging-set-secrets.sh --dry-run`, then `scripts/staging-set-secrets.sh`. It refuses unless `.env.staging` names
+`xkzvpkompvtdgudtxmls`, runs every Supabase command through `guard-prod.sh`, links the CLI to staging, generates
+`TOKEN_ENC_KEY` (base64 of 32 random bytes), `JOBS_SECRET`, `IP_HASH_SALT`, `UNSUB_SECRET` (64 hex) locally with openssl
+(only the missing ones; `--rotate` renews all four), asks for the Shoperks Dev client secret with hidden input, sets
+`SHOPIFY_API_KEY`, `SHOPERKS_ENV=staging`, `PORTAL_BASE` (from `STAGING_PORTAL_ORIGIN`), `PUBLIC_API_BASE`,
+`EMAIL_PROVIDER=mock`, `EMAIL_FROM` and (asked) `EMAIL_ALLOWLIST`, then upserts the Vault secrets `functions_base` and
+`jobs_secret` (same value as `JOBS_SECRET`, written whenever `JOBS_SECRET` is new) with `supabase db query --remote`.
+Values travel only through mode-600 temp files that are deleted on exit (never on a command line, so the guard's log line
+shows no value) and the script prints secret names only. Not set by it: `RESEND_API_KEY` (only when the mail domain is
+verified) and `SHOPIFY_REQUIRED_SCOPES` (U2 profile, ROLLOUT_U2 step 9). Prerequisites: Supabase CLI with `db query`
+(recent; `brew upgrade supabase`) and `supabase login`; openssl; Node 22.8+ only for the Shopify CLI afterwards.
+
+Vault (SQL editor on the staging project, before migration 007 and 013; done by `staging-set-secrets.sh`):
 ```
 select vault.create_secret('<same value as JOBS_SECRET>', 'jobs_secret');
 select vault.create_secret('https://STG.supabase.co/functions/v1/', 'functions_base');

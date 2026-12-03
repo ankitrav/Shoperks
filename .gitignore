@@ -8,3 +8,4 @@ node_modules/
 # Staging (docs/v2/STAGING.md): local settings and build output
 .env.staging
 /dist-staging/
+supabase/.temp/
