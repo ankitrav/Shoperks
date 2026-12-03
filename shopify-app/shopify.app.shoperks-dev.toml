@@ -11,12 +11,10 @@ application_url = "https://shoperks-staging.vercel.app/app"
 embedded = true
 
 [access_scopes]
-# Profile U1 (active; identical to the app under review, for the U1 H2 checks, STAGING.md 6.1 and 6.2):
-scopes = ""
-# Profile U2 (after the U1 checks are recorded, STAGING.md 5 step 7): replace the line above with
-# scopes = "read_orders"
-# optional_scopes = [ "write_discounts" ]
-# and uncomment the Profile U2 webhook subscriptions below.
+# Profile U2 (active since 2026-12-03, STAGING.md 5 step 7; U1 checks recorded in docs/v2/SPIKES.md).
+# Profile U1 was: scopes = "" with no order webhooks.
+scopes = "read_orders"
+optional_scopes = [ "write_discounts" ]
 use_legacy_install_flow = false
 
 [auth]
@@ -34,16 +32,16 @@ api_version = "2026-10"
   topics = [ "app/uninstalled", "app/scopes_update" ]
 
   # Profile U2 only (needs scopes = "read_orders"):
-  # [[webhooks.subscriptions]]
-  # uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/webhooks"
-  # topics = [ "orders/create", "orders/paid", "orders/cancelled" ]
-  # include_fields = [ "id", "admin_graphql_api_id", "created_at", "currency", "total_price", "current_total_price",
-  #                    "financial_status", "cancelled_at", "discount_codes", "landing_site" ]
-  #
-  # [[webhooks.subscriptions]]
-  # uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/webhooks"
-  # topics = [ "refunds/create" ]
-  # include_fields = [ "id", "order_id", "created_at", "transactions" ]
+  [[webhooks.subscriptions]]
+  uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/webhooks"
+  topics = [ "orders/create", "orders/paid", "orders/cancelled" ]
+  include_fields = [ "id", "admin_graphql_api_id", "created_at", "currency", "total_price", "current_total_price",
+                     "financial_status", "cancelled_at", "discount_codes", "landing_site" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/webhooks"
+  topics = [ "refunds/create" ]
+  include_fields = [ "id", "order_id", "created_at", "transactions" ]
 
 [build]
 # false: `shopify app dev` must never rewrite the URLs of any app config.

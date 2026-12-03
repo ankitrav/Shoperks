@@ -205,7 +205,18 @@ test('app configs: dev app has no production ids and never updates URLs; product
   assert.match(dev, /^handle = "shoperks-dev"$/m);
   assert.match(dev, /^automatically_update_urls_on_dev = false$/m);
   assert.match(dev, /^dev_store_url = "shoperks-staging\.myshopify\.com"$/m);
-  assert.match(dev, /^scopes = ""$/m, 'profile U1 active');
+  // Profile U1 (scopes "") or U2 (read_orders + optional write_discounts + order webhooks to staging only).
+  const u2 = /^scopes = "read_orders"$/m.test(dev);
+  if (u2) {
+    assert.match(dev, /^optional_scopes = \[ "write_discounts" \]$/m, 'profile U2: write_discounts optional');
+    assert.match(dev, /^\s*topics = \[ "orders\/create", "orders\/paid", "orders\/cancelled" \]$/m, 'profile U2: order webhooks');
+    assert.match(dev, /^\s*topics = \[ "refunds\/create" \]$/m, 'profile U2: refund webhook');
+    for (const uri of dev.match(/^\s*uri = ".*"$/gm)) assert.match(uri, /xkzvpkompvtdgudtxmls\.supabase\.co/, 'webhooks go to staging');
+  } else {
+    assert.match(dev, /^scopes = ""$/m, 'profile U1 active');
+  }
+  // The live app stays exactly as submitted during review: no scopes.
+  assert.match(prod, /^scopes = ""$/m, 'production app keeps scopes ""');
   assert.match(prod, new RegExp(`^client_id = "${PROD_ID}"$`, 'm'));
   assert.match(prod, /^automatically_update_urls_on_dev = false$/m);
   assert.doesNotMatch(prod + dev, /automatically_update_urls_on_dev = true/);
