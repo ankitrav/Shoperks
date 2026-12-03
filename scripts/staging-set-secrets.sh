@@ -192,7 +192,7 @@ done
 SECRETS_FILE="$TMPD/secrets.env"
 : > "$SECRETS_FILE"
 for l in "${LINES[@]}"; do printf '%s\n' "$l" >> "$SECRETS_FILE"; done
-sb_check secrets set --project-ref "$REF" --env-file "$SECRETS_FILE"
+sb_check secrets set --yes --project-ref "$REF" --env-file "$SECRETS_FILE"
 
 # ---- 6. Vault SQL -----------------------------------------------------------------------------------------
 FUNCTIONS_BASE="https://$REF.supabase.co/functions/v1/"
@@ -234,7 +234,7 @@ mask() { # hide every secret value in a command's output before showing it
   printf '%s\n' "$out"
 }
 info "setting edge function secrets on $REF"
-if ! OUT="$(cd "$ROOT" && sb secrets set --project-ref "$REF" --env-file "$SECRETS_FILE" 2>&1)"; then
+if ! OUT="$(cd "$ROOT" && sb secrets set --yes --project-ref "$REF" --env-file "$SECRETS_FILE" 2>&1)"; then
   mask "$OUT" >&2; die "supabase secrets set failed"
 fi
 
