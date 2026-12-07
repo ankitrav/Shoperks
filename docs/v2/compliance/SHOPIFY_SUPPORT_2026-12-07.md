@@ -63,3 +63,23 @@ Ordered from least to most change. Each needs the founder's decision; none is bu
 4. Last resort: keep the partner network for merchants who install the app for the admin and redemption side, and deliver partner offers only through the merchant's own channels.
 
 Resubmission rule (F9): cooldowns grow with each rejection. Answer every reviewer point in one resubmission, and fix 2.1.3 (merchant UI, U1 embedded admin) in the same pass if it is raised.
+
+## 6. Outcome of the human Partner Support chat (2026-12-07, later the same day)
+
+The founder asked the section 4 question through Partner Support (human agent, after the bot) and shared screenshots of the live block and the rewards page. Answer, summarised:
+- The Thank You block falls under checkout extension requirement 5.6.3, not section 5.8 (5.8 is for separate post-purchase upsell apps).
+- The block does not appear to promote the app or ask for reviews. Whether a link to partner-brand coupons counts as an "advertisement" under 5.6.3 is for App Review to decide.
+- Support cannot pre-approve the current flow or confirm that any change makes it acceptable: "A thank-you gift from [store]" wording, removing partner references, approval of every brand, or customer account pages. Free or no revenue share is not a documented exemption. Similar offers in other listed apps do not establish approval for Shoperks.
+- No withdrawal or extra step needed: App Review's decision arrives in the Partner Dashboard. If a requirement is raised, ask about the proposed adjustments on that feedback item when resubmitting; the reviewer sees those questions directly.
+- The support agent noted that the current block keeps partner names and logos outside checkout (general reward message only).
+- A reference or ticket ID is emailed after the chat. Founder to add it here.
+
+Decision: keep the version in review unchanged and wait for App Review. If 5.6.3 is raised, resubmit once with the fallback below and ask about it on the feedback item.
+
+## 7. Fallback build (ready, not shipped)
+
+Branch `fallback/5.6.3-merchant-reward` (from `v2/integration`, commit fc6b1c8). Not merged, not deployed.
+- Option 1: Thank You block default copy is the store's own gift ("A thank-you gift from <store> 🎁", "Thanks for your order. Your gift is ready to claim.", "Claim my gift"). No partner wording in checkout; merchant setting descriptions say the same; admin preview matches.
+- Option 2: migration 023 adds flag `merchant_approval_default` (seeded OFF). While on, new hosts start in manual brand approval. Independently of the flag, a host in manual mode with no allowed brand is not live, so the banner stays hidden instead of linking to an empty rewards page; the admin warns the merchant. One claim per order was already enforced.
+- Tests: backend 229 of 230 pass (the failing one predates this branch: it expects the staging toml to still carry U1 scopes); extension 44 of 44; admin typecheck and build pass. The admin browser check could not run in the cloud session (blocked network).
+- Before shipping: rebuild the admin bundle (`npm --prefix admin-app run build`, output in `portal-site/app` is committed), apply migration 023, and deploy the extension through the guarded scripts only.
