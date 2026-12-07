@@ -72,7 +72,8 @@ The founder asked the section 4 question through Partner Support (human agent, a
 - Support cannot pre-approve the current flow or confirm that any change makes it acceptable: "A thank-you gift from [store]" wording, removing partner references, approval of every brand, or customer account pages. Free or no revenue share is not a documented exemption. Similar offers in other listed apps do not establish approval for Shoperks.
 - No withdrawal or extra step needed: App Review's decision arrives in the Partner Dashboard. If a requirement is raised, ask about the proposed adjustments on that feedback item when resubmitting; the reviewer sees those questions directly.
 - The support agent noted that the current block keeps partner names and logos outside checkout (general reward message only).
-- A reference or ticket ID is emailed after the chat. Founder to add it here.
+- Ticket 72710436 (Shopify Support, advisor Bea B., summary email 2026-12-07 02:56 EST). Replying to that email reopens the same case.
+- The summary email adds: keep the submission active; watch the Partner Dashboard; on any flagged item, use that feedback card to ask about the store-gift wording, brand approval or customer account placement, and resubmit with every card answered (a screencast can go on the card). Keep a walkthrough of the full buyer journey (Thank You banner, rewards page, merchant category and brand-approval controls) ready for reviewers. Document the free version and the future paid model (pricing, revenue share) as separate designs and check each against the App Store requirements.
 
 Decision: keep the version in review unchanged and wait for App Review. If 5.6.3 is raised, resubmit once with the fallback below and ask about it on the feedback item.
 
