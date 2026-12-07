@@ -21,13 +21,13 @@ description = "Shows a thank-you reward banner on the Thank You page linking to 
     key = "banner_title"
     type = "single_line_text_field"
     name = "Banner title"
-    description = "Headline shown to customers on the Thank You page."
+    description = "Headline shown to customers on the Thank You page. Describe your own thank-you gift; don't name other brands here."
 
     [[extensions.settings.fields]]
     key = "banner_body"
     type = "single_line_text_field"
     name = "Banner message"
-    description = "Supporting text under the headline."
+    description = "Supporting text under the headline. Keep it about your gift; partner offers appear after the customer clicks."
 
     [[extensions.settings.fields]]
     key = "cta_label"

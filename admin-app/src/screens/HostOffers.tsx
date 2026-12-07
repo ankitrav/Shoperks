@@ -237,6 +237,14 @@ export function HostOffers() {
               label="Let me OK new shops first"
               help="When this is on, a shop shows to your buyers only after you tap Allow."
             />
+            {/* Migration 023: in manual mode with nothing allowed, the Thank You banner stays hidden. */}
+            {draft.approvalMode === 'manual' && brands !== null && !brands.some((b) => b.rule === 'allow') && (
+              <div class="mt">
+                <Banner tone="warning" title="Your Thank You banner is hidden until you allow at least one shop.">
+                  Tap Allow on a partner shop below. Your buyers see only shops you allowed.
+                </Banner>
+              </div>
+            )}
             <div class="field mt">
               <label for="max-offers">How many offers a buyer can pick from</label>
               <select id="max-offers" value={String(draft.maxOffers)} onChange={(e) => setField('maxOffers', Number((e.target as HTMLSelectElement).value))}>

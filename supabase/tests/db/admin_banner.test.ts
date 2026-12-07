@@ -179,6 +179,67 @@ test("R2: an uninstall from before a reinstall is still ignored, even within the
   assert.equal(s[0].u, false);
 });
 
+// Migration 023 (App Store 5.6.3 fallback): manual approval with nothing allowed keeps the banner hidden.
+async function approvedBrand(name: string): Promise<number> {
+  const r = await q<{ id: string }>(pool,
+    `insert into t_partner_brand (store_type, store_identifier, name, website, categories, review_status, tagline)
+     values ('shopify', $1, $2, $3, '{pets}', 'approved', 't') returning id`,
+    [`${name}-${n}.myshopify.com`, `${name} ${n}`, `https://${name}-${n}.example`]);
+  const id = Number(r[0].id);
+  await pool.query(`insert into t_partner_deal (brand_id, code, title, valid_till, max_allocations, allocated_count, min_order_amount, code_mode)
+                    values ($1, $2, 'Deal', now() + interval '60 days', 1000, 0, 0, 'shared')`, [id, `C${id}`]);
+  return id;
+}
+const banner = async () => (await q<{ s: Record<string, unknown> }>(pool, "select fn_banner_state($1) s", [await shopId()]))[0].s;
+
+test("023: manual approval with no allowed brand hides the banner; the first Allow shows it, removing it hides it", async () => {
+  await call("GET", "/bootstrap");
+  await pool.query("update t_shop_install set is_dev_store = false where shop_domain = $1", [shop]);
+  await call("POST", "/onboarding/category", { categories: ["gifts"] });
+  assert.equal(writes.at(-1), ON);
+  await call("PUT", "/host/settings", { approvalMode: "manual" });
+  assert.equal(writes.at(-1), OFF, "switching to manual with nothing allowed hides the banner at once");
+  assert.equal((await banner()).needsApproval, true);
+  const brand = await approvedBrand("allowme");
+  const r = await call("PUT", `/host/brands/${brand}`, { rule: "allow" });
+  assert.equal(r.status, 200);
+  assert.equal(writes.at(-1), ON, "first Allow makes the shop live");
+  assert.equal((await banner()).needsApproval, false);
+  await call("PUT", `/host/brands/${brand}`, { rule: null });
+  assert.equal(writes.at(-1), OFF, "removing the last Allow hides it again");
+  await call("PUT", "/host/settings", { approvalMode: "auto" });
+  assert.equal(writes.at(-1), ON, "back to auto: live again");
+});
+
+test("023: a Block rule does not count as approval", async () => {
+  await call("GET", "/bootstrap");
+  await pool.query("update t_shop_install set is_dev_store = false where shop_domain = $1", [shop]);
+  await call("POST", "/onboarding/category", { categories: ["gifts"] });
+  await call("PUT", "/host/settings", { approvalMode: "manual" });
+  const brand = await approvedBrand("blockme");
+  await call("PUT", `/host/brands/${brand}`, { rule: "block" });
+  assert.equal(writes.at(-1), OFF);
+  assert.equal((await banner()).live, false);
+});
+
+test("023: flag merchant_approval_default is seeded off; while on, new hosts start in manual approval", async () => {
+  const flag = await q<{ e: boolean }>(pool, "select enabled e from t_feature_flag where key = 'merchant_approval_default'");
+  assert.deepEqual(flag, [{ e: false }], "seeded off");
+  await call("GET", "/bootstrap");
+  assert.equal((await call("GET", "/host/settings")).body.approvalMode, "auto", "flag off: unchanged default");
+  await pool.query("update t_feature_flag set enabled = true where key = 'merchant_approval_default'");
+  try {
+    shop = `banner-flag-${n}.myshopify.com`;
+    await call("GET", "/bootstrap");
+    assert.equal((await call("GET", "/host/settings")).body.approvalMode, "manual", "flag on: new host starts manual");
+    await call("POST", "/onboarding/category", { categories: ["gifts"] });
+    assert.equal((await banner()).live, false, "category saved but nothing allowed: still hidden");
+    assert.equal(writes.at(-1), OFF);
+  } finally {
+    await pool.query("update t_feature_flag set enabled = false where key = 'merchant_approval_default'");
+  }
+});
+
 // WP15 / STAGING.md 4.3: the staging backend adds "env":"staging"; a misconfigured backend writes nothing.
 test("staging backend writes env:staging in every metafield value", async () => {
   deps = { ...deps, env: "staging" };

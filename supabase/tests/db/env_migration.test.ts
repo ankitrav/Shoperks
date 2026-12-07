@@ -36,7 +36,8 @@ test("013 is in the ordered set and re-applies cleanly twice", async () => {
   assert.ok(files.includes(M013) && files.indexOf(M013) === files.findIndex((f) => f.includes("_u2_")), "013 is the first U2 migration");
   await assert.doesNotReject(apply(M013));
   await assert.doesNotReject(apply(M013));
-  assert.equal((await q(pool, "select count(*)::int n from t_feature_flag"))[0].n, 8);
+  // 8 flags from 013 plus merchant_approval_default from 023 (5.6.3 fallback).
+  assert.equal((await q(pool, "select count(*)::int n from t_feature_flag"))[0].n, 9);
   assert.equal((await q(pool, "select count(*)::int n from t_targeting_config"))[0].n, 5);
 });
 
@@ -51,6 +52,7 @@ test("flags: defaults, unknown key is false, founder edits survive a re-apply", 
   }
   assert.equal(await flag("lift_test"), false);
   assert.equal(await flag("buyer_personalisation"), false);
+  assert.equal(await flag("merchant_approval_default"), false, "023: 5.6.3 fallback ships off");
   assert.equal(await flag("no_such_flag"), false);
   await pool.query("update t_feature_flag set enabled = true where key = 'lift_test'");
   await apply(M013);

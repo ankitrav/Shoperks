@@ -103,11 +103,11 @@ test('metafield is strictly opt-in: only {"enabled":true} is on', () => {
 });
 test('banner renders default copy, gift icon beacon and links', async () => {
   const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":true}') });
-  assert.match(html, /<s-heading>This is your shopping reward/);
+  assert.match(html, /<s-heading>A thank-you gift for you/);
   assert.match(html, new RegExp(`href="https://www\\.shoperks\\.in/rewards\\.html\\?shop=${SHOP.replaceAll('.', '\\.')}&amp;order=7325187703064&amp;amount=2499&amp;currency=INR"`));
   assert.match(html, /target="_blank"/);
   assert.match(html, /src="https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;order=7325187703064"/);
-  assert.match(html, /View my rewards →/);
+  assert.match(html, /Claim my gift →/);
   assert.doesNotMatch(html, /\u2014/);
   assert.doesNotMatch(html, /WELCOME10/);
   // logo must have a real size or it renders blank in checkout
@@ -136,7 +136,7 @@ const editorApi = { ...fullApi, extension: { ...fullApi.extension, editor: { typ
 test('checkout editor, shop not live (offers off): banner still renders, marked preview only, and pings preview', async () => {
   const html = await renderBanner({ ...editorApi, appMetafields: config('{"enabled":false}') });
   assert.match(html, /Preview only\. Buyers do not see this banner until you finish setup/);
-  assert.match(html, /<s-heading>This is your shopping reward/);
+  assert.match(html, /<s-heading>A thank-you gift for you/);
   assert.match(html, /src="https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api\/px\?shop=[^"&]+&amp;preview=1"/);
   assert.doesNotMatch(html, /order=7325187703064&amp;preview|px\?[^"]*order=/);
 });
@@ -168,6 +168,16 @@ test('real Thank You page never shows the preview note', async () => {
   const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":true}') });
   assert.doesNotMatch(html, /Preview/);
   assert.doesNotMatch(mod.previewNote(true) + mod.previewNote(false), /\u2014/);
+});
+test("5.6.3 fallback: default copy is the store's own gift, never partner brands", async () => {
+  const html = await renderBanner({ ...fullApi, shop: { ...fullApi.shop, name: sig('Pahadi Threads') }, appMetafields: config('{"enabled":true}') });
+  assert.match(html, /<s-heading>A thank-you gift from Pahadi Threads 🎁<\/s-heading>/);
+  assert.match(html, /Your gift is ready to claim\./);
+  assert.doesNotMatch(html, /partner|brand|offer|advert/i);
+  assert.equal(mod.shopName({ shop: { name: '  Long ' + 'x'.repeat(80) } }).length, 60);
+  assert.equal(mod.shopName({ shop: { myshopifyDomain: SHOP } }), '', 'never falls back to the myshopify domain');
+  const c = mod.bannerCopy({}, '');
+  assert.doesNotMatch(c.title + c.body + c.cta, /partner|brand|offer/i);
 });
 test('merchant settings override copy', async () => {
   const html = await renderBanner({ ...fullApi, appMetafields: config('{"enabled":true}'), settings: sig({ banner_title: 'Gift for you', cta_label: 'Open perks' }) });

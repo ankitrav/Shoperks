@@ -166,6 +166,24 @@ export function buildUrls(ctx, endpoints = ENDPOINTS.prod) {
   };
 }
 
+/** The store's display name (falls back to empty, never the myshopify domain). */
+export function shopName(api) {
+  const n = read(api?.shop?.name);
+  return typeof n === "string" ? n.trim().slice(0, 60) : "";
+}
+
+/**
+ * Banner copy. Merchant settings win; the defaults speak only as the host store ("a thank-you gift from
+ * <store>") and never mention partner brands (App Store 5.6.3 fallback).
+ */
+export function bannerCopy(settings = {}, store = "") {
+  return {
+    title: settings.banner_title || (store ? `A thank-you gift from ${store} 🎁` : "A thank-you gift for you 🎁"),
+    body: settings.banner_body || "Thanks for your order. Your gift is ready to claim.",
+    cta: settings.cta_label || "Claim my gift",
+  };
+}
+
 /** Preview note shown in the checkout editor only (never to buyers). */
 export function previewNote(live) {
   return live
@@ -187,11 +205,10 @@ function PerksBanner() {
   const settings = read(shopify.settings) ?? {};
   const { portalUrl, logoUrl } = buildUrls(ctx, config.endpoints);
 
-  const title = settings.banner_title || "This is your shopping reward 🎁";
-  const body =
-    settings.banner_body ||
-    "A thank-you for your purchase. Claim one exclusive offer from our partner brands.";
-  const cta = settings.cta_label || "View my rewards";
+  // App Store 5.6.3 fallback (docs/v2/compliance/SHOPIFY_SUPPORT_2026-12-07.md section 5): the default
+  // copy is the host store's own thank-you gift. No partner brand names, logos or offer details appear
+  // in checkout; partner coupons are shown only on the rewards page after the buyer clicks.
+  const { title, body, cta } = bannerCopy(settings, shopName(shopify));
 
   return (
     <s-box border="base" borderRadius="base" padding="base">

@@ -86,6 +86,8 @@ export interface BannerState {
   live: boolean;
   hasCategories: boolean;
   offersEnabled: boolean;
+  /** Manual approval is on and no brand is allowed yet: hidden until the merchant allows one (migration 023). */
+  needsApproval?: boolean;
   shopGid: string | null;
   needsSync: boolean;
 }
@@ -167,6 +169,9 @@ export const hostRoutes: Record<string, Route> = {
     if (!("offersEnabled" in v.patch)) {
       const r = await rpcJson(ctx, "fn_host_settings_put", { p_shop_id: ctx.shopId, p_patch: v.patch });
       if (r.error) return errorJson(String(r.error), 400);
+      // Approval mode decides whether a host with no allowed brand is live (migration 023): best-effort
+      // resync so switching to manual hides the banner and switching back shows it again.
+      if ("approvalMode" in v.patch) await syncBanner(ctx);
       return json(publicSettings(r));
     }
     // On/off reaches the banner only through the $app:shoperks/config metafield (the extension has no
@@ -221,6 +226,9 @@ export const hostRoutes: Record<string, Route> = {
     // Only brands this host can see in its list can get a rule (no probing of pending or private brands).
     if (!(await loadBrands(ctx)).some((b) => b.brandId === params.brandId)) return errorJson("brand_not_found", 404);
     await ctx.deps.db.rpc("fn_host_brand_rule_set", { p_shop_id: ctx.shopId, p_brand_id: Number(params.brandId), p_rule: rule });
+    // In manual mode the first Allow makes the shop live and removing the last one hides the banner
+    // (migration 023). Best effort: /bootstrap retries if the metafield write fails.
+    await syncBanner(ctx);
     const after = (await loadBrands(ctx)).find((b) => b.brandId === params.brandId);
     return json({ brandId: params.brandId, rule, visible: after?.visible ?? false, ...(after?.reason ? { reason: after.reason } : {}) });
   },
