@@ -11,7 +11,7 @@ Every public claim about Shoperks must match what is live for that audience, and
 | Update 2 (unique codes, verified redemptions, order webhooks) | Built, staging only | not live |
 | Pricing in force | Free for everyone | now |
 | Pricing decided for later | Brand on the coupon pays 7% of each order made with its coupon (after discount, excluding GST and shipping); store showing coupons pays nothing | decided 2026-12-03, NOT in force |
-| shoperks.in homepage | Hotfix copy matching the free v1 listing (PR #1 in shoperks-website = new message, parked until after review) | 2026-12-03 |
+| shoperks.in homepage | Copy matching the free v1 listing: hotfix (PR #2, 2026-12-03) plus consistency fixes (PR #3, 2026-12-07: removed repeat revenue, context-aware, measurable, get data). PR #1 = new message, parked until Update 2 and paid pricing are live (not just App Store approval) | 2026-12-07 |
 
 ## 2. Shopify App Store listing (as saved in the Partner Dashboard, 2026-11-28)
 
@@ -32,6 +32,7 @@ Not allowed on any public surface (website, LinkedIn, Reddit, communities, press
 - Any charge or fee to merchants, "pay only on redemption", "commission", the 7% (allowed only in private 1:1 founder conversations, clearly labelled "planned pricing, not live")
 - Redemption tracking, unique or single-use codes, verified redemptions (Update 2)
 - Merchant controls: on/off switch, category or brand blocks, brand approval, analytics dashboard (Update 1)
+- Coupon reminder or expiry emails to shoppers (not built)
 - Host earnings or payouts (not decided)
 - AI matching, personalisation, buyer profiles, "verified customers" (we do not profile buyers)
 - "India's first", "guaranteed", negative claims about named competitors (ASCI)
