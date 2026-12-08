@@ -14,7 +14,9 @@ Paste section 2 into "Testing instructions". Fill every `<...>` before submittin
 ## 2. Testing instructions (paste)
 
 ```
-What changed in this version
+What changed in this version (answer to 2.2.1 "Use Shopify APIs", review reference 136827)
+- Coupons are now real Shopify discounts created with the Discount API. When a brand publishes an offer, Shoperks creates a code discount named "Shoperks: <offer title> ..." on the brand's own store (discountCodeBasicCreate, then discountRedeemCodeBulkAdd for single-use codes). Each claim gives the buyer one of those codes. The discount and its codes are listed in the brand's Shopify admin under Discounts (step 10 below).
+- An embedded admin inside Shopify (App Bridge, session tokens, Admin GraphQL API): setup, on/off, categories, brand controls, results.
 - Brands can now publish their own offers. Shoperks creates single-use codes on the brand's store (optional write_discounts scope, asked only when "Publish offers" is turned on).
 - Rewards are confirmed against the real order before a code is given (read_orders, Level 1 protected customer data, no customer fields).
 - The coupon link can apply the code automatically on the brand's store. Buyers can ask for one optional reminder email before the code expires.
@@ -38,9 +40,10 @@ B. Using the code (Store B)
 8. Click "Shop now". You land on the Store B storefront (password above) with the code already applied to the cart. Add a product and check out with card 1. The discount is shown at checkout.
    (If the code is not applied for any reason, paste it at checkout with the Copy button.)
 9. Try the same code again on a second order: Shopify refuses it (single use).
+10. Store B admin > Discounts: open the discount named "Shoperks: <offer title> ...". The code you claimed is in its list of codes, with one use recorded after step 8. (The discount lives on Store B, the brand's store, because it is Store B's discount. Store A, the store showing the offer, has no discount to show.)
 
 C. What the merchants see
-10. Store B admin > Apps > Shoperks > My offers > the offer: within about 10 minutes, "Codes used: 1" and "Orders from Shoperks: 1". Only totals; no buyer emails and no Store A name are shown (host stores appear by category only).
+10b. Store B admin > Apps > Shoperks > My offers > the offer: within about 10 minutes, "Codes used: 1" and "Orders from Shoperks: 1". Only totals; no buyer emails and no Store A name are shown (host stores appear by category only).
 11. Store A admin > Apps > Shoperks > Home: the claim appears as verified.
 
 D. Turning things off
@@ -54,6 +57,20 @@ Scopes
 Privacy: GDPR webhooks (customers/data_request, customers/redact, shop/redact) are HMAC-verified. Buyer emails are typed by the buyer on www.shoperks.in after consent and are never shared with any store.
 Pricing: free. No charges, no billing screens.
 Contact: shoperks.tech@gmail.com
+```
+
+## 2b. Reply on the 2.2.1 feedback card (paste, attach the screencast)
+
+```
+Thank you for the feedback. This version uses the Shopify Discount API: when a brand publishes an offer,
+Shoperks creates a code discount with single-use codes on the brand's own store (optional write_discounts
+scope). Each claim gives the buyer one of those codes, after the order is confirmed through the Admin API
+(read_orders).
+
+To check it: claim an offer on Store A's Thank You page, then open Store B admin > Discounts. The discount
+"Shoperks: <offer title> ..." lists the claimed code. It applies at checkout on Store B and is refused on a
+second use. Steps 1 to 10 in the testing instructions and the attached screencast show the full flow.
+This version also adds an embedded admin (App Bridge, session tokens, Admin GraphQL API).
 ```
 
 ## 3. Likely reviewer questions (prepared answers)

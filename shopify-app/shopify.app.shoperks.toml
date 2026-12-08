@@ -8,7 +8,11 @@ embedded = true
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = ""
+# Profile U2 (U1 + U2 submission after the 2026-12-09 pause, docs/v2/SUBMISSION_PLAN_U1U2.md).
+# read_orders needs protected customer data Level 1 approved for this app BEFORE `npm run deploy:prod`:
+# Shopify refuses the order webhooks below without it. v1 profile was: scopes = "" with no order webhooks.
+scopes = "read_orders"
+optional_scopes = [ "write_discounts" ]
 # Shopify managed installation + token exchange (no OAuth redirect code in the app).
 use_legacy_install_flow = false
 
@@ -26,20 +30,17 @@ api_version = "2026-10"
   uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/webhooks"
   topics = [ "app/uninstalled", "app/scopes_update" ]
 
-  # Profile U2 (WP10, SCOPE_U2 3.2). NOT active: v1 is in App Store review and the live app keeps scopes "".
-  # Turn on only in the U2 rollout (docs/v2/ROLLOUT_U2.md, WP24), together with
-  #   scopes = "read_orders"  and  optional_scopes = [ "write_discounts" ]  under [access_scopes].
-  # Order webhooks need read_orders; a deploy with these lines and no scope fails.
-  # [[webhooks.subscriptions]]
-  # uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/webhooks"
-  # topics = [ "orders/create", "orders/paid", "orders/cancelled" ]
-  # include_fields = [ "id", "admin_graphql_api_id", "created_at", "currency", "total_price", "current_total_price",
-  #                    "financial_status", "cancelled_at", "discount_codes", "landing_site" ]
-  #
-  # [[webhooks.subscriptions]]
-  # uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/webhooks"
-  # topics = [ "refunds/create" ]
-  # include_fields = [ "id", "order_id", "created_at", "transactions" ]
+  # Profile U2 (WP10, SCOPE_U2 3.2): order and refund webhooks, fields limited with include_fields (no PII).
+  [[webhooks.subscriptions]]
+  uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/webhooks"
+  topics = [ "orders/create", "orders/paid", "orders/cancelled" ]
+  include_fields = [ "id", "admin_graphql_api_id", "created_at", "currency", "total_price", "current_total_price",
+                     "financial_status", "cancelled_at", "discount_codes", "landing_site" ]
+
+  [[webhooks.subscriptions]]
+  uri = "https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/webhooks"
+  topics = [ "refunds/create" ]
+  include_fields = [ "id", "order_id", "created_at", "transactions" ]
 
 [build]
 # false: `shopify app dev` must never rewrite the URLs of the live app (WP15). Use `npm run dev` (dev app).

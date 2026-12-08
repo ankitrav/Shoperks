@@ -215,8 +215,10 @@ test('app configs: dev app has no production ids and never updates URLs; product
   } else {
     assert.match(dev, /^scopes = ""$/m, 'profile U1 active');
   }
-  // The live app stays exactly as submitted during review: no scopes.
-  assert.match(prod, /^scopes = ""$/m, 'production app keeps scopes ""');
+  // U1 + U2 submission (docs/v2/SUBMISSION_PLAN_U1U2.md): production uses profile U2, webhooks to production only.
+  assert.match(prod, /^scopes = "read_orders"$/m, 'production app: profile U2');
+  assert.match(prod, /^optional_scopes = \[ "write_discounts" \]$/m, 'production app: write_discounts optional');
+  for (const uri of prod.match(/^\s*uri = ".*"$/gm)) assert.match(uri, new RegExp(`${PROD_REF}\\.supabase\\.co`), 'production webhooks go to production');
   assert.match(prod, new RegExp(`^client_id = "${PROD_ID}"$`, 'm'));
   assert.match(prod, /^automatically_update_urls_on_dev = false$/m);
   assert.doesNotMatch(prod + dev, /automatically_update_urls_on_dev = true/);

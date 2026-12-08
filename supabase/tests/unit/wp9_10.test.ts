@@ -230,21 +230,28 @@ test("JIT lookup: finds the host's order by id with the recorded order shape; un
   assert.deepEqual(f.calls.map((x) => x.variables.id), ["gid://shopify/Order/5550001", "gid://shopify/Order/5550002"]);
 });
 
-test("tomls: U2 order webhook profile (topics + include_fields of SCOPE_U2 3.2) present in both, inactive while v1 is in review", async () => {
+test("tomls: U2 profile active in both (read_orders, optional write_discounts, order and refund webhooks, no PII fields)", async () => {
+  // U1 + U2 submission after the 2026-12-09 App Review pause (2.2.1 Use Shopify APIs): docs/v2/SUBMISSION_PLAN_U1U2.md.
   const { readFileSync } = await import("node:fs");
   const { join, dirname } = await import("node:path");
   const { fileURLToPath } = await import("node:url");
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "shopify-app");
-  for (const f of ["shopify.app.shoperks.toml", "shopify.app.shoperks-dev.toml"]) {
-    const t = readFileSync(join(root, f), "utf8");
-    assert.match(t, /^scopes = ""$/m, `${f}: U1 scopes still active`);
-    assert.doesNotMatch(t, /^\s*topics = \[ "orders\//m, `${f}: order topics not active yet`);
-    const block = t.split("\n").filter((l) => /^\s*#/.test(l)).map((l) => l.replace(/^\s*#\s?/, "")).join("\n");
-    assert.match(block, /topics = \[ "orders\/create", "orders\/paid", "orders\/cancelled" \]/);
-    assert.match(block, /topics = \[ "refunds\/create" \]/);
+  const active = (t: string) => t.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const fieldsOf = (t: string) => [...active(t).matchAll(/include_fields = \[([^\]]*)\]/g)].map((m) => m[1].replace(/\s+/g, " ").trim());
+  const files = ["shopify.app.shoperks.toml", "shopify.app.shoperks-dev.toml"];
+  for (const f of files) {
+    const t = active(readFileSync(join(root, f), "utf8"));
+    assert.match(t, /^scopes = "read_orders"$/m, `${f}: read_orders is the only required scope`);
+    assert.match(t, /^optional_scopes = \[ "write_discounts" \]$/m, `${f}: write_discounts stays optional`);
+    assert.doesNotMatch(t, /read_all_orders|read_customers|write_orders/, `${f}: no broader scopes`);
+    assert.match(t, /topics = \[ "orders\/create", "orders\/paid", "orders\/cancelled" \]/);
+    assert.match(t, /topics = \[ "refunds\/create" \]/);
     for (const fld of ["admin_graphql_api_id", "current_total_price", "financial_status", "cancelled_at", "discount_codes", "landing_site", "transactions"]) {
-      assert.ok(block.includes(`"${fld}"`), `${f}: include_fields has ${fld}`);
+      assert.ok(t.includes(`"${fld}"`), `${f}: include_fields has ${fld}`);
     }
-    assert.ok(!/"(email|customer|shipping_address|billing_address|phone|referring_site)"/.test(block), `${f}: no PII fields`);
+    assert.ok(!/"(email|customer|shipping_address|billing_address|phone|referring_site|note|line_items)"/.test(t), `${f}: no PII fields`);
   }
+  const [prod, dev] = files.map((f) => readFileSync(join(root, f), "utf8"));
+  assert.deepEqual(fieldsOf(prod), fieldsOf(dev), "production and staging subscribe to the same fields");
+  assert.doesNotMatch(prod, /xkzvpkompvtdgudtxmls|shoperks-staging/, "production config has no staging endpoint");
 });
