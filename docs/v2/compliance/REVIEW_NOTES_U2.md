@@ -5,9 +5,9 @@ Paste section 2 into "Testing instructions". Fill every `<...>` before submittin
 ## 1. Before submitting (Shoperks side, not for the reviewer)
 - Two **production** development stores in Partner org 225802774, both with the live app installed:
   - Store A (shows offers): `shoperks-dtpxf0et.myshopify.com`, visitor code `utwewm` (CLAUDE.md lesson 8), category Clothing, Shoperks banner placed on the Thank You page (re-add after every deploy: CLAUDE.md lesson 2), offers on, new Merchant Terms accepted.
-  - Store B (publishes offers): `<advertiser dev store>.myshopify.com`, visitor code `<code>`, Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days, **lift test turned off on this review offer** so every review order can claim a coupon, link mode `auto` confirmed by the probe.
+  - Store B (publishes offers): `<advertiser dev store>.myshopify.com`, visitor code `<code>`, Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days, **lift test turned off on this review offer** so every review order can claim a coupon. Link mode will be `copy`: a development store's password page blocks /discount/ links (SPIKES U2-4), so the reviewer pastes the code at checkout.
 - Staff accounts for the reviewer on both stores without 2FA challenges (App Store requirement 4.5.5), or collaborator access as Shopify asks.
-- Supabase on Pro (CLAUDE.md lesson 5). Flags on: unique codes, targeting, reminders (with `EMAIL_PROVIDER=resend`), lift test.
+- Supabase on Pro (CLAUDE.md lesson 5). Flags for review (SUBMISSION_PLAN_U1U2.md section 4 step 5): unique codes ON; targeting, lift test, advertiser learning, expiry reminders OFF.
 - One real non-demo brand also live (ROLLOUT_U1 H3), in case review uses a non-development store.
 - Screencast uploaded (SCREENCAST_U2.md).
 
@@ -19,7 +19,7 @@ What changed in this version (answer to 2.2.1 "Use Shopify APIs", review referen
 - An embedded admin inside Shopify (App Bridge, session tokens, Admin GraphQL API): setup, on/off, categories, brand controls, results.
 - Brands can now publish their own offers. Shoperks creates single-use codes on the brand's store (optional write_discounts scope, asked only when "Publish offers" is turned on).
 - Rewards are confirmed against the real order before a code is given (read_orders, Level 1 protected customer data, no customer fields).
-- The coupon link can apply the code automatically on the brand's store. Buyers can ask for one optional reminder email before the code expires.
+- On live brand stores the coupon link can apply the code automatically; on password-protected test stores the buyer copies and pastes it.
 - Brands see orders and codes used for their own offers. Shoperks is still free.
 
 Two test stores are used: Store A shows offers, Store B publishes them.
@@ -33,12 +33,12 @@ A. Showing offers (Store A)
 3. Open the Store A storefront, enter the password, add any product to the cart and check out with card 1.
 4. On the order confirmation page you will see the rewards banner. Click "View my rewards".
 5. The Shoperks rewards page (www.shoperks.in) lists offers from other brands, including the Store B offer, each with "Use within 21+ days". If you see "Confirming your order with the store...", wait a few seconds; it confirms the order with Store A first.
-6. Pick the Store B offer, enter any email you control, tick the required consent box. The reminder box is optional and unticked. Click Claim.
+6. Pick the Store B offer, enter any email you control, tick the required consent box (if an optional reminder box is shown, leave it unticked). Click Claim.
 7. Your single-use code is shown with "Use by <date>", a Copy button and "Shop now".
 
 B. Using the code (Store B)
-8. Click "Shop now". You land on the Store B storefront (password above) with the code already applied to the cart. Add a product and check out with card 1. The discount is shown at checkout.
-   (If the code is not applied for any reason, paste it at checkout with the Copy button.)
+8. Click Copy, then "Shop now". You land on the Store B storefront: enter the password above, add a product, and at checkout paste the code in the discount field. Pay with card 1. The discount is shown at checkout.
+   (Store B is a password-protected test store, so the code is not applied automatically there. On a live store without a password page, the link applies it.)
 9. Try the same code again on a second order: Shopify refuses it (single use).
 10. Store B admin > Discounts: open the discount named "Shoperks: <offer title> ...". The code you claimed is in its list of codes, with one use recorded after step 8. (The discount lives on Store B, the brand's store, because it is Store B's discount. Store A, the store showing the offer, has no discount to show.)
 
