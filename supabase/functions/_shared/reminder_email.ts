@@ -7,7 +7,7 @@ export const COMPANY = {
   sender: "Shoperks Rewards",
   legalName: "SHOPERKS PRIVATE LIMITED",
   cin: "U62011DL2025PTC451768",
-  city: "New Delhi, India",
+  city: "New Delhi 110019, India",
   contact: "shoperks.tech@gmail.com",
 };
 

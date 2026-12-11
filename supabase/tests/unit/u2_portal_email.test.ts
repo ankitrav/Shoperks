@@ -221,7 +221,7 @@ test("reminder email: subject, code, use-by date in words, days left, link, unsu
   assert.match(m.text, /Use by 15 December 2026 \(17 days left\)/);
   assert.match(m.text, /your code is added for you\): https:\/\/glow\.example\.com\/discount\/SPK-AB12/);
   assert.match(m.text, /Unsubscribe: https:\/\/www\.shoperks\.in\/unsubscribe\.html\?t=tok/);
-  assert.match(m.text, /SHOPERKS PRIVATE LIMITED \(CIN U62011DL2025PTC451768\), Plot 1, Example Road, New Delhi, India/);
+  assert.match(m.text, /SHOPERKS PRIVATE LIMITED \(CIN U62011DL2025PTC451768\), Plot 1, Example Road, New Delhi 110019, India/);
   assert.match(m.text, /This is the only one/);
   assert.equal(m.headers["List-Unsubscribe"], "<https://api.example/api/unsubscribe?t=tok>");
   assert.equal(m.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");

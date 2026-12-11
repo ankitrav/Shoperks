@@ -361,11 +361,11 @@ Only when all of these are done:
   mechanics). If the lawyer changed the host terms wording, the new `host_terms` version is published (step 5 again) and
   hosts have re-accepted it: reminders go only to buyers of hosts whose accepted version grants `customer_contact`.
 - The email account: Resend (or SES) account with a sending-only API key, domain `mail.shoperks.in` verified (SPF, DKIM,
-  DMARC), the provider's DPA accepted (LEGAL_REVIEW D8), the registered postal address known (D6).
+  DMARC), the provider's DPA accepted (LEGAL_REVIEW D8), the registered postal address known (D6, filled 2026-12-11; the code adds "New Delhi 110019, India").
 
 Do:
 1. `supabase secrets set --project-ref uaokecumrzewyrtxzxov EMAIL_PROVIDER=resend RESEND_API_KEY=<key>
-   EMAIL_FROM="Shoperks Rewards <rewards@mail.shoperks.in>" EMAIL_POSTAL_ADDRESS="<registered address>"
+   EMAIL_FROM="Shoperks Rewards <rewards@mail.shoperks.in>" EMAIL_POSTAL_ADDRESS="L-2, 179/A DDA Flats, LIG, Kalkaji"
    EMAIL_ALLOWLIST=<founder addresses>` (allowlist first: every other address goes to the mock sender).
 2. `update t_feature_flag set enabled = true, updated_at = now() where key = 'expiry_reminders';`
 3. Claim on the dev store with the reminder box ticked and an allowlisted address; set that outbox row's `due_at` to now;

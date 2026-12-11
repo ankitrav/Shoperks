@@ -46,10 +46,10 @@ Shop at {brand}: {link}
 You asked for one reminder when you claimed this coupon on the Shoperks rewards page. This is the only one.
 Unsubscribe: {unsubscribe link}
 
-Shoperks Rewards, SHOPERKS PRIVATE LIMITED, {registered postal address}, New Delhi, India.
+Shoperks Rewards, SHOPERKS PRIVATE LIMITED, L-2, 179/A DDA Flats, LIG, Kalkaji, New Delhi 110019, India.
 Questions or data requests: shoperks.tech@gmail.com
 ```
-Rules: no host store name, no other offers, no images other than the brand logo (optional), headers `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The registered address must be filled before the first send (LEGAL_REVIEW D6).
+Rules: no host store name, no other offers, no images other than the brand logo (optional), headers `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Registered address filled 2026-12-11 (LEGAL_REVIEW D6); the live footer comes from `EMAIL_POSTAL_ADDRESS` plus the city line in `reminder_email.ts`.
 
 ## 3. Unsubscribe page (`unsubscribe.html`, not hashed)
 - Heading: "Stop reminder emails"

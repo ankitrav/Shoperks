@@ -22,9 +22,9 @@ Publish the new text only with the U2 release, after legal review. WP24 copies i
 | Security | Adds breach notice sentence. | DPDP Rules 2025 Rule 7. |
 | Children (NEW) | Adults only; under 18 should not enter an email. | DPDP Act s.9 (verifiable parental consent for under 18s): we avoid processing children's data rather than verify age. LEGAL_REVIEW D5. |
 | Changes (NEW) | New effective date; re-ask before a new use. | Purpose limitation. |
-| Contact and grievances | Adds grievance contact name and registered address placeholders. | DPDP Act s.8(9) and Rule 3 (contact for rights and grievances). |
+| Contact and grievances | Adds grievance contact name placeholder and the registered address. | DPDP Act s.8(9) and Rule 3 (contact for rights and grievances). |
 
-Placeholders that must be filled before publishing: effective date, Resend region, grievance contact name, registered address.
+Placeholders that must be filled before publishing: effective date, Resend region, grievance contact name (registered address filled 2026-12-11).
 
 Not added on purpose: buyer personalisation ("Tell us what you like"), payouts, billing, insights page. None of them is in Update 2.
 
