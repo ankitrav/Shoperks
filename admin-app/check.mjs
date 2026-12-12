@@ -120,7 +120,7 @@ const SCREENS = [
       await p.getByRole('button', { name: 'Turn on Publish offers' }).click();
       await text(p, 'One more step: allow discount codes');
       await p.getByRole('button', { name: 'Allow discount codes' }).click();
-      await text(p, 'Open my store with the code already applied');
+      await text(p, 'Save brand');
     },
   },
   { name: 'u2/54-myoffers-nolegal', url: '/app/my-offers?mock=nolegal', ready: (p) => text(p, 'Publish offers is not open yet') },
@@ -137,7 +137,15 @@ const SCREENS = [
   { name: 'u2/57-myoffers-scope-banner', url: '/app/my-offers?mock=adv-scope', ready: (p) => text(p, 'Shoperks needs your OK') },
   { name: 'u2/58-myoffers-no-brand', url: '/app/my-offers?mock=adv-new', ready: (p) => text(p, 'Add brand details') },
   { name: 'u2/59-myoffers-pending', url: '/app/my-offers?mock=adv-pending', ready: (p) => text(p, 'Shoperks checks your first offer') },
-  { name: 'u2/60-brand-form', url: '/app/my-offers/brand?mock=adv-new', ready: (p) => text(p, 'After you save, we check') },
+  {
+    name: 'u2/60-brand-form',
+    url: '/app/my-offers/brand?mock=adv-new',
+    ready: async (p) => {
+      await text(p, 'Save brand');
+      // Auto-apply links not live at launch (src/lib/features.ts AUTO_APPLY_AVAILABLE false): no Discount links card.
+      if (await p.locator('#brand-link').count()) throw new Error('Discount links card shown while auto-apply is not available');
+    },
+  },
   {
     name: 'u2/61-brand-errors',
     url: '/app/my-offers/brand?mock=adv-new',

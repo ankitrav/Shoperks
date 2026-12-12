@@ -13,6 +13,7 @@ import { AdvTiles, DayBars, RangeSelect, StoreKinds, ratePct, useAdvNumbers } fr
 import { Badge, Banner, Button, Card, Page, Skel } from '../ui/kit';
 import { LiftReportSlot } from '../ui/LiftReportSlot';
 import { dealText, offerStatus, openOffer, viewingOffer } from './MyOffers';
+import { AUTO_APPLY_AVAILABLE, REMINDERS_AVAILABLE } from '../lib/features';
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
@@ -150,13 +151,13 @@ function AfterClaim(props: { t: Metrics | null; failed: boolean }) {
       <dl class="facts">
         <Fact label="Orders from Shoperks buyers" value={fmtNum(t.attributedOrders ?? 0)}
           help="Paid orders on your store that came from a Shoperks link or code within 30 days." />
-        <Fact label="Opened your store with the code applied" value={ratePct(t.autoApplyShare)}
-          help="Of buyers who visited your store from Shoperks." />
+        {AUTO_APPLY_AVAILABLE && <Fact label="Opened your store with the code applied" value={ratePct(t.autoApplyShare)}
+          help="Of buyers who visited your store from Shoperks." />}
         <Fact label="Typical days to use the code" value={days === null || days === undefined ? '-' : `${days} ${days === 1 ? 'day' : 'days'}`}
           help="Half of the buyers who used a code did so within this many days of claiming it." />
-        <Fact label="Reminder emails sent" value={fmtNum(t.remindersSent ?? 0)} help="Only to buyers who asked for one, a few days before the code expires." />
-        <Fact label="Used after a reminder" value={`${fmtNum(t.redeemedAfterReminder ?? 0)} (${ratePct(t.redeemedAfterReminderRate)})`}
-          help="Used after the reminder arrived. That does not prove the reminder caused it." />
+        {REMINDERS_AVAILABLE && <Fact label="Reminder emails sent" value={fmtNum(t.remindersSent ?? 0)} help="Only to buyers who asked for one, a few days before the code expires." />}
+        {REMINDERS_AVAILABLE && <Fact label="Used after a reminder" value={`${fmtNum(t.redeemedAfterReminder ?? 0)} (${ratePct(t.redeemedAfterReminderRate)})`}
+          help="Used after the reminder arrived. That does not prove the reminder caused it." />}
         <Fact label="Codes that expired unused" value={`${fmtNum(t.expiredUnused ?? 0)} of ${fmtNum(t.expiredClaims ?? 0)}`} />
       </dl>
     </Card>

@@ -8,6 +8,7 @@ import { navigate } from '../lib/router';
 import { toast, useApp } from '../store';
 import { CategoryPicker } from '../ui/CategoryPicker';
 import { Banner, Button, Card, Page, Skel, Switch } from '../ui/kit';
+import { AUTO_APPLY_AVAILABLE } from '../lib/features';
 
 type K = 'name' | 'tagline' | 'website' | 'logo' | 'supportEmail' | 'categories';
 type Errors = Partial<Record<K, string>>;
@@ -153,7 +154,7 @@ export function BrandForm() {
             </div>
             {errors.categories && <p class="err">{errors.categories}</p>}
           </Card>
-          <Card title="Discount links" id="brand-link">
+          {AUTO_APPLY_AVAILABLE && <Card title="Discount links" id="brand-link">
             <Switch
               id="b-autolink"
               checked={b.autoLink}
@@ -164,7 +165,7 @@ export function BrandForm() {
             <p class="help mt" role="status">
               {linkText(st.brand)}
             </p>
-          </Card>
+          </Card>}
           <div class="row-wrap form-actions">
             <Button variant="primary" loading={saving} onClick={save}>
               Save brand

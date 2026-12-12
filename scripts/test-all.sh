@@ -55,8 +55,9 @@ ui() {
   npm run --silent typecheck &&
   node build.mjs &&                                         # production build, fails over 60 KB gzip
   node build.mjs --mock && node check.mjs &&
-  node "$REPO/e2e/portal-check.mjs" &&                     # WP18: buyer portal pages (rewards, unsubscribe), 1280 + 390 px
-  git -C "$REPO" diff --quiet -- portal-site/app || { echo "note: portal-site/app rebuilt (commit it)"; true; }
+  node "$REPO/e2e/portal-check.mjs" || return 1            # WP18: buyer portal pages (rewards, unsubscribe), 1280 + 390 px
+  # A failure above must fail the suite: before 2026-12-12 the "|| true" below also swallowed check failures.
+  git -C "$REPO" diff --quiet -- portal-site/app || echo "note: portal-site/app rebuilt (commit it)"
 }
 e2e() { e2e/run.sh; }
 

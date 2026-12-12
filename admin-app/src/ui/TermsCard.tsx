@@ -34,7 +34,7 @@ export function TermsCard() {
   };
   return (
     <Card title="Updated terms" id="terms">
-      <p>Shoperks can now send one reminder email to buyers who ask for it, before their coupon expires. Please read and accept the updated Shoperks Merchant Terms.</p>
+      <p>Shoperks has updated its Merchant Terms. They cover the data the app uses, your controls, and permission for one optional reminder email to buyers who ask for it (not switched on yet). Please read and accept them.</p>
       <div class="row-wrap mt">
         <ExtLink href={doc.url}>Read the terms</ExtLink>
         <Button variant="primary" loading={busy} onClick={accept}>
