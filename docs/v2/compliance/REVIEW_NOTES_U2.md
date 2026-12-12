@@ -5,7 +5,7 @@ Paste section 2 into "Testing instructions". Fill every `<...>` before submittin
 ## 1. Before submitting (Shoperks side, not for the reviewer)
 - Two **production** development stores in Partner org 225802774, both with the live app installed:
   - Store A (shows offers): `shoperks-dtpxf0et.myshopify.com`, visitor code `utwewm` (CLAUDE.md lesson 8), category Clothing, Shoperks banner placed on the Thank You page (re-add after every deploy: CLAUDE.md lesson 2), offers on, new Merchant Terms accepted.
-  - Store B (publishes offers): `<advertiser dev store>.myshopify.com`, visitor code `<code>`, Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days, **lift test turned off on this review offer** so every review order can claim a coupon. Link mode will be `copy`: a development store's password page blocks /discount/ links (SPIKES U2-4), so the reviewer pastes the code at checkout.
+  - Store B (publishes offers): `<advertiser dev store>.myshopify.com`, visitor code `<code>`, Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days (the lift test is not offered in this version, so every review order can claim a coupon). Link mode will be `copy`: a development store's password page blocks /discount/ links (SPIKES U2-4), so the reviewer pastes the code at checkout.
 - Staff accounts for the reviewer on both stores without 2FA challenges (App Store requirement 4.5.5), or collaborator access as Shopify asks.
 - Supabase on Pro (CLAUDE.md lesson 5). Flags for review (SUBMISSION_PLAN_U1U2.md section 4 step 5): unique codes ON; targeting, lift test, advertiser learning, expiry reminders OFF.
 - One real non-demo brand also live (ROLLOUT_U1 H3), in case review uses a non-development store.
@@ -19,7 +19,7 @@ What changed in this version (answer to 2.2.1 "Use Shopify APIs", review referen
 - An embedded admin inside Shopify (App Bridge, session tokens, Admin GraphQL API): setup, on/off, categories, brand controls, results.
 - Brands can now publish their own offers. Shoperks creates single-use codes on the brand's store (optional write_discounts scope, asked only when "Publish offers" is turned on).
 - Rewards are confirmed against the real order before a code is given (read_orders, Level 1 protected customer data, no customer fields).
-- On live brand stores the coupon link can apply the code automatically; on password-protected test stores the buyer copies and pastes it.
+- The buyer copies the code and pastes it at the brand's checkout.
 - Brands see orders and codes used for their own offers. Shoperks is still free.
 
 Two test stores are used: Store A shows offers, Store B publishes them.
@@ -33,12 +33,11 @@ A. Showing offers (Store A)
 3. Open the Store A storefront, enter the password, add any product to the cart and check out with card 1.
 4. On the order confirmation page you will see the rewards banner. Click "View my rewards".
 5. The Shoperks rewards page (www.shoperks.in) lists offers from other brands, including the Store B offer, each with "Use within 21+ days". If you see "Confirming your order with the store...", wait a few seconds; it confirms the order with Store A first.
-6. Pick the Store B offer, enter any email you control, tick the required consent box (if an optional reminder box is shown, leave it unticked). Click Claim.
+6. Pick the Store B offer, enter any email you control, tick the consent box. Click Claim.
 7. Your single-use code is shown with "Use by <date>", a Copy button and "Shop now".
 
 B. Using the code (Store B)
 8. Click Copy, then "Shop now". You land on the Store B storefront: enter the password above, add a product, and at checkout paste the code in the discount field. Pay with card 1. The discount is shown at checkout.
-   (Store B is a password-protected test store, so the code is not applied automatically there. On a live store without a password page, the link applies it.)
 9. Try the same code again on a second order: Shopify refuses it (single use).
 10. Store B admin > Discounts: open the discount named "Shoperks: <offer title> ...". The code you claimed is in its list of codes, with one use recorded after step 8. (The discount lives on Store B, the brand's store, because it is Store B's discount. Store A, the store showing the offer, has no discount to show.)
 
@@ -49,7 +48,6 @@ C. What the merchants see
 D. Turning things off
 12. Store A > Shoperks > Settings: switch offers off and place another order: no banner. Switch back on.
 13. Store B > Shoperks > Settings: "Use my own offers' results" is an optional consent, off unless ticked; publishing works either way.
-14. Store B > offer form: "Coupon lift test" is on by default for new offers (about 1 in 20 views show the brand without a coupon, to measure the coupon's effect). It is off on this review offer so every test order can claim.
 
 Scopes
 - read_orders: confirm a reward comes from a real order before a single-use code is issued, and count orders on a brand's store that used a Shoperks code or link. Fields limited with include_fields; the landing page is reduced to our reference number before storage.
@@ -75,6 +73,6 @@ This version also adds an embedded admin (App Bridge, session tokens, Admin Grap
 
 ## 3. Likely reviewer questions (prepared answers)
 - **"Are partner offers on the Thank You page advertising (5.6.3)?"** The banner has no Shoperks branding, the merchant controls it fully (on/off, block brands and categories, approval mode) and the copy is framed as the store's thank-you reward. This version adds no new banner content (only an internal environment key).
-- **"Why do you email buyers?"** Only buyers who ticked a separate reminder box; one email per coupon; merchant consent in the Merchant Terms section 6 (API Terms 6.2.6); one-click unsubscribe.
+- **"Why do you email buyers?"** We don't in this version. The Merchant Terms (section 6) already ask the merchant's consent (API Terms 6.2.6) for a future, optional reminder: one email per coupon, only to buyers who tick a separate box, with one-click unsubscribe. It will be switched on only in a later version.
 - **"Do you use order data for ML?"** No. Ranking is a fixed, hand-written formula. A brand's own results are used only with that brand's opt-in consent.
 - **"Why does the link carry a parameter?"** It is a random reference per offer view so the brand's order can be matched to the Shoperks offer; it carries no personal data.

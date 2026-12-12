@@ -16,7 +16,7 @@ Base: the current listing in `docs/SHOPIFY_SUBMISSION.md` step 5 (v1). Rules: SC
 1. **Rewards your buyers can use.** "After checkout, your Thank You page shows a reward. Buyers pick a coupon from a partner brand and get their own single-use code."
 2. **You stay in control.** "Switch offers on or off any time. Block brands or whole categories, or approve each brand first. Brands in your own category stay hidden unless you allow them."
 3. **Publish your own offers (new).** "Set a discount, a minimum spend and how long codes last. Shoperks creates single-use codes on your store and shows your offer to buyers on other stores, never on stores that block you."
-4. **See real results (new).** "See codes used and orders from your offers, with an optional test that shows what your coupon adds."
+4. **See real results (new).** "See codes used and orders from your offers."
 5. **Privacy first.** "Buyers share their email with Shoperks only if they choose to. It is never shared with any store."
 
 Not allowed in the listing (checked): prices or amounts, "earn", "get paid", "pay per result", "commission", "billing", payouts, bank or UPI words, "only pay when", percentages or uplift numbers, buyer personalisation, insights page, AI or machine learning claims.
@@ -25,7 +25,7 @@ Not allowed in the listing (checked): prices or amounts, "earn", "get paid", "pa
 1. Thank You page with the reward banner (Store A).
 2. Rewards page with offer cards showing "Use within 21+ days".
 3. Claimed code with "Use by" date, Copy and Shop now.
-4. Store B offer form (discount, minimum spend, validity 14 to 30 days, lift test switch).
+4. Store B offer form (discount, minimum spend, validity 14 to 30 days).
 5. Merchant settings (offers on/off, brand and category blocks).
 
 ## In-app strings that conflict with "free" (for WP8 and WP11 owners, not listing copy)
