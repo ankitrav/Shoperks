@@ -9,8 +9,8 @@ embedded = true
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
 # Profile U2 (U1 + U2 submission after the 2026-12-09 pause, docs/v2/SUBMISSION_PLAN_U1U2.md).
-# read_orders needs protected customer data Level 1 approved for this app BEFORE `npm run deploy:prod`:
-# Shopify refuses the order webhooks below without it. v1 profile was: scopes = "" with no order webhooks.
+# read_orders needs protected customer data Level 1 saved for this app BEFORE `npm run deploy:prod` (done 2026-12-11;
+# Shopify reviews it with the submission): Shopify refuses the order webhooks below without it. v1 profile was: scopes = "" with no order webhooks.
 scopes = "read_orders"
 optional_scopes = [ "write_discounts" ]
 # Shopify managed installation + token exchange (no OAuth redirect code in the app).

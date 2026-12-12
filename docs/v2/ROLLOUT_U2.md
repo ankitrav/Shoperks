@@ -13,13 +13,15 @@ on one at a time: unique codes, targeting, lift test, advertiser learning, and e
 
 ## 0. Blockers (all must be done before section 3)
 
+**U1 + U2 submitted together (2026-12):** `SUBMISSION_PLAN_U1U2.md` section 3 (G1 to G6) replaces R4, R6 and R7 below; R5 is done as saved. Section 9 step 1 is already done on `release/u1u2-submission` (the toml is profile U2).
+
 | # | Blocker | What "done" means |
 |---|---|---|
 | R1 | **Staging rehearsal** (section 1) | Every step of this file has been run on staging, in this order, and every U2 line of `STAGING.md` section 6 (6.3, 6.4) is recorded as passed in `docs/v2/SPIKES.md`. |
 | R2 | **WP16 platform spikes** U2-1 to U2-8 (`SCOPE_U2.md` 14). **HARD GATE (review U2 H2): no advertiser goes live (11.1) until U2-1 to U2-8 have passed on real staging stores.** | Recorded yes/no with evidence in `SPIKES.md`. U2-1 (Thank You order id = webhook order id) must be a yes with the two raw ids side by side; if it is a no, unique codes stay off (every claim would wait forever). U2-2 and U2-3 decide whether the lift test may be turned on (section 11.3). |
 | R3 | **Independent review** of Update 2 (WP24) | Verdict recorded under `docs/v2/review/`; every "must fix" closed on `v2/integration` and `scripts/test-all.sh` green. |
 | R4 | **Legal review items marked B** (`docs/v2/compliance/LEGAL_REVIEW.md`: L5, D1, D2, D6, D8, and the parts of L2 that change wording) | Lawyer's answers filed; texts final; "DRAFT" lines removed; `node scripts/consent-hash.mjs --check` passes; every text published at its `url`; `"published": true` in `legal-docs.lock.json`. L2 as a whole gates only section 11.5. |
-| R5 | **Protected customer data, Level 1** for the production app | Partner Dashboard: Level 1 request (answers in `compliance/PCD_LEVEL1.md`) approved. Without it Shopify refuses the order webhooks of step 9 on real stores. |
+| R5 | **Protected customer data, Level 1** for the production app | Level 1 request (answers in `compliance/PCD_LEVEL1.md`) saved: done 2026-12-11. Shopify reviews it with the app submission; until approved, order data reaches development stores only (U1+U2 submission: SUBMISSION_PLAN_U1U2.md G1). |
 | R6 | **Submission state** | Update 1 approved and live; no other app version in review. Do not change prod while a version is in review. |
 | R7 | Supabase on **Pro** with point-in-time recovery (ROLLOUT_U1 P1) | Still true. |
 | R8 | **App Store 5.6.3 positioning** (review U2 M6, section 0.1) | Listing, screencast and review notes checked against 0.1; the U1 5.6.3 outcome is known. |
