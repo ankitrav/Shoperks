@@ -74,7 +74,7 @@ describe('sending (mock sender only)', () => {
     assert.equal(mock.sent.length, 1);
     const m = mock.sent[0];
     assert.equal(m.to, c.email);
-    assert.match(m.subject, /^Your Alpha coupon expires on \d{1,2} [A-Z][a-z]+ 2026$/);
+    assert.match(m.subject, /^Your Alpha coupon expires on \d{1,2} [A-Z][a-z]+ 20\d{2}$/);
     assert.match(m.text, /Code: ALPHA10/);
     assert.match(m.text, /Shop at Alpha: https:\/\/alpha\.example\.com\//);
     assert.match(m.text, /Unsubscribe: https:\/\/portal\.test\/unsubscribe\.html\?t=/);
