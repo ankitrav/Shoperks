@@ -249,8 +249,10 @@ const SCREENS = [
     ready: async (p) => {
       await text(p, '15% off at Pahadi Threads');
       await p.getByRole('button', { name: 'Edit 15% off at Pahadi Threads' }).click();
-      await text(p, 'Measure what your coupon adds');
+      await p.locator('#f-prefix').waitFor();
       await wait(300);
+      // Lift test not offered at launch (src/lib/features.ts LIFT_TEST_AVAILABLE false): no lift card on the form.
+      if (await p.locator('#lift').count()) throw new Error('lift card shown while the lift test is not available');
       if (await p.locator('#lift-report').count()) throw new Error('lift report duplicated on the edit form');
     },
   },

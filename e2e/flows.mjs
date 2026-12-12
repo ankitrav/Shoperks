@@ -220,7 +220,7 @@ await flow('U2 advertiser: turn on Publish offers (terms + learning consent), al
   await see('Shoperks checks the wording');
   await shot('20-u2-offer-pending-review');
   const offers = await page.evaluate(async () => (await fetch('/api/admin/advertiser/offers', { headers: { Authorization: 'Bearer ' + (await window.shopify.idToken()) } })).json());
-  expectEq(offers.map((o) => [o.status, o.discountValue, o.validityDays, o.liftTest]), [['pending_review', 15, 21, true]], 'offer defaults');
+  expectEq(offers.map((o) => [o.status, o.discountValue, o.validityDays, o.liftTest]), [['pending_review', 15, 21, false]], 'offer defaults (lift test not offered at launch: LIFT_TEST_AVAILABLE false)');
   glowDealId = Number(offers[0].id);
   // Shoperks approves the brand; the code pool job creates the cohort discount and imports codes on the fake store.
   await getJson('/__e2e/approve');
@@ -353,10 +353,9 @@ await flow('U2 advertiser numbers (WP11): Home "My offers on other shops" and th
   await page.getByRole('button', { name: 'Results for 15% off at Glow Skin Co' }).click();
   await see('Every buyer gets at least 21 days to use their code');
   await see('Codes for this week:');
-  // WP21 lift report in WP11's slot (real admin handler, GET /advertiser/offers/:id/lift with the page's dates).
-  await see('What your coupon adds');
-  await see('Not enough data yet');
-  expectEq(await page.locator('#lift-report').count(), 1, 'one lift report on the results page');
+  // Lift test is not offered at launch (admin-app/src/lib/features.ts), so the offer is not in a test and the
+  // results page shows no lift report. The report itself is covered by admin-app/check.mjs screens u2/78 and u2/79.
+  expectEq(await page.locator('#lift-report').count(), 0, 'no lift report for an offer outside the lift test');
   await shot('24-u2-offer-results');
 });
 

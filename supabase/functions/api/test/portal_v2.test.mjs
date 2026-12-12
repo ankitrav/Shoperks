@@ -8,6 +8,8 @@ import { JSDOM } from 'jsdom';
 import { hashText } from '../../../../scripts/consent-hash.mjs';
 
 const HTML = readFileSync(new URL('../../../../portal-site/rewards.html', import.meta.url), 'utf8');
+// Reminders on: the same page with the launch switch flipped (ROLLOUT_U2 section 11, expiry_reminders step).
+const HTML_REM = HTML.replace('const REMINDERS_ON = false;', 'const REMINDERS_ON = true;');
 const UNSUB = readFileSync(new URL('../../../../portal-site/unsubscribe.html', import.meta.url), 'utf8');
 const LOCK = JSON.parse(readFileSync(new URL('../../../../docs/v2/compliance/legal-docs.lock.json', import.meta.url), 'utf8'));
 const EM_DASH = String.fromCharCode(0x2014);
@@ -104,8 +106,22 @@ test('link-arm "Visit" sends shop_click with mode link', async () => {
   assert.deepEqual(t.body, { event: 'shop_click', pid: 'abc', dealId: 12, brandId: 6, metadata: { mode: 'link' } });
 });
 
-test('claim form: two separate boxes, both unticked, button disabled until the first is ticked; reminder alone does nothing', async () => {
-  const { doc } = await open(offersRoute());
+test('launch default: no reminder box, no name field, claim sends reminder false and no reminderVersion', async () => {
+  assert.notEqual(HTML_REM, HTML, 'REMINDERS_ON switch present');
+  const s = await open({ ...offersRoute(), '/claim': () => [200, AUTO] });
+  s.doc.querySelector('#grid button[data-i]').click();
+  assert.equal(s.doc.getElementById('rm'), null, 'no reminder box while reminders are off');
+  assert.equal(s.doc.getElementById('nm'), null, 'no name field (D2: email only)');
+  s.doc.querySelector('#x').click();
+  await fillClaim(s.doc);
+  const b = s.calls.find((x) => x.path === '/claim').body;
+  assert.equal(b.reminder, false);
+  assert.equal('reminderVersion' in b, false);
+  assert.equal('name' in b, false);
+});
+
+test('claim form (reminders on): two separate boxes, both unticked, button disabled until the first is ticked; reminder alone does nothing', async () => {
+  const { doc } = await open(offersRoute(), { html: HTML_REM });
   doc.querySelector('#grid button[data-i]').click();
   const cs = doc.getElementById('cs'), rm = doc.getElementById('rm'), go = doc.getElementById('go');
   assert.equal(cs.checked, false);
@@ -120,14 +136,14 @@ test('claim form: two separate boxes, both unticked, button disabled until the f
   assert.equal(doc.getElementById('rmText').textContent, 'Email me one reminder from Shoperks before this coupon expires. One email only. I can unsubscribe at any time.');
 });
 
-test('claim sends consentVersion always and reminderVersion only when the reminder box is ticked', async () => {
-  let s = await open({ ...offersRoute(), '/claim': () => [200, AUTO] });
+test('claim (reminders on) sends consentVersion always and reminderVersion only when the reminder box is ticked', async () => {
+  let s = await open({ ...offersRoute(), '/claim': () => [200, AUTO] }, { html: HTML_REM });
   await fillClaim(s.doc);
   let b = s.calls.find((x) => x.path === '/claim').body;
   assert.equal(b.consentVersion, '2026-12-01');
   assert.equal(b.reminder, false);
   assert.equal('reminderVersion' in b, false);
-  s = await open({ ...offersRoute(), '/claim': () => [200, AUTO] });
+  s = await open({ ...offersRoute(), '/claim': () => [200, AUTO] }, { html: HTML_REM });
   await fillClaim(s.doc, { reminder: true });
   b = s.calls.find((x) => x.path === '/claim').body;
   assert.deepEqual([b.consent, b.consentVersion, b.reminder, b.reminderVersion, b.dealId], [true, '2026-12-01', true, '2026-12-01', 11]);

@@ -78,6 +78,9 @@ const REMINDER = {
   version: "2026-12-01",
   text: "Email me one reminder from Shoperks before this coupon expires. One email only. I can unsubscribe at any time."
 };
+// Reminder box: shown only once reminder emails are live (ROLLOUT_U2 section 11, expiry_reminders step: Resend
+// account, sending domain and accepted host terms first). While false the box is not shown and no reminder is asked for.
+const REMINDERS_ON = false;
 const PRIVACY_URL = "https://www.shoperks.in/rewards-privacy.html";
 const MAX_RETRIES = 5; // "Confirming your order" retries before we ask the buyer to try again later
 const qs = new URLSearchParams(location.search);
@@ -192,10 +195,9 @@ function openClaim(o){
   const disc=discountText(o.discount);
   body.innerHTML='<h3 id="dlgTitle">'+esc(o.title)+' from '+esc(o.brand.name)+'</h3>'+
     (disc?'<p class="hint" style="text-align:left">'+esc(disc)+'</p>':'')+
-    '<div><label for="nm">Name (optional)</label><input id="nm" type="text" autocomplete="name"></div>'+
     '<div><label for="em">Email <span aria-hidden="true">*</span></label><input id="em" type="email" required autocomplete="email"></div>'+
     '<label class="consent"><input id="cs" type="checkbox" required> <span id="csText">'+consentHtml()+'</span></label>'+
-    '<label class="consent"><input id="rm" type="checkbox"> <span id="rmText">'+esc(REMINDER.text)+'</span></label>'+
+    (REMINDERS_ON?'<label class="consent"><input id="rm" type="checkbox"> <span id="rmText">'+esc(REMINDER.text)+'</span></label>':'')+
     '<p class="err" id="er" role="alert"></p>'+
     '<div id="wait" class="wait" role="status" hidden><span class="spin" aria-hidden="true"></span><span>Confirming your order with the store...</span></div>'+
     '<button class="go" id="go" disabled>Reveal my coupon</button>'+
@@ -209,8 +211,9 @@ function openClaim(o){
 
 function claimPayload(o){
   const body=document.getElementById("dlgBody");
-  const p={dealId:o.dealId,pid,email:body.querySelector("#em").value.trim(),name:body.querySelector("#nm").value.trim(),
-    consent:true,consentVersion:CONSENT.version,reminder:body.querySelector("#rm").checked};
+  const rm=body.querySelector("#rm");
+  const p={dealId:o.dealId,pid,email:body.querySelector("#em").value.trim(),
+    consent:true,consentVersion:CONSENT.version,reminder:REMINDERS_ON&&!!rm&&rm.checked};
   if(p.reminder) p.reminderVersion=REMINDER.version;
   return p;
 }

@@ -40,9 +40,9 @@ You accept these terms by ticking the box when you turn on Publish offers. The p
 
 ## 5. Coupon lift test
 
-5.1 To show you how much your coupon adds, compared with just showing your brand, each offer is in a coupon lift test unless you turn it off. In the test, about 1 in 20 times your offer is shown (5%), the buyer sees your brand and a link to your store, but no coupon. Everything else stays the same.
+5.1 Shoperks may later offer a coupon lift test, to show you how much your coupon adds compared with just showing your brand. In the test, about 1 in 20 times your offer is shown (5%), the buyer sees your brand and a link to your store, but no coupon. Everything else stays the same.
 
-5.2 Your report compares orders from both groups and tells you when there is not yet enough data. You can turn the test off for any offer in the offer form at any time; from then on every buyer who sees that offer can claim a coupon.
+5.2 The test is not running yet. Before it starts we will tell you in the app, and it applies to an offer only while that offer's lift test switch in the offer form is on. You can turn it off for any offer at any time; from then on every buyer who sees that offer can claim a coupon. Your report compares orders from both groups and tells you when there is not yet enough data.
 
 ## 6. Data and confidentiality
 

@@ -55,7 +55,7 @@ const SCREENS = [
     ready: async (p) => { await p.waitForSelector('#grid button[data-i]'); await p.click('#grid button[data-i]'); await p.fill('#em', 'buyer@example.com'); } },
   { name: 'u2-03-confirming-order', url: '/rewards.html?pid=abc',
     api: { offers: [200, { offers: OFFERS, pid: 'abc' }], claim: [409, { error: 'order_unverified', retryAfter: 30 }] },
-    ready: async (p) => { await p.waitForSelector('#grid button[data-i]'); await openClaim(p, { reminder: true }); await p.waitForSelector('#wait:not([hidden])'); } },
+    ready: async (p) => { await p.waitForSelector('#grid button[data-i]'); await openClaim(p); await p.waitForSelector('#wait:not([hidden])'); } },
   { name: 'u2-04-not-confirmed', url: '/rewards.html?pid=abc',
     api: { offers: [200, { offers: OFFERS, pid: 'abc' }], claim: [409, { error: 'order_unverified', retryAfter: 0 }] },
     ready: async (p) => { await p.waitForSelector('#grid button[data-i]'); await openClaim(p); await p.waitForFunction(() => /could not confirm/.test(document.getElementById('er').textContent)); } },

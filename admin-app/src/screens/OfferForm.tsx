@@ -1,11 +1,12 @@
 // Create / edit offer (UX 4.4 refreshed by SCOPE_U2 3.3 and 4.3): sensible defaults (10% off, no minimum,
-// 21 validity days, 200 coupons, ends in 30 days, lift test on), discount guidance from public sources only,
+// 21 validity days, 200 coupons, ends in 30 days, lift test on once it is available), discount guidance from public sources only,
 // live preview, versioning note, pause / resume / end.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { advApi } from '../api/advertiser';
 import type { AdvState, DiscountType, Guidance, Offer, OfferInput } from '../api/advertiser/types';
 import { ApiError } from '../api/types';
+import { LIFT_TEST_AVAILABLE } from '../lib/features';
 import { navigate } from '../lib/router';
 import { catLabel, toast, useApp } from '../store';
 import { Badge, Banner, Button, Card, ExtLink, Page, Skel } from '../ui/kit';
@@ -40,7 +41,7 @@ function fromOffer(o: Offer): F {
 
 const NEW: F = {
   type: 'percentage', value: '10', title: '', titleTouched: false, hasMin: false, min: '', validityDays: 21,
-  endsAt: dateIn(30), maxClaims: '200', prefix: '', liftTest: true,
+  endsAt: dateIn(30), maxClaims: '200', prefix: '', liftTest: LIFT_TEST_AVAILABLE,
 };
 
 function autoTitle(f: F, brand: string, currency: string | null): string {
@@ -79,7 +80,7 @@ function validate(f: F, claimed: number): Errors {
 function toInput(f: F): Required<Omit<OfferInput, 'description'>> {
   return {
     title: f.title.trim(), discountType: f.type, discountValue: Number(f.value), redeemMinSubtotal: f.hasMin ? Number(f.min) : 0,
-    endsAt: f.endsAt, validityDays: f.validityDays, maxClaims: Number(f.maxClaims), codePrefix: f.prefix || null, liftTest: f.liftTest,
+    endsAt: f.endsAt, validityDays: f.validityDays, maxClaims: Number(f.maxClaims), codePrefix: f.prefix || null, liftTest: LIFT_TEST_AVAILABLE && f.liftTest,
   };
 }
 
@@ -329,7 +330,7 @@ export function OfferForm() {
             </Field>
           </Card>
 
-          <Card title="Measure what your coupon adds" id="lift">
+          {LIFT_TEST_AVAILABLE && <Card title="Measure what your coupon adds" id="lift">
             <label class="checkline" for="f-lift">
               <input id="f-lift" type="checkbox" checked={f.liftTest} disabled={ended} aria-describedby="f-lift-help"
                 onChange={(e) => set({ liftTest: (e.target as HTMLInputElement).checked })} />
@@ -338,7 +339,7 @@ export function OfferForm() {
             <p class="help indent" id="f-lift-help">
               For 5 in 100 buyers who see this offer, we show your shop with a link but no coupon. Comparing the two groups shows what the coupon adds. Untick to give every buyer the coupon.
             </p>
-          </Card>
+          </Card>}
         </div>
 
         <div class="stack side">
