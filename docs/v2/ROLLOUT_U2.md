@@ -6,7 +6,7 @@ each step before the next one. Update 1 must already be live and stable (`docs/v
 Project ref `uaokecumrzewyrtxzxov`. Production app `shoperks-rewards` (client id `f8fafa2631a520fdb037fa9649af2d95`).
 Dev store `shoperks-dtpxf0et.myshopify.com` (visitor code `utwewm`).
 
-What ships: migrations 013 to 022 (022 = fixes of the independent review, `docs/v2/review/REVIEW_U2.md`), the versioned legal texts (`t_legal_doc`), new versions of the `gdpr`, `webhooks`,
+What ships: migrations 013 to 023 (022 = fixes of the independent review, `docs/v2/review/REVIEW_U2.md`; 023 = late-import codes voided, staging 2026-12-15), the versioned legal texts (`t_legal_doc`), new versions of the `gdpr`, `webhooks`,
 `jobs`, `admin` and `api` functions (api `v7`), the portal v2 and the rebuilt admin SPA on Vercel, and an app version
 with `read_orders` (required), `write_discounts` (optional) and the order and refund webhooks. Features are then turned
 on one at a time: unique codes, targeting, lift test, advertiser learning, and expiry reminders last.
@@ -56,7 +56,7 @@ project ref from `.env.staging`.
 2. Rehearse sections 2 to 11 of this file against staging, in the same order, writing down how long each step takes and
    anything that differs. The staging versions of each command:
    - Vault and secrets: STAGING.md section 2 (`SHOPERKS_ENV=staging`, `EMAIL_PROVIDER=mock`, `EMAIL_ALLOWLIST` set).
-   - Migrations: `scripts/guard-prod.sh supabase db push` (linked to `STG`), 014 to 022 (013 is already there from the U1 setup,
+   - Migrations: `scripts/guard-prod.sh supabase db push` (linked to `STG`), 014 to 023 (013 is already there from the U1 setup,
      possibly with the old seed: then set the flags off explicitly as in STAGING.md section 3 and check that only
      `ranking_performance_terms` is on).
    - `t_legal_doc.sql`: SQL editor on `STG` (the draft texts are fine on staging).
@@ -106,13 +106,14 @@ Verify: `supabase secrets list` shows the U1 names plus `UNSUB_SECRET`, `EMAIL_P
 
 Roll back: `supabase secrets unset ...` for the new names. The Vault secrets are needed by U1 too: leave them.
 
-## 4. Database migrations 013 to 022 (one session)
+## 4. Database migrations 013 to 023 (one session)
 
 Do: apply, in file order, in one session (`supabase db push`, or `apply_migration` one by one):
 `20261128000013_u2_env_flags.sql`, `..014_u2_advertiser_terms`, `..015_u2_discount_cohorts`, `..016_u2_attribution_lift`,
 `..017_u2_claim_consent`, `..018_u2_email_reminders`, `..019_u2_targeting_context`, `..020_u2_advertiser_analytics`,
-`..021_u2_lift_report`, `..022_u2_review_fixes`. (020 is WP11; 021 is WP21, renumbered from 020 at the wave 3 merge;
-022 holds the fixes of the independent review.)
+`..021_u2_lift_report`, `..022_u2_review_fixes`, `..023_u2_cohort_late_import`. (020 is WP11; 021 is WP21, renumbered from
+020 at the wave 3 merge; 022 holds the fixes of the independent review; 023 voids codes whose import finished after their
+cohort closed, found on staging 2026-12-15.)
 
 Flags: migration 013 seeds every U2 behaviour flag OFF (review U2 L9); only `ranking_performance_terms` (the U1
 claim-rate term, unchanged behaviour; LEGAL_REVIEW L1 may turn it off) starts on. They are turned on one by one in
@@ -132,7 +133,7 @@ Known effects while api `v6` is still live (until step 8): new jobs (`code_pool_
 they fail harmlessly until step 6 (no data changes). No unique-code offer exists yet, so nothing is served differently.
 
 Verify:
-- `list_migrations` shows 013 to 022 (020 `u2_advertiser_analytics`, 021 `u2_lift_report`, 022 `u2_review_fixes`); `get_advisors` (security and
+- `list_migrations` shows 013 to 023 (020 `u2_advertiser_analytics`, 021 `u2_lift_report`, 022 `u2_review_fixes`, 023 `u2_cohort_late_import`); `get_advisors` (security and
   performance) shows nothing new above "info".
 - `select key, enabled from t_feature_flag order by key;` = only `ranking_performance_terms` true.
 - `select jobname from cron.job order by 1;` includes the four U1 jobs and `shoperks_code_pool_refill`,

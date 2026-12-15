@@ -43,7 +43,7 @@ Parked, not in this submission: `fallback/5.6.3-merchant-reward` (use only if a 
 ## 4. Production rollout (one person, in order, checking each step)
 
 1. ROLLOUT_U1 sections 1 to 7: secrets, migrations 001 to 012, functions `gdpr` `webhooks` `jobs` `admin`, Vercel admin and portal, app deploy, api v6. Skip any step already live.
-2. ROLLOUT_U2 sections 3 to 8: Vault secrets, migrations 013 to 022, `t_legal_doc.sql`, functions, Vercel portal v2 and admin, api v7.
+2. ROLLOUT_U2 sections 3 to 8: Vault secrets, migrations 013 to 023, `t_legal_doc.sql`, functions, Vercel portal v2 and admin, api v7.
 3. ROLLOUT_U2 section 9: `cd shopify-app && SHOPERKS_CONFIRM_PROD=shoperks-rewards npm run deploy:prod` with this branch's toml (already profile U2; needs G1 saved).
 4. ROLLOUT_U2 section 10: re-add the Thank You block on Store A (CLAUDE.md lesson 2) and run the U1 regression.
 5. ROLLOUT_U2 section 11.1 only: flag unique codes on for Store B's offer. Keep targeting, lift test, advertiser learning, expiry reminders OFF for review (fewer moving parts; reminders also need L2).
