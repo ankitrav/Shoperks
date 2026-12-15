@@ -105,7 +105,7 @@ export function Settings() {
           <li>
             <div>
               <strong>Publish my offers on other shops</strong>
-              <p class="help">Show your own offer to buyers on other shops. You'll pay only when someone uses your code.</p>
+              <p class="help">Show your own offer to buyers on other shops. Publishing offers is free in this version.</p>
             </div>
             <div class="role-state">
               <Badge tone={boot.roles.advertiser ? 'success' : 'neutral'}>{boot.roles.advertiser ? 'On' : 'Off'}</Badge>
