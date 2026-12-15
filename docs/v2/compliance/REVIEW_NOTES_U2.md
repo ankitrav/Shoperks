@@ -8,7 +8,7 @@ Paste section 2 into "Testing instructions". Fill every `<...>` before submittin
   - Store B (publishes offers): `<advertiser dev store>.myshopify.com`, visitor code `<code>`, Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days (the lift test is not offered in this version, so every review order can claim a coupon). Link mode will be `copy`: a development store's password page blocks /discount/ links (SPIKES U2-4), so the reviewer pastes the code at checkout.
 - Staff accounts for the reviewer on both stores without 2FA challenges (App Store requirement 4.5.5), or collaborator access as Shopify asks.
 - Supabase on Pro (CLAUDE.md lesson 5). Flags for review (SUBMISSION_PLAN_U1U2.md section 4 step 5): unique codes ON; targeting, lift test, advertiser learning, expiry reminders OFF.
-- One real non-demo brand also live (ROLLOUT_U1 H3), in case review uses a non-development store.
+- No real brand needed (founder 2026-12-15): the reviewer uses Store A and Store B, both development stores. Store B's offer comes from a real app install (not a demo brand), so it shows on any host. Until protected customer data is approved, order data reaches development stores only, so a non-development store could not verify a claim anyway.
 - Screencast uploaded (SCREENCAST_U2.md).
 
 ## 2. Testing instructions (paste)
@@ -22,7 +22,7 @@ What changed in this version (answer to 2.2.1 "Use Shopify APIs", review referen
 - The buyer copies the code and pastes it at the brand's checkout.
 - Brands see orders and codes used for their own offers. Shoperks is still free.
 
-Two test stores are used: Store A shows offers, Store B publishes them.
+Two test stores are used: Store A shows offers, Store B publishes them. Both are development stores. Please test on these two stores: until protected customer data access is approved, Shopify sends order data only to development stores, and Shoperks confirms every order before it gives a code. If you also install Shoperks on your own development store, pick a category other than Shoes during setup and add the block to the Thank You page; the Store B offer will appear there too.
 Store A: https://shoperks-dtpxf0et.myshopify.com  (storefront password: utwewm)  admin: <staff login>
 Store B: https://<advertiser dev store>.myshopify.com  (storefront password: <code>)  admin: <staff login>
 Test card on both stores (Bogus Gateway): card number 1, any future expiry, any 3-digit CVV, any name.
