@@ -22,11 +22,18 @@ export function isEmbedded(): boolean {
 
 /** Session (ID) token for the admin API. App Bridge also attaches it to same-origin fetches automatically. */
 export async function idToken(): Promise<string | null> {
-  try {
-    return window.shopify?.idToken ? await window.shopify.idToken() : null;
-  } catch {
-    return null;
+  // Inside the admin, App Bridge can need a moment after page load before it hands out the first token:
+  // try up to 3 times (0, 300, 900 ms) rather than sending a request without one (a 401 on the first open).
+  for (const wait of [0, 300, 600]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const t = window.shopify?.idToken ? await window.shopify.idToken() : null;
+      if (t || !isEmbedded()) return t;
+    } catch {
+      if (!isEmbedded()) return null;
+    }
   }
+  return null;
 }
 
 export function bridgeToast(): ShopifyGlobal['toast'] | null {

@@ -71,14 +71,23 @@ export function App() {
       setBootState(b);
       setError(false);
       return b;
-    } catch {
+    } catch (e) {
+      console.warn('[Shoperks] bootstrap failed', e);
       return null;
     }
   }, []);
 
   const first = useCallback(async () => {
     setRetrying(true);
-    const b = await reloadBoot();
+    // Staging 2026-12-15: a first open once failed and "Try again" worked. A cold backend (token exchange and
+    // shop profile on the first /bootstrap) or a slow App Bridge token can fail the first call, so retry twice
+    // quietly (about 1 s, then 3 s) before showing the error card.
+    let b = await reloadBoot();
+    for (const wait of [1000, 3000]) {
+      if (b) break;
+      await new Promise((r) => setTimeout(r, wait));
+      b = await reloadBoot();
+    }
     setRetrying(false);
     if (!b) {
       setError(true);
