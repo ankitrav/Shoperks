@@ -3,9 +3,7 @@
 # builds files, deploys nothing. Output: dist-staging/ (git-ignored; DIST_STAGING overrides).
 #   app/                    admin SPA built with the Shoperks Dev client id
 #   rewards.html, ...       portal pages with the API URL pointed at the staging Supabase project
-#   legal/                  the published terms pages
 #   vercel.json             /api/admin rewrite to the staging admin function, noindex
-#   _redirects, _headers    the same for Netlify (docs/v2/MIGRATE_NETLIFY.md)
 # Fails if any output file contains the production Supabase ref or the production client id.
 # Settings: .env.staging (SHOPERKS_STAGING_ENV overrides the path).
 # Deploy (a person): VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<staging id> scripts/guard-prod.sh vercel deploy dist-staging --prod
@@ -48,7 +46,6 @@ for f in "$OUT"/*.html; do
   sed -i.bak "s#https://$PROD_REF\.supabase\.co/functions/v1/#https://$REF.supabase.co/functions/v1/#g" "$f" && rm -f "$f.bak"  # -i.bak: GNU and macOS sed
 done
 grep -q "\"https://$REF.supabase.co/functions/v1/api\"" "$OUT/rewards.html" || die "rewards.html API URL was not rewritten"
-[ -d "$ROOT/portal-site/legal" ] && cp -R "$ROOT/portal-site/legal" "$OUT/legal"
 
 # 3. vercel.json for the staging project.
 node - "$ROOT/portal-site/vercel.json" "$OUT/vercel.json" "$REF" "$PROD_REF" <<'JS'
@@ -63,12 +60,6 @@ if (text.includes(prodRef)) throw new Error('vercel.json still points at product
 v.headers.push({ source: '/(.*)', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] });
 fs.writeFileSync(dst, JSON.stringify(v, null, 2) + '\n');
 JS
-
-# 3b. Netlify: _redirects pointed at the staging admin function, _headers plus noindex.
-sed "s#https://$PROD_REF\.supabase\.co/functions/v1/admin/#https://$REF.supabase.co/functions/v1/admin/#" \
-  "$ROOT/portal-site/_redirects" > "$OUT/_redirects"
-grep -q "https://$REF.supabase.co/functions/v1/admin/:splat" "$OUT/_redirects" || die "_redirects admin proxy was not rewritten"
-{ cat "$ROOT/portal-site/_headers"; printf '\n/*\n  X-Robots-Tag: noindex\n'; } > "$OUT/_headers"
 
 # 4. No production identifier anywhere in the output.
 if hits=$(grep -rlF -e "$PROD_REF" -e "$PROD_CLIENT_ID" "$OUT"); then

@@ -1,7 +1,0 @@
-# Netlify routing for www.shoperks.in (docs/v2/MIGRATE_NETLIFY.md). Same rules as portal-site/vercel.json; keep in step
-# until Vercel is gone. Works for Git and drag-and-drop deploys (netlify.toml is not read on manual deploys).
-# Admin API: same-origin proxy to the Supabase admin function (200 = proxy; ! = even if a file matches).
-/api/admin/*   https://uaokecumrzewyrtxzxov.supabase.co/functions/v1/admin/:splat   200!
-# Embedded admin SPA: every /app route serves the app shell; real files (/app/assets/*) still win.
-/app           /app/index.html   200
-/app/*         /app/index.html   200
