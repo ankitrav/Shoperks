@@ -155,3 +155,19 @@ Finding (fixed in ROLLOUT_U2 11.1): cohorts open only after the brand is approve
 | Redemption matching | PASS | Brand store order 7616541294615 at 12:50:47; webhook 12:50:52; t_redemption 1 `confirmed` (allocation 3, host shop 1, discount 62.99); t_attributed_order 1 `confirmed`, arm `coupon`, matched_by `code` (copy mode, so no sp token); code and allocation `redeemed`; event `redemption` logged. Under 1 s from webhook to confirmed. |
 
 Still open for U2: U2-2 landing_site keeps the sp token and U2-3 auto-apply (need a store without the password page), U2-7 JIT lookup timing, U2-6 endsAt and bulk delete, refund and cancel reversals, lift test, targeting and reminder flags (all off).
+
+## Final U2 staging checks, 2026-12-15 (docs/v2/STAGING_CHECKS_U2_FINAL.md, run by Claude in the founder's Chrome)
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| 1a Cancel reverses | PASS | Store B #1003 (code SP9MEA67KK) cancelled in admin: t_redemption 5 `reversed`. reverse_reason was `refunded_full`, not `cancelled`: an admin cancel refunds first, and the first webhook wins. Counting is right; only the reason label differs. |
+| 1b Full refund reverses | PASS | Store B #1002 (code SPX56FW55X), second unit refunded: t_redemption 3 `reversed`, `refunded_full`, refunded 1349.91. |
+| 1c Partial refund does not reverse | PASS | Same order, first unit refunded: `confirmed`, refunded_amount 674.96. |
+| 1d Cancelled host order gives no code | PASS | Store A #1007 (admin order, marked paid) cancelled, then claimed: "Sorry, this perk isn't available right now" (api 409). |
+| One claim per order | PASS | Second email on Store A order 6808201822363: "You already claimed your reward for this order". |
+| 2 Discount end date on Shopify | PASS | Week 2 discount (gid 1396808318999): active 9 Dec 2026 to 7 Jan 2027 = code_expires_at. |
+| 2 Unused codes deleted, new week opened | PASS with fix | Cohort 2 ended early: 98 void and 98 deleted on Shopify, 2 assigned kept, cohort 3 live with 100. One code added by a refill at 12:40 UTC was still importing at the close and stayed `available` in the closed cohort (Shopify showed 3 codes on week 2). Fixed by migration 023 (tick also sweeps closed cohorts). |
+| 3 Late notice (U2-7) | PASS | Store A #1006 (admin order): t_host_order row deleted, claim gave SP9MEA67KK at once; row re-added by the JIT lookup at 12:42:42 UTC; no host_order_mismatch in api logs. |
+| 4 IP allowlist (Dev app) | PASS | Admin on both stores loads and reads Shopify (Home metrics, banner "Check again", My offers); admin logs all 200, nothing about IPs. One first load of Store B's admin showed "We couldn't load Shoperks" and worked on "Try again" (logs show no failed request): to investigate. |
+
+Draft orders cannot apply Shoperks' bulk-added codes (the admin discount search does not find redeem codes), so code redemptions need real checkouts.
