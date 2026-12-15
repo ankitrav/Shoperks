@@ -1,6 +1,6 @@
 # Shoperks Advertiser Terms
 
-Version 2026-12-01. DRAFT for legal review. Not published.
+Version 2026-12-01.
 
 These terms apply when you turn on "Publish offers" in the Shoperks app. They are added to the Shoperks Merchant Terms, which still apply. "Shoperks", "we" and "us" means SHOPERKS PRIVATE LIMITED, New Delhi, India (CIN U62011DL2025PTC451768). "You" means the business that publishes offers. "Host store" means another Shopify store that shows Shoperks offers to its buyers.
 
@@ -80,4 +80,4 @@ You accept these terms by ticking the box when you turn on Publish offers. The p
 
 ## 11. Contact
 
-SHOPERKS PRIVATE LIMITED, New Delhi, India. Email: shoperks.tech@gmail.com. Website: https://www.shoperks.in.
+SHOPERKS PRIVATE LIMITED, L-2, 179/A DDA Flats, LIG, Kalkaji, New Delhi 110019, India. Email: shoperks.tech@gmail.com. Website: https://www.shoperks.in.

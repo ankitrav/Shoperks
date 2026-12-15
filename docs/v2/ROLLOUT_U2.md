@@ -179,8 +179,8 @@ Roll back: redeploy the downloaded U1 `gdpr`, `webhooks`, `jobs`, `admin`. The n
 ## 7. Vercel (shoperks-website repo): portal v2 and admin SPA
 
 Do, in the shoperks-website repo, from this repo's `portal-site/`: replace `public/rewards.html` (portal v2), add
-`public/unsubscribe.html`, replace `public/rewards-privacy.html` with the published Update 2 policy
-(`docs/v2/compliance/rewards-privacy.u2.html` after R4), replace `public/app/` with `portal-site/app/` (the SPA rebuilt
+`public/unsubscribe.html`, replace `public/rewards-privacy.html` with `portal-site/rewards-privacy.html` (the Update 2 policy, final 2026-12-15),
+add `public/legal/` from `portal-site/legal/` (the Merchant and Advertiser Terms pages, made by `node scripts/render-legal.mjs`), replace `public/app/` with `portal-site/app/` (the SPA rebuilt
 at the reviewed commit; check `index.html` names the same `app-*.js` that is in `assets/`), and keep `vercel.json`
 in step with `portal-site/vercel.json`. Deploy to production.
 
@@ -191,7 +191,11 @@ keep steps 7 to 9 inside one window.
 Verify:
 - `https://www.shoperks.in/rewards.html` loads; on the dev store a new order opens it from the banner and a claim works
   (still api `v6`).
-- `https://www.shoperks.in/unsubscribe.html` loads; `https://www.shoperks.in/rewards-privacy.html` shows the U2 text.
+- `https://www.shoperks.in/unsubscribe.html` loads; `https://www.shoperks.in/rewards-privacy.html` shows the U2 text
+  ("Effective: 16 December 2026"; change that date in both copies if you publish on another day, before step 5).
+- `https://www.shoperks.in/legal/host-terms-2026-12-01.html` and `.../legal/advertiser-terms-2026-12-01.html#learning` load.
+- Then set `"published": true` for every entry in `docs/v2/compliance/legal-docs.lock.json` and commit (from then on a
+  changed text needs a new version).
 - `https://www.shoperks.in/app/` is 200 with the `frame-ancestors` CSP; the admin opens in the dev store.
 
 Roll back: promote the previous production deployment in Vercel.

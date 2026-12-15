@@ -1,6 +1,6 @@
 # Shoperks Merchant Terms
 
-Version 2026-12-01. DRAFT for legal review. Not published.
+Version 2026-12-01.
 
 These terms are an agreement between SHOPERKS PRIVATE LIMITED, a company registered in India (CIN U62011DL2025PTC451768), New Delhi ("Shoperks", "we", "us") and the business that installs the Shoperks app on its Shopify store ("you"). They apply to every store that installs Shoperks. If you also turn on "Publish offers", the Shoperks Advertiser Terms apply to that as well.
 
@@ -77,7 +77,7 @@ You accept these terms by ticking the box in the Shoperks app. The person who ti
 
 ## 9. Liability
 
-9.1 The app is provided free and "as is". To the extent the law allows, we are not liable for indirect or consequential loss, or for loss of profit, and our total liability to you under these terms is limited to INR 10,000. Nothing in these terms limits liability that cannot be limited by law. [Lawyer to confirm the cap and wording.]
+9.1 The app is provided free and "as is". To the extent the law allows, we are not liable for indirect or consequential loss, or for loss of profit, and our total liability to you under these terms is limited to INR 10,000. Nothing in these terms limits liability that cannot be limited by law.
 
 ## 10. Ending these terms
 
@@ -89,8 +89,8 @@ You accept these terms by ticking the box in the Shoperks app. The person who ti
 
 ## 12. Law and disputes
 
-12.1 These terms are governed by the laws of India. The courts of New Delhi have jurisdiction. [Lawyer to confirm.]
+12.1 These terms are governed by the laws of India. The courts of New Delhi have jurisdiction.
 
 ## 13. Contact and grievances
 
-SHOPERKS PRIVATE LIMITED, New Delhi, India. Email: shoperks.tech@gmail.com. Website: https://www.shoperks.in. We aim to reply within 5 business days.
+SHOPERKS PRIVATE LIMITED, L-2, 179/A DDA Flats, LIG, Kalkaji, New Delhi 110019, India. Email: shoperks.tech@gmail.com. Website: https://www.shoperks.in. We aim to reply within 5 business days.

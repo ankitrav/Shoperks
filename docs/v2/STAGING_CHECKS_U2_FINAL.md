@@ -19,10 +19,12 @@ Write each result (PASS or FAIL, plus the value you saw) in the table at the end
      from t_discount_cohort c order by c.id desc limit 3;
    ```
    Expect one row with status `live` and `available` above 0. Note the `deal_id` and `cohort` numbers.
-2. The staging copy of the Advertiser Terms changed text on 2026-12-12 (lift test wording). Update its fingerprint:
+2. The terms texts were finalised on 2026-12-15. Update their fingerprints on staging:
    ```sql
-   update t_legal_doc set text_sha256 = 'bb851c5d95cba794d7309a44affb389800c02429bf04322c712fe331f3baad58'
+   update t_legal_doc set text_sha256 = 'a9fd0c3b6202225ceb13ddabb0433db27b4d18c6ff1fb843cb1d3455e628f8a4'
     where doc = 'advertiser_terms' and version = '2026-12-01';
+   update t_legal_doc set text_sha256 = '5ef2578247c80ed17b299355015457f0a63017b96720ff6a2d47a16706a24337'
+    where doc = 'host_terms' and version = '2026-12-01';
    ```
 3. Test card on both stores: card number `1`, any future expiry, any CVV.
 

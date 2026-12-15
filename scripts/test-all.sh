@@ -51,6 +51,9 @@ api() { # same local server as backend (supabase/tests/run.sh starts it)
   ensure_deps supabase/tests && ensure_deps supabase/functions/api/test && cd supabase/functions/api/test && npm test; }
 extension() { ensure_deps shopify-app && cd shopify-app && npm test; }
 ui() {
+  # Legal texts: hashes current, published pages current, portal privacy policy = the final U2 text.
+  node "$REPO/scripts/consent-hash.mjs" --check && node "$REPO/scripts/render-legal.mjs" --check &&
+  cmp -s "$REPO/docs/v2/compliance/rewards-privacy.u2.html" "$REPO/portal-site/rewards-privacy.html" &&
   ensure_deps admin-app && cd admin-app &&
   npm run --silent typecheck &&
   node build.mjs &&                                         # production build, fails over 60 KB gzip
