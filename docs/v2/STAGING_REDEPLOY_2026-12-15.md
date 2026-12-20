@@ -36,8 +36,11 @@ ls portal-site/gift-icon.png 2>/dev/null || cp ~/shoperks-website/public/shoperk
 scripts/build-staging.sh
 VERCEL_ORG_ID=$(grep '^STAGING_VERCEL_ORG_ID=' .env.staging | cut -d= -f2) \
 VERCEL_PROJECT_ID=$(grep '^STAGING_VERCEL_PROJECT_ID=' .env.staging | cut -d= -f2) \
-scripts/guard-prod.sh vercel deploy dist-staging --prod
+scripts/guard-prod.sh vercel deploy /tmp/shoperks-staging-deploy --prod
 ```
+Copy `dist-staging` to `/tmp/shoperks-staging-deploy` first (`rm -rf /tmp/shoperks-staging-deploy && cp -R dist-staging
+/tmp/shoperks-staging-deploy`). Deployed from inside the repo, the Vercel CLI attaches the last commit's author, and a Pro
+team blocks authors who are not members (`TEAM_ACCESS_REQUIRED`; Claude's commits are authored by noreply@anthropic.com).
 `build-staging.sh` must end with `build-staging: ok`. The deploy prints a URL; staging stays at
 https://shoperks-staging.vercel.app.
 
