@@ -285,3 +285,17 @@ test('no em dash (U+2014) anywhere in either page; staging build can rewrite the
     assert.match(page, /const API = "https:\/\/uaokecumrzewyrtxzxov\.supabase\.co\/functions\/v1\/api";/);
   }
 });
+
+// Found on staging 2026-12-20: `.wait{display:flex}` beat the `hidden` attribute, so "Confirming your order with
+// the store..." spun from the moment the claim form opened. A global [hidden] rule must win over any class.
+test('hidden elements stay hidden: [hidden] rule with !important, claim form opens without the waiting spinner',  () => {
+  assert.match(HTML, /\[hidden\]\{display:none!important\}/, 'global [hidden] rule present');
+  for (const page of [HTML, UNSUB]) {
+    const css = (page.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
+    const hiddenClasses = [...page.matchAll(/class="([a-z-]+)"[^>]*\shidden[\s>]/g)].map((m) => m[1]);
+    for (const c of hiddenClasses) {
+      const rule = new RegExp('(^|[}\\s,])\\.' + c + '\\{[^}]*display:(?!none)', 'm');
+      if (rule.test(css)) assert.match(page, /\[hidden\]\{display:none!important\}/, `.${c} sets display but [hidden] rule missing`);
+    }
+  }
+});
