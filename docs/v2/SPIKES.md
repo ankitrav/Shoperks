@@ -171,3 +171,24 @@ Still open for U2: U2-2 landing_site keeps the sp token and U2-3 auto-apply (nee
 | 4 IP allowlist (Dev app) | PASS | Admin on both stores loads and reads Shopify (Home metrics, banner "Check again", My offers); admin logs all 200, nothing about IPs. One first load of Store B's admin showed "We couldn't load Shoperks" and worked on "Try again" (logs show no failed request): to investigate. |
 
 Draft orders cannot apply Shoperks' bulk-added codes (the admin discount search does not find redeem codes), so code redemptions need real checkouts.
+
+## Edge cases a reviewer may hit, 2026-12-20 (docs/v2/STAGING_CHECKS_U2_EDGE.md, run by Claude in the founder's Chrome)
+
+Staging on the submission build (3750311: migration 023, functions, site). Store C `shoperks-fresh-install` created
+2026-12-15, never had Shoperks before. Checkouts by the founder (card 1).
+
+| # | Case | Result | Evidence |
+| --- | --- | --- | --- |
+| E1 | First install on Store C | PASS | Install screen asks only `read_orders`; admin opened on the first try, no error card; onboarding asks for a category first; `t_shop_install` id 4 created, dev store, INR |
+| E2 | Banner before setup | PASS | Block added in the editor shows "Preview only. Buyers do not see this banner until you finish setup"; real checkout #ROKW1WIR5: no banner, no events; order notice stored 5 s after checkout |
+| E3 | Finish setup, banner, rewards | PASS | Category saved (home_decor), onboarding detected the block ("We can see your banner"), "You're live"; checkout #YK55TJE3F shows the banner; link opens rewards with 3 offers |
+| E4 | Uninstall and reinstall | FIXED (024) | `app/uninstalled` recorded in seconds; rewards for an old order then show "No offers"; reinstall resumes with settings and numbers kept. Bug: Shopify removed the block on uninstall but Home still said "Banner is live" (old impressions). Migration 024 clears block_seen_at on uninstall; health needs it again before "live" |
+| E5 | Privacy webhooks | see below | Browser cannot send them (CORS); founder runs the signed CLI trigger and an unsigned curl (STAGING_CHECKS_U2_EDGE.md) |
+| E6 | Publish offers without write_discounts | PASS | Terms accepted, "Not now" on the discount permission: My offers shows "Allow discount codes ... Your offers can't show until then", offers cannot be created, scopes stay `read_orders` |
+| E7 | Rewards page edge cases | FIXED (rewards.html) | Claim form has no Name field and no reminder box; claim works; reopening shows "You already claimed", wrong email refused, right email shows the same code; no params and unknown shop show "No offers available right now". Bug: "Confirming your order with the store..." spun from the moment the form opened (`.wait{display:flex}` beat `hidden`); fixed with a global `[hidden]` rule and a test |
+| E8 | Used code refused | PASS (earlier evidence) | App-created codes are single use, enforced by Shopify (2026-12-03, lesson 17); not repeated |
+| E9 | Mobile 390 px | PASS | `e2e/portal-check.mjs` opens rewards, claim and privacy at 390 px in Chromium, no horizontal scroll (18/18, 2026-12-20) |
+| E10 | Links | PASS with note | Privacy page: effective 16 December 2026, grievance Ankit Rav, Kalkaji address, no DRAFT; support email shoperks.tech@gmail.com. Terms links point to www.shoperks.in/legal/ (published in ROLLOUT_U2 section 7; 404 on staging expected); check added after section 7 |
+
+Note on staging data: Store C was offered the three shared-code seed deals (max 3 offers) ahead of Store B's unique-code
+deal 9. Production has no seed deals; Store A, the review store, gets Store B's single-use codes (2026-12-15 checks).

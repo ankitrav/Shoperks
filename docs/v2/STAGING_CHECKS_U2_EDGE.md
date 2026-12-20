@@ -18,3 +18,16 @@ Stores: Store A `shoperks-staging` (host), Store B `shoperks-staging-brand` (bra
 | E8 | Used or expired code | A used single-use code is refused at Store B checkout; the page never hands out a used code again |
 | E9 | Mobile view | rewards.html and the privacy page at 390 px wide: no sideways scroll, buttons reachable |
 | E10 | Links | Privacy, host terms, advertiser terms, support email: all open, all say the same thing as the listing |
+
+## E5 commands (founder, Mac, staging only)
+
+From `~/shoperks/shopify-app` (Node 22):
+```
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/gdpr -H 'Content-Type: application/json' -H 'X-Shopify-Topic: customers/redact' -H 'X-Shopify-Shop-Domain: shoperks-fresh-install.myshopify.com' -H 'X-Shopify-Hmac-Sha256: ZmFrZQ==' -d '{}'
+```
+Must print `401` (wrong signature refused).
+```
+../scripts/guard-prod.sh npx shopify app webhook trigger --config shoperks-dev --topic customers/data_request --api-version 2026-10 --delivery-method http --address https://xkzvpkompvtdgudtxmls.supabase.co/functions/v1/gdpr
+```
+Then the same with `--topic customers/redact` and `--topic shop/redact`. Each must report success (Shopify signs them
+with the Dev app's secret). Claude then checks `t_webhook_receipt` / `t_gdpr_request` on staging.
