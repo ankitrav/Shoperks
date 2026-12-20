@@ -6,7 +6,7 @@ each step before the next one. Update 1 must already be live and stable (`docs/v
 Project ref `uaokecumrzewyrtxzxov`. Production app `shoperks-rewards` (client id `f8fafa2631a520fdb037fa9649af2d95`).
 Dev store `shoperks-dtpxf0et.myshopify.com` (visitor code `utwewm`).
 
-What ships: migrations 013 to 023 (022 = fixes of the independent review, `docs/v2/review/REVIEW_U2.md`; 023 = late-import codes voided, staging 2026-12-15), the versioned legal texts (`t_legal_doc`), new versions of the `gdpr`, `webhooks`,
+What ships: migrations 013 to 024 (022 = fixes of the independent review, `docs/v2/review/REVIEW_U2.md`; 023 = late-import codes voided, staging 2026-12-15; 024 = banner health after a reinstall, staging 2026-12-20), the versioned legal texts (`t_legal_doc`), new versions of the `gdpr`, `webhooks`,
 `jobs`, `admin` and `api` functions (api `v7`), the portal v2 and the rebuilt admin SPA on Vercel, and an app version
 with `read_orders` (required), `write_discounts` (optional) and the order and refund webhooks. Features are then turned
 on one at a time: unique codes, targeting, lift test, advertiser learning, and expiry reminders last.
@@ -56,12 +56,12 @@ project ref from `.env.staging`.
 2. Rehearse sections 2 to 11 of this file against staging, in the same order, writing down how long each step takes and
    anything that differs. The staging versions of each command:
    - Vault and secrets: STAGING.md section 2 (`SHOPERKS_ENV=staging`, `EMAIL_PROVIDER=mock`, `EMAIL_ALLOWLIST` set).
-   - Migrations: `scripts/guard-prod.sh supabase db push` (linked to `STG`), 014 to 023 (013 is already there from the U1 setup,
+   - Migrations: `scripts/guard-prod.sh supabase db push` (linked to `STG`), 014 to 024 (013 is already there from the U1 setup,
      possibly with the old seed: then set the flags off explicitly as in STAGING.md section 3 and check that only
      `ranking_performance_terms` is on).
    - `t_legal_doc.sql`: SQL editor on `STG` (the draft texts are fine on staging).
    - Functions: `scripts/guard-prod.sh supabase functions deploy gdpr webhooks jobs admin --project-ref STG`, later `api`.
-   - Vercel: `scripts/build-staging.sh`, then `VERCEL_ORG_ID=... VERCEL_PROJECT_ID=<staging> scripts/guard-prod.sh vercel deploy dist-staging --prod`.
+   - Vercel: `scripts/build-staging.sh`, copy `dist-staging` to `/tmp/shoperks-staging-deploy`, then `VERCEL_ORG_ID=... VERCEL_PROJECT_ID=<staging> scripts/guard-prod.sh vercel deploy /tmp/shoperks-staging-deploy --prod` (from inside the repo the Pro team blocks Claude's commit author, `TEAM_ACCESS_REQUIRED`; see STAGING_REDEPLOY_2026-12-15.md).
    - App: switch `shopify.app.shoperks-dev.toml` to profile U2 (scopes and webhooks, comments in the file), then
      `cd shopify-app && npm run deploy:staging`; install on store A (host) and store B (advertiser).
    - Re-add the block on store A's Thank You page (CLAUDE.md lesson 2).
@@ -106,14 +106,15 @@ Verify: `supabase secrets list` shows the U1 names plus `UNSUB_SECRET`, `EMAIL_P
 
 Roll back: `supabase secrets unset ...` for the new names. The Vault secrets are needed by U1 too: leave them.
 
-## 4. Database migrations 013 to 023 (one session)
+## 4. Database migrations 013 to 024 (one session)
 
 Do: apply, in file order, in one session (`supabase db push`, or `apply_migration` one by one):
 `20261128000013_u2_env_flags.sql`, `..014_u2_advertiser_terms`, `..015_u2_discount_cohorts`, `..016_u2_attribution_lift`,
 `..017_u2_claim_consent`, `..018_u2_email_reminders`, `..019_u2_targeting_context`, `..020_u2_advertiser_analytics`,
-`..021_u2_lift_report`, `..022_u2_review_fixes`, `..023_u2_cohort_late_import`. (020 is WP11; 021 is WP21, renumbered from
+`..021_u2_lift_report`, `..022_u2_review_fixes`, `..023_u2_cohort_late_import`, `..024_u2_reinstall_banner_health`. (020 is WP11; 021 is WP21, renumbered from
 020 at the wave 3 merge; 022 holds the fixes of the independent review; 023 voids codes whose import finished after their
-cohort closed, found on staging 2026-12-15.)
+cohort closed, found on staging 2026-12-15; 024 stops a reinstalled shop showing "Banner is live" after Shopify
+removed the block, found on staging 2026-12-20.)
 
 Flags: migration 013 seeds every U2 behaviour flag OFF (review U2 L9); only `ranking_performance_terms` (the U1
 claim-rate term, unchanged behaviour; LEGAL_REVIEW L1 may turn it off) starts on. They are turned on one by one in
@@ -133,7 +134,7 @@ Known effects while api `v6` is still live (until step 8): new jobs (`code_pool_
 they fail harmlessly until step 6 (no data changes). No unique-code offer exists yet, so nothing is served differently.
 
 Verify:
-- `list_migrations` shows 013 to 023 (020 `u2_advertiser_analytics`, 021 `u2_lift_report`, 022 `u2_review_fixes`, 023 `u2_cohort_late_import`); `get_advisors` (security and
+- `list_migrations` shows 013 to 024 (020 `u2_advertiser_analytics`, 021 `u2_lift_report`, 022 `u2_review_fixes`, 023 `u2_cohort_late_import`, 024 `u2_reinstall_banner_health`); `get_advisors` (security and
   performance) shows nothing new above "info".
 - `select key, enabled from t_feature_flag order by key;` = only `ranking_performance_terms` true.
 - `select jobname from cron.job order by 1;` includes the four U1 jobs and `shoperks_code_pool_refill`,
@@ -184,6 +185,13 @@ Do, in the shoperks-website repo, from this repo's `portal-site/`: replace `publ
 add `public/legal/` from `portal-site/legal/` (the Merchant and Advertiser Terms pages, made by `node scripts/render-legal.mjs`), replace `public/app/` with `portal-site/app/` (the SPA rebuilt
 at the reviewed commit; check `index.html` names the same `app-*.js` that is in `assets/`), and keep `vercel.json`
 in step with `portal-site/vercel.json`. Deploy to production.
+
+Commit these files in shoperks-website yourself (your own git name and email) and deploy by pushing, as before. Vercel Pro
+refuses a deploy whose latest commit author is not a team member (`TEAM_ACCESS_REQUIRED`), and Claude's commits in this
+repo are authored by noreply@anthropic.com, so never deploy production with the CLI from this repo. Check after the deploy
+(founder or Claude in Chrome): https://www.shoperks.in/legal/host-terms-2026-12-01.html and
+`/legal/advertiser-terms-2026-12-01.html` open (the admin links to them; 404 on staging is expected), the rewards page
+claim form shows no spinner until "Reveal my coupon" is clicked, and `rewards-privacy.html` says "Effective: 16 December 2026".
 
 The portal v2 works against api `v6` (it reads both offer shapes), so this order cannot break buyers. The admin SPA
 shows "Publish offers", but enabling it needs the optional `write_discounts` scope, which exists only after step 9:

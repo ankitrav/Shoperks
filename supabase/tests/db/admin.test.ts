@@ -82,6 +82,8 @@ test("summary30d reads t_daily_metrics for this host only", async () => {
   await pool.query(`insert into t_daily_metrics (day, host_shop_id, brand_id, deal_id, impressions, clicks, claims)
                     values (current_date, $1, 0, 0, 10, 4, 0), (current_date, $1, 2, 2, 0, 0, 2),
                            (current_date - 40, $1, 0, 0, 99, 99, 99), (current_date, 999, 0, 0, 7, 7, 7)`, [id]);
+  // Real impressions come through /px, which sets block_seen_at (024: live needs it).
+  await pool.query("update t_shop_install set block_seen_at = now() where id = $1", [id]);
   const b = await (await handleAdmin(get("/bootstrap", await idToken()), deps)).json();
   assert.equal(b.summary30d.impressions, 10);
   assert.equal(b.summary30d.clicks, 4);
