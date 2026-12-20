@@ -17,7 +17,7 @@ The last line must show the commit Claude names in chat.
 ## 2. Migration 023 on staging
 
 ```
-scripts/guard-prod.sh supabase db push
+scripts/guard-prod.sh supabase db push --remote
 ```
 It must list only `20261128000023_u2_cohort_late_import.sql`. Answer **Y**. If it lists anything else, stop and send
 the output to Claude.
