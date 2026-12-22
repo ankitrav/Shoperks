@@ -1,5 +1,7 @@
 # Shoperks v2 Update 1: rollout runbook
 
+> **Superseded 2026-12-23 for the real release: use `docs/v2/ROLLOUT_PROD_U1U2.md`.** Kept for details and rollbacks.
+
 Status: written 2026-11-28, after the review fixes (docs/v2/review/REVIEW_U1.md). **Nothing in this file has been run.**
 Every step changes something live, so a person runs it, in this order, and checks each step before the next one.
 Project ref `uaokecumrzewyrtxzxov`. Dev store `shoperks-dtpxf0et.myshopify.com` (visitor code `utwewm`).

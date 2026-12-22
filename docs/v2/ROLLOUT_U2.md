@@ -1,5 +1,7 @@
 # Shoperks v2 Update 2: rollout runbook
 
+> **Superseded 2026-12-23 for the real release: use `docs/v2/ROLLOUT_PROD_U1U2.md`.** Kept for details and rollbacks.
+
 Status: written 2026-12-02 (WP24, after the wave 3 merge of WP11 and WP20/21 on `v2/integration`). **Nothing in this
 file has been run.** Every step from section 3 on changes something live, so a person runs it, in this order, and checks
 each step before the next one. Update 1 must already be live and stable (`docs/v2/ROLLOUT_U1.md` done, api `v6`).
@@ -191,7 +193,7 @@ refuses a deploy whose latest commit author is not a team member (`TEAM_ACCESS_R
 repo are authored by noreply@anthropic.com, so never deploy production with the CLI from this repo. Check after the deploy
 (founder or Claude in Chrome): https://www.shoperks.in/legal/host-terms-2026-12-01.html and
 `/legal/advertiser-terms-2026-12-01.html` open (the admin links to them; 404 on staging is expected), the rewards page
-claim form shows no spinner until "Reveal my coupon" is clicked, and `rewards-privacy.html` says "Effective: 16 December 2026".
+claim form shows no spinner until "Reveal my coupon" is clicked, and `rewards-privacy.html` says "Effective: 23 December 2026".
 
 The portal v2 works against api `v6` (it reads both offer shapes), so this order cannot break buyers. The admin SPA
 shows "Publish offers", but enabling it needs the optional `write_discounts` scope, which exists only after step 9:
@@ -201,7 +203,7 @@ Verify:
 - `https://www.shoperks.in/rewards.html` loads; on the dev store a new order opens it from the banner and a claim works
   (still api `v6`).
 - `https://www.shoperks.in/unsubscribe.html` loads; `https://www.shoperks.in/rewards-privacy.html` shows the U2 text
-  ("Effective: 16 December 2026"; change that date in both copies if you publish on another day, before step 5).
+  ("Effective: 23 December 2026"; change that date in both copies if you publish on another day, before step 5).
 - `https://www.shoperks.in/legal/host-terms-2026-12-01.html` and `.../legal/advertiser-terms-2026-12-01.html#learning` load.
 - Then set `"published": true` for every entry in `docs/v2/compliance/legal-docs.lock.json` and commit (from then on a
   changed text needs a new version).

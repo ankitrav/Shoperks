@@ -156,11 +156,11 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
   not started. The founder runs every production change.
 - Staging: Supabase `xkzvpkompvtdgudtxmls` (delete after testing), stores `shoperks-staging` (host),
   `shoperks-staging-brand` (advertiser), `shoperks-fresh-install` (first-install tests), Vercel
-  `shoperks-staging.vercel.app`. Pending there: migration 024, `admin` function, new site, privacy webhook tests.
+  `shoperks-staging.vercel.app`. All staging checks passed 2026-12-23 (`docs/v2/SPIKES.md`).
 
 ## Before Update 1 + 2 is submitted
-1. Partner Health "Good" (lesson 20).
-2. Finish staging, then the production rollout: `docs/v2/ROLLOUT_U1.md`, `docs/v2/ROLLOUT_U2.md` (migrations 001 to 024).
+1. DONE 2026-12-23: Partner Health "Good", staging complete.
+2. Production release: `docs/v2/ROLLOUT_PROD_U1U2.md` with `scripts/prod-release.sh` (replaces ROLLOUT_U1 and ROLLOUT_U2).
 3. Store B on the live app with one approved offer; walk the review notes. No real partner brand needed.
 4. Screencast, listing, submit. Full lawyer review before charging brands, not before submitting.
 

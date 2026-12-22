@@ -192,3 +192,9 @@ Staging on the submission build (3750311: migration 023, functions, site). Store
 
 Note on staging data: Store C was offered the three shared-code seed deals (max 3 offers) ahead of Store B's unique-code
 deal 9. Production has no seed deals; Store A, the review store, gets Store B's single-use codes (2026-12-15 checks).
+
+Retest 2026-12-22/23 on staging at 4e559c8 (migration 024, admin function v3, new site):
+E4 PASS (uninstall cleared block_seen_at; after reinstall Home says "Not added. The banner isn't on your Thank You page
+yet"). E5 PASS (forged signature 401; customers/data_request, customers/redact, shop/redact signed by Shopify 200 and
+processed). E7 PASS (claim form opens without the spinner). Admin opens with the strict iss and dest check. Staging is
+complete. Partner Health "Good" since 2026-12-23.
