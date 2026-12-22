@@ -1,13 +1,13 @@
 # CLAUDE.md — Shoperks
 
 > Project memory for the Shoperks Shopify app. Read this first when resuming work.
-> Last updated: 2026-12-03
+> Last updated: 2026-12-22
 
 ## What Shoperks is
 
 A **cross-store post-purchase offer network** for Shopify D2C brands. After checkout, a banner on the
 Thank You (order confirmation) page invites the buyer to claim an exclusive coupon from a *partner
-brand*. Tagline: "Smarter offers. Zero ad spend." Merchants pay only on redemption (zero-CAC).
+brand*. Tagline: "Partner perks. Zero ad spend." Free for everyone today; planned fee: 7% paid by the brand on the coupon.
 
 - **Company:** SHOPERKS PRIVATE LIMITED, New Delhi. CIN U62011DL2025PTC451768.
 - **Founder:** Ankit Rav. Domain: https://www.shoperks.in
@@ -127,20 +127,42 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
     truth for every claim: `docs/marketing/MESSAGE_SOURCES.md`; update it on every release or pricing
     decision. The Monday "Shoperks content desk" task checks all surfaces against it.
 
-## Current status (2026-12-03)
-- v1 submitted to the App Store 2026-11-28, in review. Production frozen during review: never touch the
-  review store `shoperks-dtpxf0et`, production Supabase `uaokecumrzewyrtxzxov` or live client `f8fafa26...`.
-- v2 on branch `v2/integration`: Update 1 verified on real staging stores; Update 2 core loop (webhook-
-  verified claim, unique code, single use, redemption matching) verified. Open checks and blockers:
-  project doc `claude/Shoperks_v2_Progress_2026-11-28.md`, `docs/v2/ROLLOUT_U1.md`, `ROLLOUT_U2.md`.
-- Staging: Supabase `xkzvpkompvtdgudtxmls` (delete after testing), stores `shoperks-staging` (host) and
-  `shoperks-staging-brand` (advertiser), Vercel `shoperks-staging.vercel.app`.
+19. **Company identity details must match official records, everywhere.** Shopify's Partner Health form (Organization
+    settings, business details) requires information that matches the legal documents exactly. Never list a planned
+    director or owner before the change is official. Order: change the company record (MCA) first, then update
+    Shopify, payouts and the legal texts. Plan: project doc `claude/Company_Director_Change_Plan.md`.
 
-## Before v2 goes live (blockers)
-1. IP allowlist on the production app (Supabase ASNs plus India), see lesson 15.
-2. Remaining staging checks, then a real partner brand and deal.
-3. Protected customer data Level 1 for the production app; lawyer review of `docs/v2/compliance/LEGAL_REVIEW.md`.
-4. Add `gift-icon.png` to shoperks.in and load `t_legal_doc.sql` before the api deploy (ROLLOUT_U1).
+20. **Partner Health gates shipping from early January 2027.** App Store submissions and app version releases are
+    blocked until the organization shows "Good" (business details complete, owner or admin identity verified, payout
+    check if asked). Look at it before planning any submission or deploy date.
+
+21. **Vercel Pro blocks deploys whose latest commit author is not a team member** (`TEAM_ACCESS_REQUIRED`). Claude's
+    commits trigger it. Staging: deploy a copy outside the repo (`docs/v2/STAGING_REDEPLOY_2026-12-15.md`).
+    Production site: the founder merges with a merge commit.
+
+22. **Uninstalling removes the Thank You block.** Banner health must not rely on old impressions (migration 024).
+
+23. **A CSS `display` rule beats the `hidden` attribute.** Keep `[hidden]{display:none!important}` in portal pages.
+
+24. **ID tokens: compare `iss` and `dest` as exact strings** (`https://{shop}/admin`, `https://{shop}`), not hostnames.
+
+25. **Check the built page, not only the diff.** The website title fix was undone by a second script in the browser
+    (`ClientSEO`). Keep titles and previews server-rendered in `app/layout.tsx` only.
+
+## Current status (2026-12-22)
+- App Review paused v1 on 2026-12-08 (ref 136827, requirement 2.2.1). Update 1 + 2 will be resubmitted together. NOT
+  resubmitted yet. Steps: project doc `claude/Shoperks_Submission_Checklist_U1U2.md`.
+- `release/u1u2-submission` = `v2/integration`. Production still runs v1 (only the July migrations); the rollout has
+  not started. The founder runs every production change.
+- Staging: Supabase `xkzvpkompvtdgudtxmls` (delete after testing), stores `shoperks-staging` (host),
+  `shoperks-staging-brand` (advertiser), `shoperks-fresh-install` (first-install tests), Vercel
+  `shoperks-staging.vercel.app`. Pending there: migration 024, `admin` function, new site, privacy webhook tests.
+
+## Before Update 1 + 2 is submitted
+1. Partner Health "Good" (lesson 20).
+2. Finish staging, then the production rollout: `docs/v2/ROLLOUT_U1.md`, `docs/v2/ROLLOUT_U2.md` (migrations 001 to 024).
+3. Store B on the live app with one approved offer; walk the review notes. No real partner brand needed.
+4. Screencast, listing, submit. Full lawyer review before charging brands, not before submitting.
 
 Full runbook: `docs/SHOPIFY_SUBMISSION.md`. Architecture: `docs/ARCHITECTURE.md`. Context: `docs/SHOPERKS_CONTEXT.md`.
 
