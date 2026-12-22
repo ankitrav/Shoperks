@@ -1,7 +1,8 @@
 // Shopify ID token (session token) validation, per
 // https://shopify.dev/docs/apps/build/authentication-authorization/session-tokens
 // HS256 signed with the app's client secret. Checks: alg, signature, exp (future), nbf (past),
-// aud == client id, hostname(iss) == hostname(dest), dest is a *.myshopify.com shop.
+// aud == client id, dest is exactly https://{shop}.myshopify.com, iss is exactly {dest}/admin (Shopify security
+// guidance, December 2026: comparing hostnames alone also accepts tokens minted for other surfaces, e.g. checkout).
 
 import { base64UrlToBytes, hmacSha256, timingSafeEqual } from "./hmac.ts";
 import { normalizeShopDomain } from "./shop.ts";
@@ -99,12 +100,11 @@ export async function verifyIdToken(token: string | null | undefined, opts: Veri
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(opts.apiKey)) throw new IdTokenError("wrong_audience");
 
-  const issHost = hostOf(claims.iss);
-  const destHost = hostOf(claims.dest);
-  if (!issHost || !destHost || issHost !== destHost) throw new IdTokenError("iss_dest_mismatch");
-
-  const shop = normalizeShopDomain(destHost);
+  const shop = normalizeShopDomain(hostOf(claims.dest));
   if (!shop) throw new IdTokenError("bad_shop");
+  // Exact strings, not parsed URLs: no path, port, query, trailing slash or other scheme is accepted.
+  if (claims.dest !== `https://${shop}`) throw new IdTokenError("bad_shop");
+  if (claims.iss !== `https://${shop}/admin`) throw new IdTokenError("iss_dest_mismatch");
 
   return { shop, claims, raw: token };
 }

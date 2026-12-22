@@ -36,6 +36,8 @@ test("every invalid token gets 401 invalid_session with the App Bridge retry hea
     await idToken({ exp: now - 100 }),
     await idToken({ aud: "other-app" }),
     await idToken({ iss: "https://other.myshopify.com/admin" }),
+    await idToken({ iss: `https://${SHOP}/checkout` }),   // same host, not an admin token
+    await idToken({ dest: `https://${SHOP}/admin` }),     // dest with a path
   ];
   for (const t of bad) {
     const r = await handleAdmin(get("/bootstrap", t), deps);

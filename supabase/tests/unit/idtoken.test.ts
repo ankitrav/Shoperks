@@ -44,6 +44,21 @@ test("iss/dest host mismatch rejected", async () => {
   await rejects(await idToken({ iss: "https://other-shop.myshopify.com/admin" }), "iss_dest_mismatch");
 });
 
+test("iss must be exactly https://{shop}/admin (same host is not enough)", async () => {
+  for (const iss of [`https://${SHOP}`, `https://${SHOP}/`, `https://${SHOP}/checkout`, `https://${SHOP}/checkouts`,
+    `https://${SHOP}/admin/`, `https://${SHOP}/admin?x=1`, `https://${SHOP}:8443/admin`, `http://${SHOP}/admin`,
+    `https://user@${SHOP}/admin`, undefined, null, 1]) {
+    await rejects(await idToken({ iss }), "iss_dest_mismatch");
+  }
+});
+
+test("dest must be exactly https://{shop}, no path", async () => {
+  for (const dest of [`https://${SHOP}/`, `https://${SHOP}/admin`, `https://${SHOP}/checkout`, `https://${SHOP}?x=1`,
+    `https://${SHOP}:8443`, `http://${SHOP}`, `https://user@${SHOP}`, SHOP, undefined, null]) {
+    await rejects(await idToken({ dest }), "bad_shop");
+  }
+});
+
 test("dest that is not a myshopify domain rejected", async () => {
   await rejects(await idToken({ iss: "https://evil.example.com/admin", dest: "https://evil.example.com" }), "bad_shop");
 });
