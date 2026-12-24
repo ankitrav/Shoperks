@@ -1,13 +1,13 @@
-# Update 3 plan: brands pay 7% per coupon order
+# Update 3 plan: brands pay 5% per coupon order
 
 Status: plan, 2026-12-12. Nothing built. Build while U1 + U2 is in App Review; submit U3 the day U1 + U2 is approved. Never use the em dash character in this file.
 
 ## 1. Goal and the decided price
 
-- Brand (advertiser) pays **7% of each order made with its Shoperks coupon**: order value after discount, excluding GST and shipping (MESSAGE_SOURCES.md, decided 2026-12-03).
+- Brand (advertiser) pays **5% of each order made with its Shoperks coupon**: order value after discount, excluding GST and shipping (MESSAGE_SOURCES.md, decided 2026-12-03 at 7%, lowered to 5% on 2026-12-24).
 - Host stores (showing coupons) pay nothing, ever. No host payouts in U3 (Rules Watch: no host payouts until Q4 is answered). Migration 005's payout tables stay unused.
 - Revenue starts with the first verified coupon order after U3 is approved and the brand has approved its Shopify charge.
-- Break-even on current tools (Supabase Pro + Vercel Pro, about USD 45 a month): about 36 coupon orders a month at an average order of INR 1,500.
+- Break-even on current tools (Supabase Pro + Vercel Pro, about USD 45 a month): about 50 coupon orders a month at an average order of INR 1,500.
 
 ## 2. Which Shopify billing mechanism
 
@@ -16,7 +16,7 @@ Two options. **Recommendation: B (Billing API usage subscription).**
 | | A. Shopify App Pricing usage meter | B. Billing API: `appSubscriptionCreate` + `appUsageRecordCreate` |
 | --- | --- | --- |
 | Shopify's stance | Preferred for public apps | Still supported "for existing apps and outlier pricing models Shopify App Pricing doesn't cover" |
-| Fits "7% of order value" | Meters are fixed, graduated or volume price per unit; percentage of sales is not listed. Would need a meter per currency unit of sales (awkward) | Yes: each usage record carries its own price (7% of that order) |
+| Fits "5% of order value" | Meters are fixed, graduated or volume price per unit; percentage of sales is not listed. Would need a meter per currency unit of sales (awkward) | Yes: each usage record carries its own price (5% of that order) |
 | Spend cap | None ("usage caps aren't supported"); we would enforce our own | Built in: `cappedAmount` per 30-day cycle, approved by the merchant; Shopify refuses records over the cap |
 | How events are reported | App Events API, whose terms (2026-10-29) bar marketing, advertising or profiling use of event data (Rules Watch C3). Risky for an offer network | Admin GraphQL mutation with `idempotencyKey`; no App Events terms |
 | Reversals | Negative events allowed | **To verify in the spike**: assume records cannot be negative, so charge only after the hold window (section 4) |
@@ -25,8 +25,8 @@ Spike (day 1): on the staging app and dev store, create a USD usage subscription
 
 ## 3. What the brand sees
 
-1. Turning on "Publish offers" (or the first time after U3 ships, for brands already publishing) shows a Shoperks screen: "You pay 7% of each order made with a Shoperks coupon. Set your monthly limit." Default limit USD 50, editable.
-2. Shoperks calls `appSubscriptionCreate` (name "Shoperks pay per order", `appUsagePricingDetails.cappedAmount` = the limit, `terms` = "7% of each order made with a Shoperks coupon, after discount, excluding taxes and shipping. Charged 14 days after the order."). Merchant approves on Shopify's page. No offers are served until approved.
+1. Turning on "Publish offers" (or the first time after U3 ships, for brands already publishing) shows a Shoperks screen: "You pay 5% of each order made with a Shoperks coupon. Set your monthly limit." Default limit USD 50, editable.
+2. Shoperks calls `appSubscriptionCreate` (name "Shoperks pay per order", `appUsagePricingDetails.cappedAmount` = the limit, `terms` = "5% of each order made with a Shoperks coupon, after discount, excluding taxes and shipping. Charged 14 days after the order."). Merchant approves on Shopify's page. No offers are served until approved.
 3. Offers page and a new "Billing" card: month-to-date charges, pending charges, limit, link to change it (a new subscription with the new cap replaces the old one).
 4. When month-to-date plus pending reaches 90% of the cap: banner and email to the store; at 100%: offers stop being served until the next cycle or a higher cap.
 
@@ -47,7 +47,7 @@ Spike (day 1): on the staging app and dev store, create a USD usage subscription
 5. Jobs: ledger writer on redemption confirm, `billing_send`, cap pause, monthly reset.
 6. Feature flag `paid_pricing` (off), so the code can deploy before approval.
 7. Texts: Advertiser Terms new version (price, hold, cap, refunds after charge, taxes), Merchant Terms 3.1 unchanged for hosts; lawyer review before publishing (LEGAL_REVIEW, new "P" items below). New version must be accepted in-app before any charge.
-8. Listing: pricing section "Free to show offers. Brands pay 7% of each order made with their coupon." Website and MESSAGE_SOURCES.md updated the same day.
+8. Listing: pricing section "Free to show offers. Brands pay 5% of each order made with their coupon." Website and MESSAGE_SOURCES.md updated the same day.
 9. Screencast segment for the reviewer: approve charge, coupon order, charge appears after hold (use a test-mode subscription).
 
 ## 6. Questions for the lawyer and an accountant (add to the brief as P items)

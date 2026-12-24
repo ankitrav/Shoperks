@@ -10,7 +10,7 @@ Every public claim about Shoperks must match what is live for that audience, and
 | Update 1 (merchant controls, embedded admin) | Built, staging only | not live |
 | Update 2 (unique codes, verified redemptions, order webhooks) | Built, staging only | not live |
 | Pricing in force | Free for everyone | now |
-| Pricing decided for later | Brand on the coupon pays 7% of each order made with its coupon (after discount, excluding GST and shipping); store showing coupons pays nothing | decided 2026-12-03, NOT in force |
+| Pricing decided for later | Brand on the coupon pays 5% of each order made with its coupon (after discount, excluding GST and shipping); store showing coupons pays nothing | decided 2026-12-03, NOT in force |
 | shoperks.in homepage | Copy matching the free v1 listing: hotfix (PR #2, 2026-12-03) plus consistency fixes (PR #3, 2026-12-07: removed repeat revenue, context-aware, measurable, get data). PR #1 = new message, parked until Update 2 and paid pricing are live (not just App Store approval) | 2026-12-07 |
 
 ## 2. Shopify App Store listing (as saved in the Partner Dashboard, 2026-11-28)
@@ -29,7 +29,7 @@ The live listing in the Partner Dashboard is the source of truth; this is a mirr
 Allowed anywhere: free; partner-brand coupon on the Thank You page; shoppers opt in; banner sends no customer data; no theme code; curated partners that sell something different; India-first.
 
 Not allowed on any public surface (website, LinkedIn, Reddit, communities, press, decks) until the matching update is live and this file says so:
-- Any charge or fee to merchants, "pay only on redemption", "commission", the 7% (allowed only in private 1:1 founder conversations, clearly labelled "planned pricing, not live")
+- Any charge or fee to merchants, "pay only on redemption", "commission", the 5% (allowed only in private 1:1 founder conversations, clearly labelled "planned pricing, not live")
 - Redemption tracking, unique or single-use codes, verified redemptions (Update 2)
 - Merchant controls: on/off switch, category or brand blocks, brand approval, analytics dashboard (Update 1)
 - Coupon reminder or expiry emails to shoppers (not built)
