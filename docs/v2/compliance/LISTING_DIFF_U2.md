@@ -23,7 +23,7 @@ Not allowed in the listing (checked): prices or amounts, "earn", "get paid", "pa
 
 ## Screenshots (1600x900, no pricing text in images)
 1. Thank You page with the reward banner (Store A).
-2. Rewards page with offer cards showing "Use within 21+ days".
+2. Rewards page with offer cards, including "15% off at Shoperks Partner Demo".
 3. Claimed code with "Use by" date, Copy and Shop now.
 4. Store B offer form (discount, minimum spend, validity 14 to 30 days).
 5. Merchant settings (offers on/off, brand and category blocks).

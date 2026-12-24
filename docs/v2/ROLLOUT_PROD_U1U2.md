@@ -41,3 +41,11 @@ If a step prints `STOP` or an error: do not go on, send the output to Claude.
 - Shopify: Dev Dashboard > Shoperks > Versions > release the version noted in step 9.
 - api and gdpr: `supabase --workdir ~/shoperks-rollback/<date> functions deploy api gdpr --project-ref uaokecumrzewyrtxzxov --use-api --no-verify-jwt`.
 - Database: additive, the old api keeps working on it (it answers 500 only to a second claim on the same order).
+
+## Result: released 2026-12-23, verified 2026-12-24
+
+- Steps 1 to 10 done. Live app version `shoperks-rewards-7` (rollback target: `shoperks-rewards-6`). Website merge db2a7ff (PR #7). api v7.
+- Store A: banner survived the deploy, order webhook processed about 5 s after the order, IP allowlist test 0 blocked.
+- Store B `shoperks-partner-demo` (shop id 32, brand 4, offer 5, 15% until 2027-06-30): Shopify discount created with 100 codes.
+- Claim, checkout and redemption: code took 15% off ($112.49), redemption `confirmed` about 4 s after the order, second use refused by Shopify ("usage limit").
+- Found on the way: a brand's offer shows only on orders in the brand's currency. Store B was created in INR and had to become USD (new offer needed, currency is fixed per offer).

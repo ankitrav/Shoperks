@@ -12,7 +12,7 @@
       },
       "file": "texts/host_terms@2026-12-01.md",
       "chars": 6871,
-      "published": false
+      "published": true
     },
     {
       "doc": "advertiser_terms",
@@ -22,7 +22,7 @@
       "grants": {},
       "file": "texts/advertiser_terms@2026-12-01.md",
       "chars": 7479,
-      "published": false
+      "published": true
     },
     {
       "doc": "advertiser_learning_consent",
@@ -34,7 +34,7 @@
       },
       "file": "texts/advertiser_learning_consent@2026-12-01.txt",
       "chars": 215,
-      "published": false
+      "published": true
     },
     {
       "doc": "buyer_claim_consent",
@@ -44,7 +44,7 @@
       "grants": {},
       "file": "texts/buyer_claim_consent@2026-12-01.txt",
       "chars": 214,
-      "published": false
+      "published": true
     },
     {
       "doc": "buyer_reminder_consent",
@@ -56,7 +56,7 @@
       },
       "file": "texts/buyer_reminder_consent@2026-12-01.txt",
       "chars": 110,
-      "published": false
+      "published": true
     }
   ]
 }

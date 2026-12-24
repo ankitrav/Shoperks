@@ -9,3 +9,5 @@ node_modules/
 .env.staging
 /dist-staging/
 supabase/.temp/
+
+.DS_Store

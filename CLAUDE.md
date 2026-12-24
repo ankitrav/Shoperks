@@ -1,7 +1,7 @@
 # CLAUDE.md — Shoperks
 
 > Project memory for the Shoperks Shopify app. Read this first when resuming work.
-> Last updated: 2026-12-22
+> Last updated: 2026-12-24
 
 ## What Shoperks is
 
@@ -149,20 +149,23 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
 25. **Check the built page, not only the diff.** The website title fix was undone by a second script in the browser
     (`ClientSEO`). Keep titles and previews server-rendered in `app/layout.tsx` only.
 
-## Current status (2026-12-22)
-- App Review paused v1 on 2026-12-08 (ref 136827, requirement 2.2.1). Update 1 + 2 will be resubmitted together. NOT
-  resubmitted yet. Steps: project doc `claude/Shoperks_Submission_Checklist_U1U2.md`.
-- `release/u1u2-submission` = `v2/integration`. Production still runs v1 (only the July migrations); the rollout has
-  not started. The founder runs every production change.
-- Staging: Supabase `xkzvpkompvtdgudtxmls` (delete after testing), stores `shoperks-staging` (host),
-  `shoperks-staging-brand` (advertiser), `shoperks-fresh-install` (first-install tests), Vercel
-  `shoperks-staging.vercel.app`. All staging checks passed 2026-12-23 (`docs/v2/SPIKES.md`).
+26. **Offers show only on orders in the brand's currency** (`currency_mismatch`). New dev stores take the company's
+    country (INR), Store A sells in USD. Set the store currency BEFORE creating an offer: an offer keeps its currency.
+    The app re-reads the shop profile once a day (`t_shop_install.profile_refreshed_at`).
+
+## Current status (2026-12-24)
+- **Production runs Update 1 + 2** since 2026-12-23: app version `shoperks-rewards-7`, api v7, migrations to 024.
+  Result and rollback: `docs/v2/ROLLOUT_PROD_U1U2.md`. Full flow verified live on 2026-12-24.
+- App Review paused v1 on 2026-12-08 (ref 136827, requirement 2.2.1). NOT resubmitted yet.
+- Review stores: Store A `shoperks-dtpxf0et` (host, USD), Store B `shoperks-partner-demo` (brand, USD). Do not change them
+  or production while in review.
+- Staging: Supabase `xkzvpkompvtdgudtxmls`, stores `shoperks-staging`, `shoperks-staging-brand`, `shoperks-fresh-install`,
+  Vercel `shoperks-staging.vercel.app`.
 
 ## Before Update 1 + 2 is submitted
-1. DONE 2026-12-23: Partner Health "Good", staging complete.
-2. Production release: `docs/v2/ROLLOUT_PROD_U1U2.md` with `scripts/prod-release.sh` (replaces ROLLOUT_U1 and ROLLOUT_U2).
-3. Store B on the live app with one approved offer; walk the review notes. No real partner brand needed.
-4. Screencast, listing, submit. Full lawyer review before charging brands, not before submitting.
+1. Reviewer logins for Store A and Store B; fill the last `<...>` in `docs/v2/compliance/REVIEW_NOTES_U2.md`.
+2. Screencast (`SCREENCAST_U2.md`), listing and screenshots (`LISTING_DIFF_U2.md`), 2.2.1 reply, submit.
+3. Full lawyer review before charging brands, not before submitting.
 
 Full runbook: `docs/SHOPIFY_SUBMISSION.md`. Architecture: `docs/ARCHITECTURE.md`. Context: `docs/SHOPERKS_CONTEXT.md`.
 

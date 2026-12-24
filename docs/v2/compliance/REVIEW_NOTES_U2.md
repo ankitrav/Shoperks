@@ -5,7 +5,7 @@ Paste section 2 into "Testing instructions". Fill every `<...>` before submittin
 ## 1. Before submitting (Shoperks side, not for the reviewer)
 - Two **production** development stores in Partner org 225802774, both with the live app installed:
   - Store A (shows offers): `shoperks-dtpxf0et.myshopify.com`, visitor code `utwewm` (CLAUDE.md lesson 8), category Clothing, Shoperks banner placed on the Thank You page (re-add after every deploy: CLAUDE.md lesson 2), offers on, new Merchant Terms accepted.
-  - Store B (publishes offers): `<advertiser dev store>.myshopify.com`, visitor code `<code>`, Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days (the lift test is not offered in this version, so every review order can claim a coupon). Link mode will be `copy`: a development store's password page blocks /discount/ links (SPIKES U2-4), so the reviewer pastes the code at checkout.
+  - Store B (publishes offers): `shoperks-partner-demo.myshopify.com` ("Shoperks Partner Demo", set up 2026-12-23), store password `<code>` (Online Store > Preferences), currency USD (must match Store A, or the offer never shows), Publish offers on, Advertiser Terms accepted, `write_discounts` granted, one approved offer in category Shoes (or another category with an affinity row for Clothing), validity 21 days (the lift test is not offered in this version, so every review order can claim a coupon). Link mode will be `copy`: a development store's password page blocks /discount/ links (SPIKES U2-4), so the reviewer pastes the code at checkout.
 - Staff accounts for the reviewer on both stores without 2FA challenges (App Store requirement 4.5.5), or collaborator access as Shopify asks.
 - Supabase on Pro (CLAUDE.md lesson 5). Flags for review (SUBMISSION_PLAN_U1U2.md section 4 step 5): unique codes ON; targeting, lift test, advertiser learning, expiry reminders OFF.
 - No real brand needed (founder 2026-12-15): the reviewer uses Store A and Store B, both development stores. Store B's offer comes from a real app install (not a demo brand), so it shows on any host. Until protected customer data is approved, order data reaches development stores only, so a non-development store could not verify a claim anyway.
@@ -15,16 +15,16 @@ Paste section 2 into "Testing instructions". Fill every `<...>` before submittin
 
 ```
 What changed in this version (answer to 2.2.1 "Use Shopify APIs", review reference 136827)
-- Coupons are now real Shopify discounts created with the Discount API. When a brand publishes an offer, Shoperks creates a code discount named "Shoperks: <offer title> ..." on the brand's own store (discountCodeBasicCreate, then discountRedeemCodeBulkAdd for single-use codes). Each claim gives the buyer one of those codes. The discount and its codes are listed in the brand's Shopify admin under Discounts (step 10 below).
+- Coupons are now real Shopify discounts created with the Discount API. When a brand publishes an offer, Shoperks creates a code discount named "Shoperks: 15% off at Shoperks Partner Demo ..." on the brand's own store (discountCodeBasicCreate, then discountRedeemCodeBulkAdd for single-use codes). Each claim gives the buyer one of those codes. The discount and its codes are listed in the brand's Shopify admin under Discounts (step 10 below).
 - An embedded admin inside Shopify (App Bridge, session tokens, Admin GraphQL API): setup, on/off, categories, brand controls, results.
 - Brands can now publish their own offers. Shoperks creates single-use codes on the brand's store (optional write_discounts scope, asked only when "Publish offers" is turned on).
 - Rewards are confirmed against the real order before a code is given (read_orders, Level 1 protected customer data, no customer fields).
 - The buyer copies the code and pastes it at the brand's checkout.
 - Brands see orders and codes used for their own offers. Shoperks is still free.
 
-Two test stores are used: Store A shows offers, Store B publishes them. Both are development stores. Please test on these two stores: until protected customer data access is approved, Shopify sends order data only to development stores, and Shoperks confirms every order before it gives a code. If you also install Shoperks on your own development store, pick a category other than Shoes during setup and add the block to the Thank You page; the Store B offer will appear there too.
+Two test stores are used: Store A shows offers, Store B publishes them. Both are development stores. Please test on these two stores: until protected customer data access is approved, Shopify sends order data only to development stores, and Shoperks confirms every order before it gives a code. If you also install Shoperks on your own development store, use a store that sells in USD, pick a category other than Shoes during setup and add the block to the Thank You page; the Store B offer will appear there too.
 Store A: https://shoperks-dtpxf0et.myshopify.com  (storefront password: utwewm)  admin: <staff login>
-Store B: https://<advertiser dev store>.myshopify.com  (storefront password: <code>)  admin: <staff login>
+Store B: https://shoperks-partner-demo.myshopify.com  (storefront password: <code>)  admin: <staff login>
 Test card on both stores (Bogus Gateway): card number 1, any future expiry, any 3-digit CVV, any name.
 
 A. Showing offers (Store A)
@@ -32,14 +32,14 @@ A. Showing offers (Store A)
 2. Settings > Checkout > Customize > Thank you: the "Shoperks" app block is already placed. (If it is missing, Add app block > Shoperks > Save.)
 3. Open the Store A storefront, enter the password, add any product to the cart and check out with card 1.
 4. On the order confirmation page you will see the rewards banner. Click "View my rewards".
-5. The Shoperks rewards page (www.shoperks.in) lists offers from other brands, including the Store B offer, each with "Use within 21+ days". If you see "Confirming your order with the store...", wait a few seconds; it confirms the order with Store A first.
-6. Pick the Store B offer, enter any email you control, tick the consent box. Click Claim.
+5. The Shoperks rewards page (www.shoperks.in) lists offers from other brands, including the Store B offer, and "Shoperks Partner Demo" says "At least 21 days to use it after you claim". If you see "Confirming your order with the store...", wait a few seconds; it confirms the order with Store A first.
+6. Pick the Store B offer ("15% off at Shoperks Partner Demo"; one coupon per order), enter any email you control, tick the consent box. Click Claim.
 7. Your single-use code is shown with "Use by <date>", a Copy button and "Shop now".
 
 B. Using the code (Store B)
-8. Click Copy, then "Shop now". You land on the Store B storefront: enter the password above, add a product, and at checkout paste the code in the discount field. Pay with card 1. The discount is shown at checkout.
-9. Try the same code again on a second order: Shopify refuses it (single use).
-10. Store B admin > Discounts: open the discount named "Shoperks: <offer title> ...". The code you claimed is in its list of codes, with one use recorded after step 8. (The discount lives on Store B, the brand's store, because it is Store B's discount. Store A, the store showing the offer, has no discount to show.)
+8. Click Copy, then "Shop now". You land on the Store B storefront: enter the password above, add one snowboard (not "The Complete Snowboard", which has its own sample discount), and at checkout enter a delivery address in India or Canada (Store B delivers only there) and paste the code in the discount field. Pay with card 1. The discount is shown at checkout.
+9. Try the same code again on a second order: Shopify refuses it: "This discount has reached its usage limit".
+10. Store B admin > Discounts: open the discount named "Shoperks: 15% off at Shoperks Partner Demo ...". The code you claimed is in its list of codes, with one use recorded after step 8. (The discount lives on Store B, the brand's store, because it is Store B's discount. Store A, the store showing the offer, has no discount to show.)
 
 C. What the merchants see
 10b. Store B admin > Apps > Shoperks > My offers > the offer: within about 10 minutes, "Codes used: 1" and "Orders from Shoperks: 1". Only totals; no buyer emails and no Store A name are shown (host stores appear by category only).
@@ -66,7 +66,7 @@ scope). Each claim gives the buyer one of those codes, after the order is confir
 (read_orders).
 
 To check it: claim an offer on Store A's Thank You page, then open Store B admin > Discounts. The discount
-"Shoperks: <offer title> ..." lists the claimed code. It applies at checkout on Store B and is refused on a
+"Shoperks: 15% off at Shoperks Partner Demo ..." lists the claimed code. It applies at checkout on Store B and is refused on a
 second use. Steps 1 to 10 in the testing instructions and the attached screencast show the full flow.
 This version also adds an embedded admin (App Bridge, session tokens, Admin GraphQL API).
 ```
