@@ -1,0 +1,30 @@
+WHAT CHANGED (2.2.1, reference 136827)
+Coupons are now real Shopify discounts. When a merchant publishes an offer, Shoperks creates a code discount with single-use codes in that merchant's Shopify admin (discountCodeBasicCreate, discountRedeemCodeBulkAdd). Every reward is checked against the real order (read_orders). The app is now embedded in the admin (App Bridge, session tokens, GraphQL Admin API). No separate account is needed.
+
+Please use a store that sells in USD: offers show only on orders in the brand's currency.
+Test card (Bogus Gateway): number 1, any future expiry, any 3 digits.
+
+A. SHOW REWARDS
+1. Open Shoperks in the admin. Pick any category except Shoes.
+2. Click "Open the editor", add the app block "Shoperks Perks Banner" to the Thank you page and save.
+3. Place a test order. The banner appears on the Thank you page. Click "View my rewards".
+4. Pick "15% off at Shoperks Partner Demo", enter an email, tick the consent box and claim. If you see "Confirming your order", wait a few seconds.
+5. You get a single-use code. Click Copy, then "Shop now".
+
+B. USE THE CODE
+6. Our demo brand's storefront opens. Storefront password: <code>
+7. Add one snowboard (not "The Complete Snowboard"). At checkout use an address in India or Canada and paste the code: 15% comes off.
+8. Paste the same code on a second order: Shopify refuses it (usage limit reached).
+
+C. PUBLISH AN OFFER (creates the Shopify discount in your store)
+9. Shoperks > My offers: accept the terms, click "Turn on Publish offers" and allow the discount permission (optional scope write_discounts).
+10. Save the brand and publish an offer. Test stores are approved automatically. The codes are ready in about 15 minutes.
+11. Open Discounts in the Shopify admin: "Shoperks: <your offer>" is there with its codes.
+Your own offer is never shown on your own store.
+
+D. CONTROLS
+12. Shoperks > Settings: switch offers off and place an order: no banner. "Offers on my store" blocks single brands.
+
+SCOPES: read_orders confirms that a reward belongs to a real order. write_discounts (optional) creates our own codes for offers the merchant publishes. We read no customer names, emails or addresses from Shopify. Privacy webhooks are HMAC verified.
+PRICE: free, no charges.
+Contact: shoperks.tech@gmail.com

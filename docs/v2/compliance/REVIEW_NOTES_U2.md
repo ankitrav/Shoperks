@@ -2,6 +2,12 @@
 
 Paste section 2 into "Testing instructions". Fill every `<...>` before submitting. Shoperks stays free; there are no charges to test.
 
+> **Superseded for the form (2026-12-24).** Shopify's form now says not to provide logins for Shopify test stores, limits the
+> instructions to 2800 characters and wants the video on YouTube (3 to 8 minutes, no credentials visible). Paste
+> `docs/v2/submission/testing_instructions.txt` instead of section 2. The reviewer works from their own store, so
+> `docs/v2/submission/review_mode_on.sql` hides the demo brands and approves test stores' offers automatically.
+> Run `review_mode_off.sql` right after approval. No staff logins are needed.
+
 ## 1. Before submitting (Shoperks side, not for the reviewer)
 - Two **production** development stores in Partner org 225802774, both with the live app installed:
   - Store A (shows offers): `shoperks-dtpxf0et.myshopify.com`, visitor code `utwewm` (CLAUDE.md lesson 8), category Clothing, Shoperks banner placed on the Thank You page (re-add after every deploy: CLAUDE.md lesson 2), offers on, new Merchant Terms accepted.

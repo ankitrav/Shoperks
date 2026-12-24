@@ -163,7 +163,8 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
   Vercel `shoperks-staging.vercel.app`.
 
 ## Before Update 1 + 2 is submitted
-1. Reviewer logins for Store A and Store B; fill the last `<...>` in `docs/v2/compliance/REVIEW_NOTES_U2.md`.
+1. Founder runs `docs/v2/submission/review_mode_on.sql` on production (and `review_mode_off.sql` right after approval).
+   Form texts: `docs/v2/submission/`. No staff logins: the form forbids test store credentials.
 2. Screencast (`SCREENCAST_U2.md`), listing and screenshots (`LISTING_DIFF_U2.md`), 2.2.1 reply, submit.
 3. Full lawyer review before charging brands, not before submitting.
 
