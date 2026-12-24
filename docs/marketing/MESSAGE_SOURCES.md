@@ -11,7 +11,7 @@ Every public claim about Shoperks must match what is live for that audience, and
 | Update 2 (unique codes, verified redemptions, order webhooks) | Built, on `release/u1u2-submission`, staging only. Launch flags: unique codes on; reminders, lift test, auto-apply links and targeting off | not live |
 | App Store reviewer setup | Two development stores (Store A shows offers, Store B is the brand). No real partner brand is live, so never name one as a partner | decided 2026-12-15 |
 | Pricing in force | Free for everyone | now |
-| Pricing decided for later | Brand on the coupon pays 7% of each order made with its coupon (after discount, excluding GST and shipping); store showing coupons pays nothing. To be charged through Shopify billing (Update 3 plan, branch `plan/u3-billing`) | decided 2026-12-03, NOT in force |
+| Pricing decided for later | Brand on the coupon pays 5% of each order made with its coupon (after discount, excluding GST and shipping); store showing coupons pays nothing. To be charged through Shopify billing (Update 3 plan, branch `plan/u3-billing`) | 7% decided 2026-12-03, lowered to 5% on 2026-12-24, NOT in force |
 | shoperks.in homepage | Copy matching the free v1 listing: hotfix (PR #2, 2026-12-03) plus consistency fixes (PR #3, 2026-12-07: removed repeat revenue, context-aware, measurable, get data). PR #1 = new message, parked until Update 2 and paid pricing are live (not just App Store approval). PR #6 (search and link-preview text, "Get early access" buttons, app page tagline) is ready but not merged as of 2026-12-22, so previews still say "Turn Thank Yous into Repeat Revenue" | 2026-12-07 |
 | Tagline on the rewards and app pages | Live: "Smarter offers. Zero ad spend." Replaced by "Partner perks. Zero ad spend." in PR #6 (app page) and in the Update 2 rollout (rewards page) | change ready 2026-12-22 |
 | 12-month deletion of claim contacts | Promised on the privacy page. The daily purge job ships with Update 1 (migration 007). The production database dates from July 2026, so no claim is 12 months old before July 2027 | ships with Update 1 |
@@ -32,7 +32,7 @@ The live listing in the Partner Dashboard is the source of truth; this is a mirr
 Allowed anywhere: free; partner-brand coupon on the Thank You page; shoppers opt in; banner sends no customer data; no theme code; curated partners that sell something different; India-first.
 
 Not allowed on any public surface (website, LinkedIn, Reddit, communities, press, decks) until the matching update is live and this file says so:
-- Any charge or fee to merchants, "pay only on redemption", "commission", the 7% (allowed only in private 1:1 founder conversations, clearly labelled "planned pricing, not live")
+- Any charge or fee to merchants, "pay only on redemption", "commission", the 5% (allowed only in private 1:1 founder conversations, clearly labelled "planned pricing, not live")
 - Redemption tracking, unique or single-use codes, verified redemptions (Update 2)
 - Merchant controls: on/off switch, category or brand blocks, brand approval, analytics dashboard (Update 1)
 - Coupon reminder or expiry emails to shoppers (not built)

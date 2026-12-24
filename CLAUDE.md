@@ -7,7 +7,7 @@
 
 A **cross-store post-purchase offer network** for Shopify D2C brands. After checkout, a banner on the
 Thank You (order confirmation) page invites the buyer to claim an exclusive coupon from a *partner
-brand*. Tagline: "Partner perks. Zero ad spend." Free for everyone today; planned fee: 7% paid by the brand on the coupon.
+brand*. Tagline: "Partner perks. Zero ad spend." Free for everyone today; planned fee: 5% paid by the brand on the coupon (was 7%, changed 2026-12-24).
 
 - **Company:** SHOPERKS PRIVATE LIMITED, New Delhi. CIN U62011DL2025PTC451768.
 - **Founder:** Ankit Rav. Domain: https://www.shoperks.in
