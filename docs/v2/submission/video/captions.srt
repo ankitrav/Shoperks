@@ -1,0 +1,140 @@
+1
+00:00:03,500 --> 00:00:07,256
+This is Shoperks, a free app for Shopify stores.
+
+2
+00:00:07,276 --> 00:00:13,628
+After checkout, a buyer can claim a single-use coupon from another Shopify brand.
+
+3
+00:00:13,648 --> 00:00:16,460
+This page is what the merchant sees.
+
+4
+00:00:17,467 --> 00:00:20,465
+The merchant decides what buyers see.
+
+5
+00:00:20,485 --> 00:00:27,317
+They can switch all offers off, hide whole categories, or block a single brand here.
+
+6
+00:00:28,333 --> 00:00:31,362
+The banner is a checkout UI extension.
+
+7
+00:00:31,382 --> 00:00:38,826
+The merchant adds it as an app block on the Thank you page, in Shopify's own checkout editor.
+
+8
+00:00:38,846 --> 00:00:41,233
+Nothing is added to the theme.
+
+9
+00:00:42,267 --> 00:00:45,324
+This is the second store, the partner brand.
+
+10
+00:00:45,344 --> 00:00:47,772
+The brand publishes its offer here.
+
+11
+00:00:47,792 --> 00:00:53,787
+It sets the discount, how long each code works, and how many coupons it wants to give.
+
+12
+00:00:54,900 --> 00:01:00,862
+Shoperks creates that offer as a real Shopify discount, through the Discount API.
+
+13
+00:01:00,882 --> 00:01:03,225
+It adds a batch of unique codes.
+
+14
+00:01:03,245 --> 00:01:07,730
+Each code works once, and Shopify itself enforces that limit.
+
+15
+00:01:08,833 --> 00:01:10,110
+Now let's be the buyer.
+
+16
+00:01:10,130 --> 00:01:15,353
+We pick a product in the first store and pay on Shopify's normal checkout, using a test card.
+
+17
+00:01:21,233 --> 00:01:25,814
+The order is confirmed, and the Shoperks banner appears on the Thank you page.
+
+18
+00:01:25,834 --> 00:01:28,763
+The buyer can ignore it, or click View my rewards.
+
+19
+00:01:31,300 --> 00:01:34,352
+The rewards page shows the partner's offer.
+
+20
+00:01:34,372 --> 00:01:38,710
+The buyer enters an email, ticks the consent box, and claims.
+
+21
+00:01:39,133 --> 00:01:45,183
+Before it gives a code, Shoperks checks that the order is real, using the order data from Shopify.
+
+22
+00:01:47,167 --> 00:01:49,717
+Here is the buyer's own code, with its end date.
+
+23
+00:01:50,633 --> 00:01:52,663
+They copy it and go to the brand's store.
+
+24
+00:01:55,167 --> 00:01:59,777
+At the brand's store, the buyer adds a product and pastes the code at checkout.
+
+25
+00:02:05,333 --> 00:02:10,563
+Shopify takes 15% off, which is $112.49.
+
+26
+00:02:11,167 --> 00:02:13,607
+The buyer pays, and the order is confirmed.
+
+27
+00:02:17,833 --> 00:02:21,013
+If someone tries the same code again, Shopify refuses it.
+
+28
+00:02:25,033 --> 00:02:28,733
+The message says the discount has reached its usage limit.
+
+29
+00:02:29,967 --> 00:02:34,237
+A few minutes later, the brand sees the used code in Shopify's Discounts page.
+
+30
+00:02:35,167 --> 00:02:40,180
+Shoperks shows the result too: how many coupons were claimed, and how many were used.
+
+31
+00:02:40,200 --> 00:02:43,437
+The brand does not get the buyer's email from Shoperks.
+
+32
+00:02:44,567 --> 00:02:49,028
+Back in the first store, the merchant can turn offers off with one switch.
+
+33
+00:02:49,048 --> 00:02:53,267
+The banner is then hidden, and buyers see their normal Thank you page.
+
+34
+00:02:56,100 --> 00:02:57,830
+One more click turns it back on.
+
+35
+00:02:59,167 --> 00:03:00,937
+Thank you for reviewing Shoperks.
+

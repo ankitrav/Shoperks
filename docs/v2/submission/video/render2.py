@@ -1,8 +1,7 @@
 import cv2,numpy as np,subprocess,sys,json
 from PIL import Image,ImageDraw,ImageFont
-from scenes import *
+from scenes2 import *
 FPS=30;W,H=1920,1080;VH=1003;PH=1536
-durs=json.load(open(sys.argv[2])) if len(sys.argv)>2 else None
 F='/usr/share/fonts/truetype/'
 import glob
 def font(b,s):
@@ -59,28 +58,26 @@ def cardf(a,b,s):
     cut();c=card(a,b)
     for _ in range(int(s*FPS)):put(c)
 cardf('Shoperks','App review walkthrough',3)
-times=[]
+times=[];sched=[];aend=0
 for i,(t,w,vo,segs) in enumerate(SCENES,1):
-    st=strip(i,t,w);t0=n/FPS
-    target=durs[i-1] if durs else len(vo.split())/2.25+2.0
-    clip=sum((s[2]-s[1])/s[3] for s in segs if s[0]=='c');nh=sum(s[1] for s in segs if s[0]=='h')
-    rest=max(target-clip,nh*(2.5 if nh else 0));page=None;after=False
+    st=strip(i,t,w);t0=n/FPS;page=None;after=False;aend=max(aend,t0)
     for s in segs:
-        if s[0]=='c':
+        if s[0]=='a':
+            at=max(n/FPS+s[3],aend+(.35 if aend>t0 else 0));sched.append((s[1],s[2],round(at,3),i));aend=at+s[2]-s[1]
+        elif s[0]=='c':
             if not after or s[1]!=lastend: cut()
-            m=max(1,round((s[2]-s[1])/s[3]*FPS))
-            for k in range(m):
+            for k in range(max(1,round((s[2]-s[1])/s[3]*FPS))):
                 page=grab(s[1]+k/FPS*s[3]);put(np.vstack([fit(page),st]))
             lastend=s[2];after=True
         elif s[0]=='s':
             cut();im=cv2.imread(s[1]);page=cv2.resize(im,(2940,PH),interpolation=cv2.INTER_CUBIC);after=False
         else:
-            m=round(rest*s[1]/nh*FPS);base=np.vstack([fit(page),st])
+            m=round(max(2.4 if s[2] else .5,aend+s[1]-n/FPS)*FPS);base=np.vstack([fit(page),st])
             for k in range(m):
-                if s[2]:
-                    lead=12;e=min(1,max(0,(k-lead)/24),max(0,(m-1-k)/20))
-                    put(np.vstack([fit(page,s[2],e),st]) if e>0 else base)
-                else: put(base)
-    times.append((i,t,round(t0,2),round(n/FPS,2),vo));print(i,t,round(t0,1),round(n/FPS,1),'clip',round(clip,1),'target',round(target,1),flush=True)
+                e=min(1,max(0,(k-8)/22),max(0,(m-1-k)/18)) if s[2] else 0
+                put(np.vstack([fit(page,s[2],e),st]) if e>0 else base)
+    while n/FPS<aend+.4: put(last)
+    times.append((i,t,round(t0,2),round(n/FPS,2),vo));print(i,t,round(t0,1),round(n/FPS,1),'voice ends',round(aend,1),flush=True)
+json.dump(sched,open('sched.json','w'))
 cardf('Thank you','www.shoperks.in',3)
 enc.stdin.close();enc.wait();json.dump(times,open('times.json','w'));print('total',n/FPS)

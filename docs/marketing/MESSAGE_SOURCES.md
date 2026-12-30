@@ -7,8 +7,8 @@ Every public claim about Shoperks must match what is live for that audience, and
 | Item | Live now | Since |
 | --- | --- | --- |
 | App on Shopify | v1 (extension only, scopes "", free, no billing, no redemption tracking). Submitted 2026-11-28; App Review paused it 2026-12-08 (ref 136827, item 2.2.1). NOT in review and NOT resubmitted as of 2026-12-22. Will be resubmitted as Update 1 + Update 2 together; put the real date here on the day it is submitted | 2026-11-28 |
-| Update 1 (merchant controls, embedded admin) | Built, on `release/u1u2-submission`, staging only. The admin says publishing offers is free in this version | not live |
-| Update 2 (unique codes, verified redemptions, order webhooks) | Built, on `release/u1u2-submission`, staging only. Launch flags: unique codes on; reminders, lift test, auto-apply links and targeting off | not live |
+| Update 1 (merchant controls, embedded admin) | In production since 2026-12-23 (`shoperks-rewards-7`), not approved by App Review yet. The admin says publishing offers is free in this version | not live |
+| Update 2 (unique codes, verified redemptions, order webhooks) | In production since 2026-12-23, not approved by App Review yet. Launch flags: unique codes on; reminders, lift test, auto-apply links and targeting off | not live |
 | App Store reviewer setup | Two development stores (Store A shows offers, Store B is the brand). No real partner brand is live, so never name one as a partner | decided 2026-12-15 |
 | Pricing in force | Free for everyone | now |
 | Pricing decided for later | Brand on the coupon pays 5% of each order made with its coupon (after discount, excluding GST and shipping); store showing coupons pays nothing. To be charged through Shopify billing (Update 3 plan, branch `plan/u3-billing`) | 7% decided 2026-12-03, lowered to 5% on 2026-12-24, NOT in force |

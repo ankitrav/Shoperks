@@ -1,7 +1,7 @@
 # CLAUDE.md — Shoperks
 
 > Project memory for the Shoperks Shopify app. Read this first when resuming work.
-> Last updated: 2026-12-24
+> Last updated: 2026-12-31
 
 ## What Shoperks is
 
@@ -163,9 +163,12 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
   Vercel `shoperks-staging.vercel.app`.
 
 ## Before Update 1 + 2 is submitted
-1. Founder runs `docs/v2/submission/review_mode_on.sql` on production (and `review_mode_off.sql` right after approval).
+1. DONE 2026-12-24: `docs/v2/submission/review_mode_on.sql` run on production (run `review_mode_off.sql` right after approval).
    Form texts: `docs/v2/submission/`. No staff logins: the form forbids test store credentials.
-2. Screencast (`SCREENCAST_U2.md`), listing and screenshots (`LISTING_DIFF_U2.md`), 2.2.1 reply, submit.
+2. DONE 2026-12-31: screencast https://youtu.be/I7TQFQQAQFw (Unlisted, Shoperks-Tech channel, 3:05, subtitles), link saved in the form;
+   sources in `docs/v2/submission/video/`. The 2.2.1 answer is the first block of the testing instructions.
+   LEFT (founder): Store B storefront password in the testing instructions, then Submit. Shopify's automated checks
+   expire after 30 days: re-run them on the App Store review page if they show as expired.
 3. Full lawyer review before charging brands, not before submitting.
 
 Full runbook: `docs/SHOPIFY_SUBMISSION.md`. Architecture: `docs/ARCHITECTURE.md`. Context: `docs/SHOPERKS_CONTEXT.md`.
