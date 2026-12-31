@@ -153,10 +153,14 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
     country (INR), Store A sells in USD. Set the store currency BEFORE creating an offer: an offer keeps its currency.
     The app re-reads the shop profile once a day (`t_shop_install.profile_refreshed_at`).
 
-## Current status (2026-12-24)
+## Current status (2026-12-31)
 - **Production runs Update 1 + 2** since 2026-12-23: app version `shoperks-rewards-7`, api v7, migrations to 024.
   Result and rollback: `docs/v2/ROLLOUT_PROD_U1U2.md`. Full flow verified live on 2026-12-24.
-- App Review paused v1 on 2026-12-08 (ref 136827, requirement 2.2.1). NOT resubmitted yet.
+- App Review paused v1 on 2026-12-08 (ref 136827, requirement 2.2.1).
+  **Update 1 + 2 SUBMITTED 2026-12-31 14:25 IST**, waiting for a reviewer. Freeze: no change to production, the two
+  review stores, their passwords or the YouTube video until Shopify replies.
+- App Store visibility is limited (direct URL only). Keep it so until approval AND `review_mode_off.sql` is run, then the
+  founder clicks "Make fully visible".
 - Review stores: Store A `shoperks-dtpxf0et` (host, USD), Store B `shoperks-partner-demo` (brand, USD). Do not change them
   or production while in review.
 - Staging: Supabase `xkzvpkompvtdgudtxmls`, stores `shoperks-staging`, `shoperks-staging-brand`, `shoperks-fresh-install`,
@@ -167,7 +171,7 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
    Form texts: `docs/v2/submission/`. No staff logins: the form forbids test store credentials.
 2. DONE 2026-12-31: screencast https://youtu.be/I7TQFQQAQFw (Unlisted, Shoperks-Tech channel, 3:05, subtitles), link saved in the form;
    sources in `docs/v2/submission/video/`. The 2.2.1 answer is the first block of the testing instructions.
-   LEFT (founder): Store B storefront password in the testing instructions, then Submit. Shopify's automated checks
+   DONE 2026-12-31: Store B storefront password added, submitted by the founder. Shopify's automated checks
    expire after 30 days: re-run them on the App Store review page if they show as expired.
 3. Full lawyer review before charging brands, not before submitting.
 
