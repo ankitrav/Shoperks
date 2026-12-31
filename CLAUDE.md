@@ -153,6 +153,13 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
     country (INR), Store A sells in USD. Set the store currency BEFORE creating an offer: an offer keeps its currency.
     The app re-reads the shop profile once a day (`t_shop_install.profile_refreshed_at`).
 
+27. **A claim email is used up per offer, even after the coupon is redeemed.** `already_have` (409) returns the OLD code,
+    also when it is already used. On 2026-12-31 App Review typed `reviewer-test@shoperks.in`, the email visible in our
+    video, and got our used code from 30 December instead of a new one. Before any demo, review or video: use a
+    throwaway email, then free it (`docs/v2/submission/reset_test_claims.sql`), and say "use an email you have not used
+    before" in testing instructions. To fix after the review: never hand back a redeemed code (offer the other
+    partners or say "you already used this coupon").
+
 ## Current status (2026-12-31)
 - **Production runs Update 1 + 2** since 2026-12-23: app version `shoperks-rewards-7`, api v7, migrations to 024.
   Result and rollback: `docs/v2/ROLLOUT_PROD_U1U2.md`. Full flow verified live on 2026-12-24.
