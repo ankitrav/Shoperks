@@ -153,6 +153,8 @@ Where the UI client (`admin-app/src/api`) and SCOPE 6.1 differ, the UI shape is 
     `no_matching_claim` otherwise). Another email gets 409 `already_claimed` with `claimed.code = null`.
 15. **Repeat buyer (review L4).** The same email already holding a deal from an earlier order gets 409 `already_have` with their
     code; the current order stays unclaimed (its one claim can be another brand).
+    **Since migration 025:** only while that coupon still works. Used or refunded: 409 `already_used`; past its use-by date:
+    409 `already_expired`; never the old code. The order can still take another offer. Test: `used_coupon.db.test.mjs`.
 16. **Volume limits (review M5, re-review R1, R3, R4).** `/claim` 10 per pid per 10 min and 20 per IP per hour; reveal
     attempts (`reveal:true`, or `/claim` on an order that already has a claim) 5 per pid per day and 10 per IP per hour, every
     miss the same 404 `no_matching_claim`; `/ingest` 20 per pid per 10 min and 120 per IP per hour; `/px` 120 impressions per IP

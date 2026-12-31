@@ -329,6 +329,9 @@ interface ClaimRow {
 
 const iso = (v: string | Date | null | undefined) => (v == null ? null : new Date(v).toISOString());
 
+/** Migration 025: the coupon exists but is worth nothing any more. */
+const isSpent = (status: string) => status === "already_used" || status === "already_expired";
+
 /**
  * What the buyer sees for a claim. code is null when the claim belongs to another contact (not theirs to see);
  * then there is no expiry, no token and only the plain brand link. An auto-apply link contains the code, so it
@@ -412,6 +415,7 @@ export async function handleClaim(
     if (!(await revealBudget())) return RATE_LIMITED;
     const data = await rpc("fn_claim_reveal_v2", { p_pid: pid, p_contact_hash: await sha256Hex(email) });
     const row = (Array.isArray(data) ? data[0] : data) as ClaimRow | undefined;
+    if (row && isSpent(row.status)) return { status: 409, body: { error: row.status, claimed: claimView({ ...row, code: null }) } };
     if (!row || row.status !== "ok" || !row.code) return { ...NO_MATCH };
     return { status: 200, body: claimView(row) };
   }
@@ -469,6 +473,8 @@ export async function handleClaim(
   if (row.status === "already_claimed") return { status: 409, body: { error: "already_claimed", claimed: claimView(row) } };
   // Same contact already holds this deal from an earlier order: their code again, this order stays unclaimed.
   if (row.status === "already_have") return { status: 409, body: { error: "already_have", claimed: claimView(row) } };
+  // This email already used this coupon (or let it run out): say so, never hand the dead code out again.
+  if (isSpent(row.status)) return { status: 409, body: { error: row.status, claimed: claimView({ ...row, code: null }) } };
   if (row.status !== "ok") return { status: 409, body: { error: row.status } };
   return { status: 200, body: claimView(row) };
 }

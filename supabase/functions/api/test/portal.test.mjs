@@ -104,6 +104,36 @@ test('claim answered 409 already_have: shows the existing coupon with the earlie
   assert.match(doc.getElementById('claimed').textContent, /GLOW15/);
 });
 
+for (const [error, words] of [['already_used', /already used this coupon/], ['already_expired', /has run out/]]) {
+  test(`claim answered 409 ${error}: says so, shows no code, and the buyer can pick another offer`, async () => {
+    const { doc } = await open('?pid=abc', {
+      '/offers': () => [200, { offers: [OFFER], pid: 'abc' }],
+      '/claim': () => [409, { error, claimed: { ...CLAIMED, code: null } }],
+    });
+    doc.querySelector('#grid button').click();
+    doc.getElementById('em').value = 'a@b.co';
+    doc.getElementById('cs').click();
+    doc.getElementById('go').click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.match(doc.getElementById('er').textContent, words);
+    assert.match(doc.getElementById('er').textContent, /pick another offer/);
+    assert.equal(doc.getElementById('claimed'), null, 'offer list stays');
+    assert.doesNotMatch(doc.body.textContent.replace(HTML, ''), /GLOW15/);
+  });
+
+  test(`show my coupon answered 409 ${error}: a clear message, no code, no form`, async () => {
+    const { doc } = await open('?pid=abc', {
+      '/offers': () => [200, { offers: [], pid: 'abc', claimed: { ...CLAIMED, code: null } }],
+      '/claim': () => [409, { error, claimed: { ...CLAIMED, code: null } }],
+    });
+    doc.getElementById('rem').value = 'a@b.co';
+    doc.getElementById('reveal').dispatchEvent(new doc.defaultView.Event('submit', { cancelable: true }));
+    await new Promise((r) => setTimeout(r, 30));
+    assert.match(doc.querySelector('.hero').textContent, words);
+    assert.equal(doc.getElementById('reveal'), null);
+  });
+}
+
 test('claim answered 429: a plain "wait and try again" message', async () => {
   const { doc } = await open('?pid=abc', {
     '/offers': () => [200, { offers: [OFFER], pid: 'abc' }],

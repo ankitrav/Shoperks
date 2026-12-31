@@ -157,8 +157,8 @@ Compliance: `t_gdpr_request`, `t_shop_install`. Coupon allocation is race-safe v
     also when it is already used. On 2026-12-31 App Review typed `reviewer-test@shoperks.in`, the email visible in our
     video, and got our used code from 30 December instead of a new one. Before any demo, review or video: use a
     throwaway email, then free it (`docs/v2/submission/reset_test_claims.sql`), and say "use an email you have not used
-    before" in testing instructions. To fix after the review: never hand back a redeemed code (offer the other
-    partners or say "you already used this coupon").
+    before" in testing instructions. Fix READY, NOT LIVE: branch `fix/used-coupon`
+    (migration 025). Release only after the review: `docs/v2/RELEASE_USED_COUPON_FIX.md`.
 
 ## Current status (2026-12-31)
 - **Production runs Update 1 + 2** since 2026-12-23: app version `shoperks-rewards-7`, api v7, migrations to 024.

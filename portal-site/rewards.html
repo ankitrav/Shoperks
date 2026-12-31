@@ -296,6 +296,8 @@ async function copyCode(code, btn){
 }
 
 function errText(e){
+  if(e==="already_used") return "You have already used this coupon with this email. Please pick another offer.";
+  if(e==="already_expired") return "Your coupon for this offer has run out. Please pick another offer.";
   if(e==="sold_out") return "Sorry, this offer is fully claimed. Try another!";
   if(e==="rate_limited") return "Too many tries. Please wait a few minutes and try again.";
   if(e==="consent_version_unknown") return "This page is out of date. Please reload it and try again.";
@@ -326,6 +328,15 @@ function showClaimed(c, kind){
   if(!c.code) addRevealForm(c);
 }
 
+// The order's own coupon is already used or past its date: say it plainly, without a code.
+function showSpent(e){
+  document.querySelector(".hero").innerHTML=e==="already_used"
+    ?'<h2>You already used this coupon</h2><p>Each coupon works once. We hope you enjoyed it!</p>'
+    :'<h2>This coupon has run out</h2><p>Its use-by date has passed.</p>';
+  const f=document.getElementById("reveal");
+  if(f) f.remove();
+}
+
 function addRevealForm(c){
   const card=document.getElementById("claimed");
   const f=document.createElement("form");
@@ -342,6 +353,7 @@ function addRevealForm(c){
       const r=await fetch(API+"/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pid,email:em,reveal:true})});
       const d=await r.json();
       if(r.ok && d.code){ showClaimed(Object.assign({dealId:c.dealId}, d)); return; }
+      if(r.status===409 && (d.error==="already_used"||d.error==="already_expired")){ showSpent(d.error); return; }
       er.textContent=r.status===429?errText("rate_limited"):"That email does not match the claim for this order.";
     }catch(e){ er.textContent="Something went wrong. Please try again."; }
     go.disabled=false;
